@@ -1,0 +1,139 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://src/ui/hud_controller.gd" id="1_hud"]
+[ext_resource type="Texture2D" path="res://assets/ui/processed/panel_build_tray_hd.png" id="2_bottom_panel"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_top"]
+bg_color = Color(0.035, 0.055, 0.075, 0.9)
+border_width_bottom = 1
+border_color = Color(0.64, 0.78, 0.84, 0.42)
+
+[node name="HUD" type="CanvasLayer"]
+layer = 20
+script = ExtResource("1_hud")
+
+[node name="TopBar" type="Panel" parent="."]
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 72.0
+grow_horizontal = 2
+mouse_filter = 1
+theme_override_styles/panel = SubResource("StyleBox_top")
+
+[node name="TitlePlaque" type="PanelContainer" parent="TopBar"]
+custom_minimum_size = Vector2(326, 65)
+layout_mode = 1
+offset_left = 24.0
+offset_top = 3.0
+offset_right = 350.0
+offset_bottom = 68.0
+mouse_filter = 2
+
+[node name="Margin" type="MarginContainer" parent="TopBar/TitlePlaque"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 8
+
+[node name="Title" type="Label" parent="TopBar/TitlePlaque/Margin"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.96, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 21
+text = "开拓者小镇"
+text_overrun_behavior = 3
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="GridStatus" type="Label" parent="TopBar"]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -550.0
+offset_top = 23.0
+offset_right = -30.0
+offset_bottom = 50.0
+grow_horizontal = 0
+theme_override_colors/font_color = Color(0.56, 0.84, 0.72, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 13
+text = "WORLD 300×300 · VIEW 50×50 · 网格初始化"
+horizontal_alignment = 2
+
+[node name="HintPanel" type="PanelContainer" parent="."]
+anchors_preset = 0
+anchor_left = 0.25
+anchor_top = 1.0
+anchor_right = 0.75
+anchor_bottom = 1.0
+offset_top = -274.0
+offset_bottom = -244.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="Hint" type="Label" parent="HintPanel"]
+theme_override_colors/font_color = Color(0.92, 0.97, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+text = "正在载入新 item 资源……"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BottomPanel" type="PanelContainer" parent="."]
+anchors_preset = 6
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -537.5
+offset_top = -152.0
+offset_right = 537.5
+offset_bottom = 0.0
+grow_horizontal = 2
+grow_vertical = 0
+custom_minimum_size = Vector2(1075, 152)
+clip_contents = true
+mouse_filter = 1
+
+[node name="Backdrop" type="TextureRect" parent="BottomPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("2_bottom_panel")
+expand_mode = 1
+stretch_mode = 5
+clip_contents = true
+mouse_filter = 2
+
+[node name="Margin" type="MarginContainer" parent="BottomPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+clip_contents = true
+mouse_filter = 1
+
+[node name="Content" type="MarginContainer" parent="BottomPanel/Margin"]
+layout_mode = 2
+clip_contents = true
+mouse_filter = 1
+theme_override_constants/margin_left = 60
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 60
+theme_override_constants/margin_bottom = 18
+
+[node name="ItemBar" type="HBoxContainer" parent="BottomPanel/Margin/Content"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+clip_contents = true
+theme_override_constants/separation = 8

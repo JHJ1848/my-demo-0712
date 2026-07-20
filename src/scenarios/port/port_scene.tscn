@@ -1,0 +1,85 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/scenarios/port/port_scene.gd" id="1_port"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_top_bar"]
+bg_color = Color(0.025, 0.07, 0.105, 0.94)
+border_width_bottom = 1
+border_color = Color(0.32, 0.72, 0.78, 0.55)
+
+[node name="PortScene" type="Node2D"]
+script = ExtResource("1_port")
+
+[node name="Background" type="Sprite2D" parent="."]
+position = Vector2(640, 390)
+z_index = -10
+texture_filter = 1
+
+[node name="WorldItems" type="Node2D" parent="."]
+z_index = 2
+y_sort_enabled = true
+
+[node name="HUD" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="TopBar" type="Panel" parent="HUD"]
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 68.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_top_bar")
+
+[node name="Margin" type="MarginContainer" parent="HUD/TopBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 10
+
+[node name="Flow" type="HFlowContainer" parent="HUD/TopBar/Margin"]
+layout_mode = 2
+theme_override_constants/h_separation = 24
+theme_override_constants/v_separation = 4
+
+[node name="TitleGroup" type="VBoxContainer" parent="HUD/TopBar/Margin/Flow"]
+custom_minimum_size = Vector2(260, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Title" type="Label" parent="HUD/TopBar/Margin/Flow/TitleGroup"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.88, 0.96, 0.98, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 20
+text = "港口建造"
+
+[node name="Hint" type="Label" parent="HUD/TopBar/Margin/Flow/TitleGroup"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.58, 0.78, 0.83, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 13
+text = "1 仓库  2 鱼铺  3 渔夫  4 港口装饰  ·  左键落格"
+autowrap_mode = 3
+
+[node name="Status" type="Label" parent="HUD/TopBar/Margin/Flow"]
+custom_minimum_size = Vector2(240, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.95, 0.84, 0.5, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 14
+horizontal_alignment = 2
+vertical_alignment = 1
+text = "选择：仓库 · 移动到码头可建区"
+text_overrun_behavior = 3

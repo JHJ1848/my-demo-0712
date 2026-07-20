@@ -1,0 +1,158 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://src/scenarios/main/main_scenario.gd" id="1_main"]
+[ext_resource type="Script" path="res://src/world/build_grid.gd" id="2_grid"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_top"]
+bg_color = Color(0.035, 0.055, 0.075, 0.9)
+border_width_bottom = 1
+border_color = Color(0.64, 0.78, 0.84, 0.42)
+
+[node name="MainScenario" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="Background" type="Sprite2D" parent="World"]
+z_index = -20
+
+[node name="BuildGrid" type="Node2D" parent="World"]
+z_index = 6
+script = ExtResource("2_grid")
+
+[node name="Roads" type="Node2D" parent="World"]
+z_index = -2
+y_sort_enabled = true
+
+[node name="Buildings" type="Node2D" parent="World"]
+y_sort_enabled = true
+
+[node name="Decorations" type="Node2D" parent="World"]
+y_sort_enabled = true
+
+[node name="Roles" type="Node2D" parent="World"]
+z_index = 2
+y_sort_enabled = true
+
+[node name="PlacementPreview" type="Sprite2D" parent="World"]
+z_index = 8
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(0, 0)
+enabled = true
+
+[node name="HUD" type="CanvasLayer" parent="."]
+layer = 20
+
+[node name="TopBar" type="Panel" parent="HUD"]
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 76.0
+grow_horizontal = 2
+mouse_filter = 1
+theme_override_styles/panel = SubResource("StyleBox_top")
+
+[node name="Margin" type="MarginContainer" parent="HUD/TopBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 10
+
+[node name="Flow" type="HFlowContainer" parent="HUD/TopBar/Margin"]
+layout_mode = 2
+theme_override_constants/h_separation = 24
+theme_override_constants/v_separation = 4
+
+[node name="TitleGroup" type="VBoxContainer" parent="HUD/TopBar/Margin/Flow"]
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Title" type="Label" parent="HUD/TopBar/Margin/Flow/TitleGroup"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.96, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 21
+text = "主场景 · 空白建造世界"
+text_overrun_behavior = 3
+
+[node name="Subtitle" type="Label" parent="HUD/TopBar/Margin/Flow/TitleGroup"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.74, 0.8, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 12
+text = "首次生成自然物，结果会保存"
+text_overrun_behavior = 3
+
+[node name="Status" type="Label" parent="HUD/TopBar/Margin/Flow"]
+custom_minimum_size = Vector2(220, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.56, 0.84, 0.72, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 13
+text = "世界初始化"
+horizontal_alignment = 2
+vertical_alignment = 1
+text_overrun_behavior = 3
+
+[node name="BottomPanel" type="Panel" parent="HUD"]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -116.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 1
+theme_override_styles/panel = SubResource("StyleBox_top")
+
+[node name="Margin" type="MarginContainer" parent="HUD/BottomPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 10
+
+[node name="Content" type="VBoxContainer" parent="HUD/BottomPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="Selection" type="Label" parent="HUD/BottomPanel/Margin/Content"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.82, 0.91, 0.95, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 14
+text = "世界载入中"
+text_overrun_behavior = 3
+
+[node name="BuildBar" type="HFlowContainer" parent="HUD/BottomPanel/Margin/Content"]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 6
+
+[node name="Hint" type="Label" parent="HUD/BottomPanel/Margin/Content"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.74, 0.8, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 12
+text = "选择农场、工厂或店铺开始建造"
+autowrap_mode = 3

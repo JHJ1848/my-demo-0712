@@ -1,0 +1,40 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://src/camera/camera_controller.gd" id="2_camera"]
+[ext_resource type="Script" path="res://src/world/build_grid.gd" id="3_grid"]
+[ext_resource type="PackedScene" path="res://src/ui/main_hud.tscn" id="4_hud"]
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="Background" type="Sprite2D" parent="World"]
+z_index = -20
+
+[node name="BuildGrid" type="Node2D" parent="World"]
+z_index = 6
+script = ExtResource("3_grid")
+
+[node name="Roads" type="Node2D" parent="World"]
+z_index = -2
+y_sort_enabled = true
+
+[node name="Buildings" type="Node2D" parent="World"]
+y_sort_enabled = true
+
+[node name="Decorations" type="Node2D" parent="World"]
+y_sort_enabled = true
+
+[node name="Roles" type="Node2D" parent="World"]
+z_index = 2
+y_sort_enabled = true
+
+[node name="PlacementPreview" type="Sprite2D" parent="World"]
+z_index = 8
+
+[node name="Camera2D" type="Camera2D" parent="."]
+script = ExtResource("2_camera")
+
+[node name="HUD" parent="." instance=ExtResource("4_hud")]

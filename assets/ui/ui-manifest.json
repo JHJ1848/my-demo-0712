@@ -1,0 +1,667 @@
+{
+  "schema_version": 1,
+  "source": "ui-atlas-source-v1.png",
+  "source_sha256": "9bd1ec4f7cdc087ed838c4dd4fafae19256d542b245c2cfe2987ddb63e5d1bd1",
+  "algorithm": {
+    "name": "ui-chroma-components-v1.1.0",
+    "runner": "Pillow",
+    "background_key": "bright green: g >= 0.70 and g - max(r,b) >= 0.52",
+    "edge_cleanup": "exterior-connected green: g >= 12 and g-r, g-b >= 10",
+    "connectivity": 8,
+    "padding": 3,
+    "minimum_component_pixels": 40
+  },
+  "source_size": {
+    "width": 1536,
+    "height": 1024
+  },
+  "component_count": 27,
+  "components": [
+    {
+      "id": "frame_avatar",
+      "file": "processed/frame_avatar.png",
+      "bbox": {
+        "x": 43,
+        "y": 10,
+        "width": 143,
+        "height": 140
+      },
+      "crop": {
+        "x": 40,
+        "y": 7,
+        "width": 149,
+        "height": 146
+      },
+      "size": {
+        "width": 149,
+        "height": 146
+      },
+      "source_component_pixels": 18202,
+      "exterior_green_residue_pixels": 458,
+      "transparent_corners": true
+    },
+    {
+      "id": "panel_top_resource_bar",
+      "file": "processed/panel_top_resource_bar.png",
+      "bbox": {
+        "x": 236,
+        "y": 30,
+        "width": 745,
+        "height": 103
+      },
+      "crop": {
+        "x": 233,
+        "y": 27,
+        "width": 751,
+        "height": 109
+      },
+      "size": {
+        "width": 751,
+        "height": 109
+      },
+      "source_component_pixels": 70125,
+      "exterior_green_residue_pixels": 1574,
+      "transparent_corners": true
+    },
+    {
+      "id": "icon_resource",
+      "file": "processed/icon_resource.png",
+      "bbox": {
+        "x": 1017,
+        "y": 33,
+        "width": 119,
+        "height": 111
+      },
+      "crop": {
+        "x": 1014,
+        "y": 30,
+        "width": 125,
+        "height": 117
+      },
+      "size": {
+        "width": 125,
+        "height": 117
+      },
+      "source_component_pixels": 12742,
+      "exterior_green_residue_pixels": 333,
+      "transparent_corners": true
+    },
+    {
+      "id": "icon_resource_02",
+      "file": "processed/icon_resource_02.png",
+      "bbox": {
+        "x": 1162,
+        "y": 33,
+        "width": 120,
+        "height": 111
+      },
+      "crop": {
+        "x": 1159,
+        "y": 30,
+        "width": 126,
+        "height": 117
+      },
+      "size": {
+        "width": 126,
+        "height": 117
+      },
+      "source_component_pixels": 12791,
+      "exterior_green_residue_pixels": 384,
+      "transparent_corners": true
+    },
+    {
+      "id": "icon_resource_03",
+      "file": "processed/icon_resource_03.png",
+      "bbox": {
+        "x": 1308,
+        "y": 33,
+        "width": 119,
+        "height": 111
+      },
+      "crop": {
+        "x": 1305,
+        "y": 30,
+        "width": 125,
+        "height": 117
+      },
+      "size": {
+        "width": 125,
+        "height": 117
+      },
+      "source_component_pixels": 12753,
+      "exterior_green_residue_pixels": 352,
+      "transparent_corners": true
+    },
+    {
+      "id": "panel_side_rail",
+      "file": "processed/panel_side_rail.png",
+      "bbox": {
+        "x": 796,
+        "y": 161,
+        "width": 101,
+        "height": 417
+      },
+      "crop": {
+        "x": 793,
+        "y": 158,
+        "width": 107,
+        "height": 423
+      },
+      "size": {
+        "width": 107,
+        "height": 423
+      },
+      "source_component_pixels": 38880,
+      "exterior_green_residue_pixels": 925,
+      "transparent_corners": true
+    },
+    {
+      "id": "button_shortcut",
+      "file": "processed/button_shortcut.png",
+      "bbox": {
+        "x": 936,
+        "y": 162,
+        "width": 109,
+        "height": 109
+      },
+      "crop": {
+        "x": 933,
+        "y": 159,
+        "width": 115,
+        "height": 115
+      },
+      "size": {
+        "width": 115,
+        "height": 115
+      },
+      "source_component_pixels": 9458,
+      "exterior_green_residue_pixels": 271,
+      "transparent_corners": true
+    },
+    {
+      "id": "panel_task",
+      "file": "processed/panel_task.png",
+      "bbox": {
+        "x": 33,
+        "y": 164,
+        "width": 258,
+        "height": 448
+      },
+      "crop": {
+        "x": 30,
+        "y": 161,
+        "width": 264,
+        "height": 454
+      },
+      "size": {
+        "width": 264,
+        "height": 454
+      },
+      "source_component_pixels": 107759,
+      "exterior_green_residue_pixels": 724,
+      "transparent_corners": true
+    },
+    {
+      "id": "panel_detail",
+      "file": "processed/panel_detail.png",
+      "bbox": {
+        "x": 1085,
+        "y": 164,
+        "width": 376,
+        "height": 436
+      },
+      "crop": {
+        "x": 1082,
+        "y": 161,
+        "width": 382,
+        "height": 442
+      },
+      "size": {
+        "width": 382,
+        "height": 442
+      },
+      "source_component_pixels": 157814,
+      "exterior_green_residue_pixels": 1450,
+      "transparent_corners": true
+    },
+    {
+      "id": "panel_task_card",
+      "file": "processed/panel_task_card.png",
+      "bbox": {
+        "x": 322,
+        "y": 171,
+        "width": 435,
+        "height": 81
+      },
+      "crop": {
+        "x": 319,
+        "y": 168,
+        "width": 441,
+        "height": 87
+      },
+      "size": {
+        "width": 441,
+        "height": 87
+      },
+      "source_component_pixels": 33595,
+      "exterior_green_residue_pixels": 959,
+      "transparent_corners": true
+    },
+    {
+      "id": "panel_task_card_02",
+      "file": "processed/panel_task_card_02.png",
+      "bbox": {
+        "x": 322,
+        "y": 259,
+        "width": 435,
+        "height": 81
+      },
+      "crop": {
+        "x": 319,
+        "y": 256,
+        "width": 441,
+        "height": 87
+      },
+      "size": {
+        "width": 441,
+        "height": 87
+      },
+      "source_component_pixels": 33216,
+      "exterior_green_residue_pixels": 754,
+      "transparent_corners": true
+    },
+    {
+      "id": "button_shortcut_02",
+      "file": "processed/button_shortcut_02.png",
+      "bbox": {
+        "x": 936,
+        "y": 274,
+        "width": 109,
+        "height": 110
+      },
+      "crop": {
+        "x": 933,
+        "y": 271,
+        "width": 115,
+        "height": 116
+      },
+      "size": {
+        "width": 115,
+        "height": 116
+      },
+      "source_component_pixels": 9491,
+      "exterior_green_residue_pixels": 285,
+      "transparent_corners": true
+    },
+    {
+      "id": "panel_task_card_03",
+      "file": "processed/panel_task_card_03.png",
+      "bbox": {
+        "x": 322,
+        "y": 348,
+        "width": 435,
+        "height": 80
+      },
+      "crop": {
+        "x": 319,
+        "y": 345,
+        "width": 441,
+        "height": 86
+      },
+      "size": {
+        "width": 441,
+        "height": 86
+      },
+      "source_component_pixels": 33193,
+      "exterior_green_residue_pixels": 952,
+      "transparent_corners": true
+    },
+    {
+      "id": "button_shortcut_03",
+      "file": "processed/button_shortcut_03.png",
+      "bbox": {
+        "x": 935,
+        "y": 386,
+        "width": 110,
+        "height": 218
+      },
+      "crop": {
+        "x": 932,
+        "y": 383,
+        "width": 116,
+        "height": 224
+      },
+      "size": {
+        "width": 116,
+        "height": 224
+      },
+      "source_component_pixels": 18719,
+      "exterior_green_residue_pixels": 564,
+      "transparent_corners": true
+    },
+    {
+      "id": "panel_task_card_04",
+      "file": "processed/panel_task_card_04.png",
+      "bbox": {
+        "x": 322,
+        "y": 436,
+        "width": 435,
+        "height": 80
+      },
+      "crop": {
+        "x": 319,
+        "y": 433,
+        "width": 441,
+        "height": 86
+      },
+      "size": {
+        "width": 441,
+        "height": 86
+      },
+      "source_component_pixels": 33206,
+      "exterior_green_residue_pixels": 796,
+      "transparent_corners": true
+    },
+    {
+      "id": "button_shortcut_04",
+      "file": "processed/button_shortcut_04.png",
+      "bbox": {
+        "x": 1029,
+        "y": 621,
+        "width": 446,
+        "height": 217
+      },
+      "crop": {
+        "x": 1026,
+        "y": 618,
+        "width": 452,
+        "height": 223
+      },
+      "size": {
+        "width": 452,
+        "height": 223
+      },
+      "source_component_pixels": 95393,
+      "exterior_green_residue_pixels": 1224,
+      "transparent_corners": true
+    },
+    {
+      "id": "panel_task_02",
+      "file": "processed/panel_task_02.png",
+      "bbox": {
+        "x": 39,
+        "y": 628,
+        "width": 937,
+        "height": 269
+      },
+      "crop": {
+        "x": 36,
+        "y": 625,
+        "width": 943,
+        "height": 275
+      },
+      "size": {
+        "width": 943,
+        "height": 275
+      },
+      "source_component_pixels": 240916,
+      "exterior_green_residue_pixels": 1823,
+      "transparent_corners": true
+    },
+    {
+      "id": "button_action",
+      "file": "processed/button_action.png",
+      "bbox": {
+        "x": 1029,
+        "y": 848,
+        "width": 105,
+        "height": 101
+      },
+      "crop": {
+        "x": 1026,
+        "y": 845,
+        "width": 111,
+        "height": 107
+      },
+      "size": {
+        "width": 111,
+        "height": 107
+      },
+      "source_component_pixels": 10477,
+      "exterior_green_residue_pixels": 367,
+      "transparent_corners": true
+    },
+    {
+      "id": "button_action_02",
+      "file": "processed/button_action_02.png",
+      "bbox": {
+        "x": 1144,
+        "y": 848,
+        "width": 104,
+        "height": 101
+      },
+      "crop": {
+        "x": 1141,
+        "y": 845,
+        "width": 110,
+        "height": 107
+      },
+      "size": {
+        "width": 110,
+        "height": 107
+      },
+      "source_component_pixels": 10390,
+      "exterior_green_residue_pixels": 322,
+      "transparent_corners": true
+    },
+    {
+      "id": "button_action_03",
+      "file": "processed/button_action_03.png",
+      "bbox": {
+        "x": 1257,
+        "y": 848,
+        "width": 105,
+        "height": 101
+      },
+      "crop": {
+        "x": 1254,
+        "y": 845,
+        "width": 111,
+        "height": 107
+      },
+      "size": {
+        "width": 111,
+        "height": 107
+      },
+      "source_component_pixels": 10492,
+      "exterior_green_residue_pixels": 303,
+      "transparent_corners": true
+    },
+    {
+      "id": "button_action_04",
+      "file": "processed/button_action_04.png",
+      "bbox": {
+        "x": 1372,
+        "y": 848,
+        "width": 105,
+        "height": 101
+      },
+      "crop": {
+        "x": 1369,
+        "y": 845,
+        "width": 111,
+        "height": 107
+      },
+      "size": {
+        "width": 111,
+        "height": 107
+      },
+      "source_component_pixels": 10485,
+      "exterior_green_residue_pixels": 375,
+      "transparent_corners": true
+    },
+    {
+      "id": "button_action_05",
+      "file": "processed/button_action_05.png",
+      "bbox": {
+        "x": 674,
+        "y": 917,
+        "width": 68,
+        "height": 79
+      },
+      "crop": {
+        "x": 671,
+        "y": 914,
+        "width": 74,
+        "height": 85
+      },
+      "size": {
+        "width": 74,
+        "height": 85
+      },
+      "source_component_pixels": 4226,
+      "exterior_green_residue_pixels": 177,
+      "transparent_corners": true
+    },
+    {
+      "id": "button_action_06",
+      "file": "processed/button_action_06.png",
+      "bbox": {
+        "x": 933,
+        "y": 922,
+        "width": 73,
+        "height": 72
+      },
+      "crop": {
+        "x": 930,
+        "y": 919,
+        "width": 79,
+        "height": 78
+      },
+      "size": {
+        "width": 79,
+        "height": 78
+      },
+      "source_component_pixels": 5127,
+      "exterior_green_residue_pixels": 198,
+      "transparent_corners": true
+    },
+    {
+      "id": "button_action_07",
+      "file": "processed/button_action_07.png",
+      "bbox": {
+        "x": 762,
+        "y": 923,
+        "width": 67,
+        "height": 71
+      },
+      "crop": {
+        "x": 759,
+        "y": 920,
+        "width": 73,
+        "height": 77
+      },
+      "size": {
+        "width": 73,
+        "height": 77
+      },
+      "source_component_pixels": 4638,
+      "exterior_green_residue_pixels": 196,
+      "transparent_corners": true
+    },
+    {
+      "id": "button_action_08",
+      "file": "processed/button_action_08.png",
+      "bbox": {
+        "x": 840,
+        "y": 923,
+        "width": 68,
+        "height": 71
+      },
+      "crop": {
+        "x": 837,
+        "y": 920,
+        "width": 74,
+        "height": 77
+      },
+      "size": {
+        "width": 74,
+        "height": 77
+      },
+      "source_component_pixels": 4703,
+      "exterior_green_residue_pixels": 194,
+      "transparent_corners": true
+    },
+    {
+      "id": "panel_status",
+      "file": "processed/panel_status.png",
+      "bbox": {
+        "x": 44,
+        "y": 926,
+        "width": 320,
+        "height": 59
+      },
+      "crop": {
+        "x": 41,
+        "y": 923,
+        "width": 326,
+        "height": 65
+      },
+      "size": {
+        "width": 326,
+        "height": 65
+      },
+      "source_component_pixels": 18421,
+      "exterior_green_residue_pixels": 405,
+      "transparent_corners": true
+    },
+    {
+      "id": "panel_status_02",
+      "file": "processed/panel_status_02.png",
+      "bbox": {
+        "x": 390,
+        "y": 939,
+        "width": 241,
+        "height": 36
+      },
+      "crop": {
+        "x": 387,
+        "y": 936,
+        "width": 247,
+        "height": 42
+      },
+      "size": {
+        "width": 247,
+        "height": 42
+      },
+      "source_component_pixels": 8590,
+      "exterior_green_residue_pixels": 511,
+      "transparent_corners": true
+    }
+  ],
+  "generated_assets": [
+    {
+      "id": "panel_build_tray_hd",
+      "source": "generated/panel_build_tray_hd_source.png",
+      "final": "processed/panel_build_tray_hd.png",
+      "source_size": {
+        "width": 1952,
+        "height": 806
+      },
+      "size": {
+        "width": 1075,
+        "height": 152
+      },
+      "purpose": "高清建造托盘底板：木质与古金属边框、连续深色内槽",
+      "processing": {
+        "key_removal": "auto-key border, soft-matte, transparent-threshold 12, opaque-threshold 220, despill",
+        "crop": "alpha bbox 38,267,1914,532",
+        "scale": "aspect-ratio preserved to 1075x152"
+      }
+    }
+  ],
+  "validation": {
+    "empty_images": 0,
+    "transparent_corner_failures": 0
+  }
+}

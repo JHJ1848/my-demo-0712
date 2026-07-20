@@ -1,0 +1,63 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/scenarios/mine/mine_scenario.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/processed/mine/background/background.png" id="2_backdrop"]
+
+[node name="MineScenario" type="Node2D"]
+script = ExtResource("1_script")
+
+[node name="Backdrop" type="Sprite2D" parent="."]
+texture = ExtResource("2_backdrop")
+centered = false
+
+[node name="Grid" type="Node2D" parent="."]
+script = null
+
+[node name="Objects" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Preview" type="Sprite2D" parent="."]
+position = Vector2(826, 528)
+z_index = 529
+
+[node name="Hud" type="CanvasLayer" parent="."]
+
+[node name="HintPanel" type="Panel" parent="Hud"]
+anchors_preset = 0
+anchor_left = 0.025
+anchor_top = 0.04
+anchor_right = 0.31
+anchor_bottom = 0.2
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Margin" type="MarginContainer" parent="Hud/HintPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 8
+
+[node name="Content" type="VBoxContainer" parent="Hud/HintPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="Title" type="Label" parent="Hud/HintPanel/Margin/Content"]
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+text = "矿区作业面"
+theme_override_font_sizes/font_size = 18
+
+[node name="Hint" type="Label" parent="Hud/HintPanel/Margin/Content"]
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+text = "1建筑  2矿工  3岩石；点击右侧空地"
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3

@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\jinghongjie\\.codex\\skills\\codex-task-loop\\scripts\\Invoke-TaskLoopUserPromptSubmit.ps1\" -ExpectedProjectId \"my-demo-0712\" -ExpectedProjectRoot \"C:\\jhj\\Develop\\Project\\my-demo-0712\" -TopicModel \"gpt-5.6-terra\" -TopicReasoningEffort \"high\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

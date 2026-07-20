@@ -1,0 +1,31 @@
+# 本地图片生成命令的输出，不提交到仓库。
+output/imagegen/
+temp/imagegen/
+tmp/
+
+# vendored godot-mcp server 的依赖与构建产物
+tools/godot-mcp/node_modules/
+tools/godot-mcp/build/
+
+# 临时探针/验证产物
+.scratch/
+artifacts/
+
+# Godot 导入缓存与生成侧车。
+.godot/
+*.import
+
+# Python 与编辑器缓存。
+__pycache__/
+*.py[cod]
+.vscode/
+
+# 当前机器的 Codex/MCP 配置与任务调度运行态。
+.codex/config.toml
+.codex/task-loop/
+
+# 常见本地临时文件。
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
