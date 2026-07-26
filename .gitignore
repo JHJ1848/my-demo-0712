@@ -20,9 +20,13 @@ __pycache__/
 *.py[cod]
 .vscode/
 
-# 当前机器的 Codex/MCP 配置与任务调度运行态。
-.codex/config.toml
-.codex/task-loop/
+# 当前机器的 Codex/MCP 配置与 AI 插件、指导性文档，不入库。
+.codex/
+.agents/
+.superpowers/
+docs/superpowers/
+addons/godot_ai/
+godot-ai-LICENSE.txt
 
 # 常见本地临时文件。
 *.log

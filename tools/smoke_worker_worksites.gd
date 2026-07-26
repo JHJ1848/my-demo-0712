@@ -1,6 +1,7 @@
 extends SceneTree
 
 const MainScene := preload("res://src/main.tscn")
+const COMPACT_STATUS_PLATE_WIDTH := 194
 
 var _failures := 0
 
@@ -39,6 +40,14 @@ func _run() -> void:
 	_expect(basic_id > 0 and not manager._worksites.has(basic_id) and main.get_worksite_status_plate(basic_id) == null, "non-production catalog buildings do not register work or status plates")
 	var plate = main.get_worksite_status_plate(production_id)
 	_expect(is_instance_valid(plate) and plate.get_resource_icon_count() == 1 and plate.get_worker_text() == "工 1/1", "production plate uses the HUD resource icon and assigned/required worker count")
+	var blacksmith_id := _place(main, Vector2i(24, 2), 3)
+	main._selected_placed_id = blacksmith_id
+	var blacksmith_plate = main.get_worksite_status_plate(blacksmith_id)
+	var blacksmith_workers = blacksmith_plate.get_node_or_null("Workers") if is_instance_valid(blacksmith_plate) else null
+	_expect(blacksmith_workers != null and blacksmith_workers.position.x == COMPACT_STATUS_PLATE_WIDTH * 0.5 - 35.0, "selected blacksmith plate uses the compact 194px frame width")
+	_expect(blacksmith_plate.get_resource_icon_count() == 2 and is_instance_valid(blacksmith_plate.get_node_or_null("coalIcon")) and is_instance_valid(blacksmith_plate.get_node_or_null("goldIcon")), "selected blacksmith plate renders explicit coal and gold resource icon nodes")
+	main._selected_placed_id = production_id
+	await process_frame
 	var before_tick: Dictionary = main._economy.get_snapshot()
 	main._economy.run_production_tick()
 	_expect(main._economy.get_snapshot()["wood"] == before_tick["wood"] + 2, "staffed production worksite drives the real economy tick")

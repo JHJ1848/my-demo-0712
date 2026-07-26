@@ -28,7 +28,7 @@ const BUILDING_CATALOG := [
 	{"id": "residence", "name": "居民房", "category": "基础", "required_workers": 0, "build_cost": {"wood": 120}, "upkeep_per_second": {}, "output_per_second": {}, "cost": {"wood": 120}, "production": {}, "housing_per_level": 5, "storage_capacity": DEFAULT_STORAGE_CAPACITY},
 	{"id": "farm", "name": "农场", "category": "生产", "required_workers": 1, "build_cost": {"wood": 160}, "upkeep_per_second": {}, "output_per_second": {"crop": 2}, "cost": {"wood": 160}, "production": {"crop": 2}, "storage_capacity": DEFAULT_STORAGE_CAPACITY},
 	{"id": "kitchen", "name": "厨房", "category": "基础", "required_workers": 1, "build_cost": {"wood": 180}, "upkeep_per_second": {"crop": 1}, "output_per_second": {"food": 1}, "cost": {"wood": 180}, "production": {"food": 1}, "storage_capacity": DEFAULT_STORAGE_CAPACITY},
-	{"id": "blacksmith", "name": "铁匠铺", "category": "生产", "required_workers": 1, "build_cost": {"wood": 280}, "upkeep_per_second": {"coal": 1}, "output_per_second": {"gold": 1}, "cost": {"wood": 280}, "production": {"gold": 1}, "storage_capacity": DEFAULT_STORAGE_CAPACITY},
+	{"id": "blacksmith", "name": "铁匠铺", "category": "生产", "required_workers": 1, "build_cost": {"wood": 280}, "upkeep_per_second": {"coal": 1}, "output_per_second": {"gold": 1}, "cost": {"wood": 280}, "production": {"gold": 1}, "production_options": [{"id": "coin_minting", "name": "金币铸造", "upkeep_per_second": {"coal": 1}, "production": {"gold": 1}}, {"id": "iron_forging", "name": "铁锭锻造", "upkeep_per_second": {"coal": 1}, "production": {"iron_ingot": 1}}], "storage_capacity": DEFAULT_STORAGE_CAPACITY},
 	{"id": "ironworks", "name": "炼铁厂", "category": "生产", "required_workers": 1, "build_cost": {"wood": 360}, "upkeep_per_second": {}, "output_per_second": {"coal": 2}, "cost": {"wood": 360}, "production": {"coal": 2}, "storage_capacity": DEFAULT_STORAGE_CAPACITY},
 	{"id": "warehouse", "name": "仓库", "category": "存储", "required_workers": 0, "build_cost": {"wood": 200}, "upkeep_per_second": {}, "output_per_second": {}, "cost": {"wood": 200}, "production": {}, "storage_capacity": 200},
 	{"id": "retail_shop", "name": "零售铺", "category": "贸易", "required_workers": 1, "build_cost": {"wood": 300}, "upkeep_per_second": {"coal": 1}, "output_per_second": {"gold": 2}, "cost": {"wood": 300}, "production": {"gold": 2}, "storage_capacity": DEFAULT_STORAGE_CAPACITY},
@@ -217,6 +217,27 @@ func get_building_snapshot(placement_id: int) -> Dictionary:
 	return _building_snapshot(building)
 
 
+## A building can only select one of its catalog-declared recipes; UI never supplies values.
+func get_production_options(placement_id: int) -> Array:
+	var building: Dictionary = _buildings.get(placement_id, {})
+	return _production_options_for(building)
+
+
+func select_production_option(placement_id: int, production_id: String) -> Dictionary:
+	var building: Dictionary = _buildings.get(placement_id, {})
+	if building.is_empty():
+		return {"ok": false, "reason": "建筑不存在"}
+	var options := _production_options_for(building)
+	if options.size() < 2:
+		return {"ok": false, "reason": "该建筑没有可切换的生产对象"}
+	for option: Dictionary in options:
+		if str(option["id"]) == production_id:
+			building["selected_production_id"] = production_id
+			_buildings[placement_id] = building
+			return {"ok": true, "building": get_building_snapshot(placement_id)}
+	return {"ok": false, "reason": "生产对象不可用"}
+
+
 ## 存入从全局账本转入建筑库存；所有约束先校验，成功后一次性更新两端状态。
 func deposit_storage(placement_id: int, resource: String, amount: int) -> Dictionary:
 	var building: Dictionary = _buildings.get(placement_id, {})
@@ -311,7 +332,7 @@ func run_production_tick() -> void:
 			continue
 		if not _is_operational(building):
 			continue
-		var upkeep: Dictionary = BUILDING_CATALOG[building["definition_index"]]["upkeep_per_second"]
+		var upkeep: Dictionary = _upkeep_for(building)
 		for resource in upkeep:
 			_resources[resource] -= upkeep[resource]
 			delta[resource] = int(delta.get(resource, 0)) - upkeep[resource]
@@ -344,7 +365,9 @@ func _building_snapshot(building: Dictionary) -> Dictionary:
 		"is_operational": _is_operational(building),
 		"build_cost": entry["build_cost"].duplicate(),
 		"upkeep_per_second": _upkeep_for(building),
-		"output_per_second": entry["output_per_second"].duplicate(),
+		"output_per_second": _production_for(building),
+		"production_options": _production_options_for(building),
+		"selected_production_id": _selected_production_id(building),
 		"input_inventory": building.get("input_inventory", {}).duplicate(),
 		"storage_inventory": building.get("storage_inventory", {}).duplicate(),
 		"storage_capacity": _storage_capacity(building),
@@ -390,11 +413,53 @@ func _can_store_resource(building: Dictionary, resource: String) -> bool:
 
 func _production_for(building: Dictionary) -> Dictionary:
 	var entry: Dictionary = BUILDING_CATALOG[building["definition_index"]]
+	var selected_recipe := _selected_recipe_for(building)
+	var base_production: Dictionary = selected_recipe.get("production", entry["production"])
 	var production := {}
 	var scale: int = 1 << (int(building["level"]) - 1)
-	for resource in entry["production"]:
-		production[resource] = entry["production"][resource] * scale
+	for resource in base_production:
+		production[resource] = base_production[resource] * scale
 	return production
+
+
+func _production_options_for(building: Dictionary) -> Array:
+	if building.is_empty():
+		return []
+	var entry: Dictionary = BUILDING_CATALOG[building["definition_index"]]
+	var recipes: Array = entry.get("production_options", [])
+	var options: Array = []
+	var scale: int = 1 << (int(building["level"]) - 1)
+	for recipe: Dictionary in recipes:
+		var output := {}
+		for resource in recipe["production"]:
+			output[resource] = int(recipe["production"][resource]) * scale
+		options.append({
+			"id": recipe["id"],
+			"name": recipe["name"],
+			"upkeep_per_second": recipe.get("upkeep_per_second", entry["upkeep_per_second"]).duplicate(),
+			"output_per_second": output,
+		})
+	return options
+
+
+func _selected_production_id(building: Dictionary) -> String:
+	var options := _production_options_for(building)
+	if options.is_empty():
+		return ""
+	var selected_id := str(building.get("selected_production_id", options[0]["id"]))
+	for option: Dictionary in options:
+		if str(option["id"]) == selected_id:
+			return selected_id
+	return str(options[0]["id"])
+
+
+func _selected_recipe_for(building: Dictionary) -> Dictionary:
+	var entry: Dictionary = BUILDING_CATALOG[building["definition_index"]]
+	var selected_id := _selected_production_id(building)
+	for recipe: Dictionary in entry.get("production_options", []):
+		if str(recipe["id"]) == selected_id:
+			return recipe
+	return {}
 
 
 func _is_operational(building: Dictionary) -> bool:
@@ -416,7 +481,8 @@ func _kitchen_crop_per_tick(building: Dictionary) -> int:
 
 func _upkeep_for(building: Dictionary) -> Dictionary:
 	if not _is_kitchen(building):
-		return BUILDING_CATALOG[building["definition_index"]]["upkeep_per_second"].duplicate()
+		var entry: Dictionary = BUILDING_CATALOG[building["definition_index"]]
+		return _selected_recipe_for(building).get("upkeep_per_second", entry["upkeep_per_second"]).duplicate()
 	return {"crop": _kitchen_crop_per_tick(building)}
 
 
@@ -426,7 +492,7 @@ func _operation_reason(building: Dictionary) -> String:
 		return "缺少工人"
 	if _is_kitchen(building) and int(building.get("input_inventory", {}).get("crop", 0)) < _kitchen_crop_per_tick(building):
 		return "缺少农作物"
-	if not validate_affordability(entry["upkeep_per_second"])["ok"]:
+	if not validate_affordability(_upkeep_for(building))["ok"]:
 		return "缺少维护资源"
 	return "运行中"
 

@@ -143,3 +143,86 @@ selected cell remains visible while a side panel is open.
 - 重新验收前必须同时满足：9090 属于 RC1 正式 Main、目标逻辑画布真实匹配、真实
   `user://` 不被改写。满足后再跑玩家点击矩阵与 F10 非持久操作；保存按钮仍不属于
   自动验收范围。
+
+## LOOP-015 角色载荷与道路入口收口（2026-07-20）
+
+- 建造栏保持五个建筑分类；UI 不派发手动道路动作。`minimap_control.gd` 绘制道路仅为
+  世界状态投影，工人自主铺路仍由 `WorkerManager` 与 `RoadNetwork` 管理，玩家没有道路
+  页签、卡片或模式入口。
+- `main.gd` 在角色短按和普通点击时即时读取 `WorkerManager.get_worker_snapshot()`，而非
+  使用精灵创建时的静态检视元数据。详情行投影真实 `cargo`，并由
+  `WorkerManager.get_cargo_capacity()` 显示 `已用/总容量`；空载明确显示 `空` 和 `0/20`。
+  HUD 继续只消费 `main.gd` 传入的只读快照，不直接写入世界状态。
+- `InspectionPanel._make_label()` 统一设置 `font_outline_color=Color.BLACK` 与
+  `outline_size=1`。空状态标签不存在额外的 2px 局部覆盖。
+- 证据：`res://tools/smoke_ui_inventory_and_roads.gd` 先红后绿，覆盖黑色 1px 描边、无道路
+  分类入口、角色有货 `农作物 7 / 7/20` 与空载 `空 / 0/20`。headless startup、建造页签、
+  放置与升级烟测通过。操作按钮标签也不得在 `_make_label()` 后覆写描边颜色，烟测已覆盖。
+- 2026-07-20 RC1 聚焦运行时：`--resolution 1280x720` 的正式 `Main` 通过 MCP 读取到五个
+  建筑页签（基础、生产、存储、贸易、装饰），没有道路页签；以读取到的卡片坐标点击后提示
+  进入建造模式，`Escape` 返回浏览模式。性能采样为 200 FPS、188 draw calls、795 nodes、
+  0 orphan nodes。MCP 返回的运行时截图尺寸为 1280×698，画面中底部建造栏、左侧详情、资源栏
+  和主场景均可见且无明显重叠；该图片未写入 `artifacts/`，不作为文件验收证据。运行时验收
+  结束时已调用 `stop_project`，并停止本轮直接启动的 RC1 运行实例。
+- 未通过/风险：`project.godot` 的逻辑画布仍固定为 1980×1080，`--resolution` 只改变物理
+  窗口，且真实 `user://ui_layout.json` 会在默认布局后回放。因此本轮没有声称 1280×720 或窄屏
+  响应式通过，也没有修改用户布局存档。完整点击矩阵、右键删除、以及角色在正式运行过程中
+  携带真实非空库存的详情显示仍未完成。项目内置 MCP 启动器当前固定调用 Godot 4.7 stable，
+  与要求的 RC1 不一致且稳定版实例会与 RC1 的 9090 竞争；RC1 运行实例本身用于截图/输入，
+  但 MCP 的 `run_project` 调试日志仍包含该稳定版的端口错误，不能据此宣称“无 MCP 错误”。
+
+## 紧凑 HUD 视觉收口（2026-07-20）
+
+- 底部建造栏仍以中心底部锚点和安全边距贴住屏幕底部；源码高度由 `194` 缩至 `136`，五个
+  分类页签由 `92×30` 缩至 `78×26`，建筑卡片由旧的 `139×170` 缩至 `78×60`。页签使用
+  `14px` 图标、`10px` 标签和 `1px` 描边；卡片名称为 `9px`、预览图为 `66×42`。
+- `InspectionPanel` 保持黑色 `1px` 描边，分类/标题/字段/操作文字分别升至
+  `16/24/16/15px`，并使用更深的羊皮纸文字颜色提升对比度；不改变快照来源、意图信号或
+  建筑放置、页签和 Escape 契约。
+- 新增 `res://tools/smoke_ui_compact_hud.gd`。变更前 7 项尺寸与文字阈值断言均失败；变更后
+  使用 Godot `4.7.1.rc1.mono.official.17e2686e0` 运行全部通过：紧凑底栏、页签、卡片及详情
+  分类、标题、字段和操作文本。
+- 正式 `Main` 的集中 MCP 截图已输出为
+  `artifacts/screenshots/ui-compact-hud.png`（1980×1080，2,578,788 bytes）。人工检查确认
+  底栏贴底、占用高度明显下降、木质贴图风格完整，详情文字清晰，未见明显裁切或重叠。
+- 已验证生产页签切换、卡片进入建造模式和 Escape 返回浏览模式。一次世界坐标点击未选中建筑，
+  随后通过既有选择 setter 验证真实建筑详情投影；完整指针点击矩阵、性能采样和运行时错误日志
+  未在本轮中断前完成。
+- 限制：项目内置 MCP 启动器仍固定 Godot 4.7 stable，因此该正式截图不能表述为 RC1 运行时
+  验收；RC1 仅用于本轮 headless smoke。固定 1980×1080 逻辑画布和用户布局回放风险仍适用。
+
+## 建造预览提示与快捷键（2026-07-21）
+
+- 建造提示不再跟随鼠标右下角。`main.gd` 将预览精灵实际可见像素顶部通过
+  `Camera2D.world_to_screen()` 投影到画布；`hud_controller.gd` 以该锚点水平居中，并让提示
+  底边保持在顶部上方固定 `12px`。预览位置、相机平移或缩放改变时，该信息由预览刷新路径
+  同步更新。
+- `Q` 与既有 `Esc` 都只在未被 GUI 消费的建造预览输入中退出建造并隐藏提示；`H` 只切换
+  `PlacementPreview.flip_h`，不改变占地、成本、有效性、存档或已放置建筑朝向。
+- 新增 `res://tools/smoke_preview_hint_shortcuts.gd`，先红后绿。红测明确缺少预览顶部屏幕坐标、
+  提示锚定刷新、H 镜像和 Q 取消；RC1 绿测验证提示底边与预览顶部相差 `12px`，相机平移后仍为
+  `12px`，H 后占地和网格预览尺寸不变，Q 清除预览与 ConstructionInfo。
+- MCP 正式 Main 曾取得真实底栏坐标并点击首个建筑卡；运行时读取到
+  `preview_enabled=true`、`hint_visible=true`、`hint_bottom=707.7`、`preview_top=719.7`，差值为
+  `12px`。随后内置 MCP 的 Godot 4.7 stable 启动器虽监听 9090，交互连接立即中断；H/Q 正式输入、
+  截图和性能采样未获证据。RC1 headless viewport 回读写图在 50 秒内未返回，已终止且未留下
+  `ui-preview-hint-shortcuts.png`。
+
+## Unified UI Theme Contract (2026-07-21)
+
+- `TownUiTheme` is the single source for shipped UI type sizes and semantic foregrounds.
+  It deliberately relies on Godot's engine fallback font until a licensed project font is added;
+  no platform-specific `SystemFont` is introduced.
+- All migrated text uses `OUTLINE_COLOR = #17212b` and `OUTLINE_SIZE = 1`. Generic
+  `StyleBoxFlat` helpers use `BORDER_WIDTH = 1`; texture-backed `StyleBoxTexture` and
+  NinePatch content insets remain unchanged. Inspection parchment foreground variants remain
+  semantic exceptions, but use the same shared outline helper.
+- `res://tools/smoke_ui_theme.gd` was added test-first. RED command:
+  `& $GodotCli --headless --path . --script res://tools/smoke_ui_theme.gd` exited `1` because
+  the 1px tokens and helper were absent. GREEN with the same command exited `0` and printed
+  `UI_THEME_SMOKE_OK`; it instantiates the reusable controls and checks their text overrides
+  and generic style borders. `& $GodotCli --headless --path . --quit` and `git diff --check`
+  also exited `0`.
+- This pass did not capture a runtime screenshot. Both headless commands reported the existing
+  MCP `9090` bind conflict; the focused smoke also emitted headless renderer resource-leak
+  warnings after its successful exit, so neither output is visual acceptance evidence.

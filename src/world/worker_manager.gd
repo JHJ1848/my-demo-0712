@@ -1,7 +1,7 @@
 extends Node
 
 ## Five autonomous workers take staffed worksites, otherwise return to their plaza cells.
-const WALK_SPEED_PIXELS_PER_SECOND := 40.0
+const WALK_SPEED_PIXELS_PER_SECOND := 80.0
 const CARGO_CAPACITY := 20
 const FRUIT_SEARCH_RANGE_CELLS := 48
 const GATHER_SECONDS := 0.35
@@ -19,6 +19,7 @@ var _workers: Dictionary = {}
 var _worksites: Dictionary = {}
 var _kitchen_tasks: Dictionary = {} # kitchen placement id -> worker id
 var _claimed_fruit_trees: Dictionary = {} # registry id -> worker id
+var _claimed_resource_nodes: Dictionary = {} # registry id -> worker id
 var _elapsed := 0.0
 var _last_road_build_time := -1.0
 var _last_highlight_cells: Array[Vector2i] = []
@@ -33,7 +34,7 @@ func configure(grid, economy, traffic_tracker, road_network, fruit_tree_provider
 
 
 func register_worker(worker_id: String, sprite: Sprite2D, plaza_cell: Vector2i) -> void:
-	_workers[worker_id] = {"sprite": sprite, "plaza_cell": plaza_cell, "cell": plaza_cell, "worksite_id": -1, "road_build_cell": null, "dragging": false, "drag_origin_cell": plaza_cell, "route": [plaza_cell], "route_index": 1, "target_cell": plaza_cell, "task_state": "worksite", "cargo": {}, "kitchen_id": -1, "fruit_tree_id": "", "fruit_tree_cell": plaza_cell, "task_ready_at": 0.0}
+	_workers[worker_id] = {"sprite": sprite, "plaza_cell": plaza_cell, "cell": plaza_cell, "worksite_id": -1, "road_build_cell": null, "dragging": false, "drag_origin_cell": plaza_cell, "route": [plaza_cell], "route_index": 1, "target_cell": plaza_cell, "task_state": "worksite", "cargo": {}, "kitchen_id": -1, "fruit_tree_id": "", "fruit_tree_cell": plaza_cell, "resource_node_id": "", "resource_node_cell": plaza_cell, "task_ready_at": 0.0}
 	sprite.position = _grid.cell_to_world_center(plaza_cell)
 	_traffic_tracker.register_worker(worker_id, plaza_cell, _elapsed)
 	_refresh_assignments()
@@ -58,6 +59,10 @@ func get_worker_count() -> int:
 
 func get_worker_snapshot(worker_id: String) -> Dictionary:
 	return _workers.get(worker_id, {}).duplicate(true)
+
+
+func get_cargo_capacity() -> int:
+	return CARGO_CAPACITY
 
 
 func begin_drag(worker_id: String) -> bool:
@@ -144,6 +149,28 @@ func request_kitchen_supply(kitchen_id: int) -> bool:
 	return true
 
 
+## Marking a source or finishing a delivery invokes this discrete assignment pass; it never scans per frame.
+func assign_marked_resource_tasks() -> int:
+	var assigned := 0
+	while true:
+		var worker_id := _available_resource_worker()
+		if worker_id.is_empty():
+			return assigned
+		var worker: Dictionary = _workers[worker_id]
+		var source: Dictionary = _fruit_tree_provider.find_nearest_marked_resource(worker["cell"], _claimed_resource_nodes)
+		if source.is_empty():
+			return assigned
+		worker["task_state"] = "to_marked_resource"
+		worker["resource_node_id"] = source["id"]
+		worker["resource_node_cell"] = source["cell"]
+		worker["task_ready_at"] = 0.0
+		_workers[worker_id] = worker
+		_claimed_resource_nodes[source["id"]] = worker_id
+		_rebuild_route(worker_id)
+		assigned += 1
+	return assigned
+
+
 func _process(delta: float) -> void:
 	_elapsed += delta
 	_assign_ready_road_builder()
@@ -152,6 +179,7 @@ func _process(delta: float) -> void:
 		if worker["dragging"]:
 			continue
 		_advance_kitchen_task(worker_id)
+		_advance_marked_resource_task(worker_id)
 		worker = _workers[worker_id]
 		if worker["road_build_cell"] != null and worker["cell"] == worker["road_build_cell"]:
 			_complete_road_build(worker_id, worker)
@@ -176,8 +204,15 @@ func _process(delta: float) -> void:
 				worker["task_state"] = "gathering"
 				worker["task_ready_at"] = _elapsed + GATHER_SECONDS
 				_workers[worker_id] = worker
+			elif worker.get("task_state", "worksite") == "to_marked_resource" and next_cell == worker["target_cell"]:
+				worker = _workers[worker_id]
+				worker["task_state"] = "gathering_marked_resource"
+				worker["task_ready_at"] = _elapsed + GATHER_SECONDS
+				_workers[worker_id] = worker
 			elif worker.get("task_state", "worksite") == "returning" and next_cell == worker["target_cell"]:
 				_unload_kitchen_crop(worker_id)
+			elif worker.get("task_state", "worksite") == "returning_marked_resource" and next_cell == worker["target_cell"]:
+				_unload_marked_resource(worker_id)
 	_publish_worker_cells_if_changed()
 
 
@@ -207,8 +242,12 @@ func _refresh_assignments() -> void:
 	for worker_id in _workers:
 		var worker: Dictionary = _workers[worker_id]
 		var kitchen_id: int = int(worker.get("kitchen_id", -1))
-		if worker.get("task_state", "worksite") != "worksite" and _worksites.has(kitchen_id):
-			retained_workers[worker_id] = kitchen_id
+		if worker.get("task_state", "worksite") != "worksite":
+			if _worksites.has(kitchen_id):
+				retained_workers[worker_id] = kitchen_id
+			else:
+				worker["worksite_id"] = -1
+				_workers[worker_id] = worker
 		else:
 			worker["worksite_id"] = -1
 			_workers[worker_id] = worker
@@ -245,6 +284,10 @@ func _target_cell(worker: Dictionary) -> Vector2i:
 		return worker["road_build_cell"]
 	if worker.get("task_state", "worksite") == "to_resource" or worker.get("task_state", "worksite") == "gathering":
 		return worker["fruit_tree_cell"]
+	if worker.get("task_state", "worksite") == "to_marked_resource" or worker.get("task_state", "worksite") == "gathering_marked_resource":
+		return worker["resource_node_cell"]
+	if worker.get("task_state", "worksite") == "returning_marked_resource":
+		return worker["plaza_cell"]
 	var worksite_id: int = worker["worksite_id"]
 	if worksite_id >= 0 and _worksites.has(worksite_id):
 		return _worksites[worksite_id]["entry_cell"]
@@ -299,6 +342,15 @@ func _available_kitchen_worker(kitchen_id: int) -> String:
 	return ""
 
 
+func _available_resource_worker() -> String:
+	for worker_id in _workers:
+		var worker: Dictionary = _workers[worker_id]
+		if worker["worksite_id"] == -1 and not worker["dragging"] and worker["road_build_cell"] == null \
+				and worker.get("task_state", "worksite") == "worksite" and worker.get("cargo", {}).is_empty():
+			return worker_id
+	return ""
+
+
 func _advance_kitchen_task(worker_id: String) -> void:
 	var worker: Dictionary = _workers[worker_id]
 	if worker.get("task_state", "worksite") == "gathering" and _elapsed >= float(worker["task_ready_at"]):
@@ -317,6 +369,22 @@ func _advance_kitchen_task(worker_id: String) -> void:
 		_finish_kitchen_task(worker_id)
 
 
+func _advance_marked_resource_task(worker_id: String) -> void:
+	var worker: Dictionary = _workers[worker_id]
+	if worker.get("task_state", "worksite") != "gathering_marked_resource" or _elapsed < float(worker["task_ready_at"]):
+		return
+	var harvest: Dictionary = _fruit_tree_provider.harvest_marked_resource(worker["resource_node_id"], CARGO_CAPACITY)
+	var amount: int = int(harvest.get("amount", 0))
+	if amount <= 0:
+		_finish_marked_resource_task(worker_id)
+		return
+	worker["cargo"] = {str(harvest["resource_key"]): amount}
+	worker["task_state"] = "returning_marked_resource"
+	worker["task_ready_at"] = 0.0
+	_workers[worker_id] = worker
+	_rebuild_route(worker_id)
+
+
 func _unload_kitchen_crop(worker_id: String) -> void:
 	var worker: Dictionary = _workers[worker_id]
 	var amount: int = int(worker.get("cargo", {}).get("crop", 0))
@@ -327,6 +395,26 @@ func _unload_kitchen_crop(worker_id: String) -> void:
 	worker["task_state"] = "unloading"
 	worker["task_ready_at"] = _elapsed + UNLOAD_SECONDS
 	_workers[worker_id] = worker
+
+
+func _unload_marked_resource(worker_id: String) -> void:
+	var worker: Dictionary = _workers[worker_id]
+	_economy.refund(worker.get("cargo", {}))
+	_finish_marked_resource_task(worker_id)
+
+
+func _finish_marked_resource_task(worker_id: String) -> void:
+	var worker: Dictionary = _workers[worker_id]
+	var resource_node_id := str(worker.get("resource_node_id", ""))
+	if not resource_node_id.is_empty():
+		_claimed_resource_nodes.erase(resource_node_id)
+	worker["task_state"] = "worksite"
+	worker["cargo"] = {}
+	worker["resource_node_id"] = ""
+	worker["task_ready_at"] = 0.0
+	_workers[worker_id] = worker
+	_rebuild_route(worker_id)
+	assign_marked_resource_tasks()
 
 
 func _finish_kitchen_task(worker_id: String) -> void:

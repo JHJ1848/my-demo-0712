@@ -1,6 +1,8 @@
 extends Control
 class_name MinimapControl
 
+const TownUiTheme = preload("res://src/ui/ui_theme.gd")
+
 signal zoom_requested
 signal world_position_requested(world_position: Vector2)
 
@@ -47,10 +49,7 @@ func _create_zoom_button() -> void:
 	_zoom_button.offset_right = -9.0
 	_zoom_button.offset_bottom = 35.0
 	_zoom_button.custom_minimum_size = Vector2(25.0, 25.0)
-	_zoom_button.add_theme_font_size_override("font_size", 18)
-	_zoom_button.add_theme_color_override("font_color", Color("#ffe7a0"))
-	_zoom_button.add_theme_color_override("font_outline_color", Color.BLACK)
-	_zoom_button.add_theme_constant_override("outline_size", 2)
+	TownUiTheme.apply_text_style(_zoom_button, TownUiTheme.FONT_ICON, TownUiTheme.TEXT_ACCENT)
 	_zoom_button.add_theme_stylebox_override("normal", _button_style(Color("#4b3118"), Color("#d7a84e")))
 	_zoom_button.add_theme_stylebox_override("hover", _button_style(Color("#725021"), Color("#f6d276")))
 	_zoom_button.add_theme_stylebox_override("pressed", _button_style(Color("#24170d"), Color("#95642c")))
@@ -170,7 +169,7 @@ func _button_style(fill: Color, border: Color) -> StyleBoxFlat:
 	var style: StyleBoxFlat = StyleBoxFlat.new()
 	style.bg_color = fill
 	style.border_color = border
-	style.set_border_width_all(1)
+	style.set_border_width_all(TownUiTheme.BORDER_WIDTH)
 	style.set_corner_radius_all(5)
 	return style
 

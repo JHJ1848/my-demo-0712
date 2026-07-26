@@ -1,4 +1,6 @@
 extends Node2D
+
+const TownUiTheme = preload("res://src/ui/ui_theme.gd")
 class_name MainScenario
 
 const ASSET_ROOT := "res://assets/processed/main"
@@ -285,11 +287,10 @@ func _setup_build_palette() -> void:
 		child.queue_free()
 	for index in BUILDING_DEFINITIONS.size():
 		var definition: Dictionary = BUILDING_DEFINITIONS[index]
-		var button := Button.new()
-		button.custom_minimum_size = Vector2(120.0, 56.0)
-		button.text = "%s\n%d×%d格" % [definition["name"], definition["size"].x, definition["size"].y]
-		button.add_theme_color_override("font_outline_color", Color.BLACK)
-		button.add_theme_constant_override("outline_size", 2)
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(120.0, 56.0)
+	button.text = "%s\n%d×%d格" % [definition["name"], definition["size"].x, definition["size"].y]
+	TownUiTheme.apply_button_theme(button)
 		button.icon = load(definition["asset"]) as Texture2D
 		button.expand_icon = true
 		button.add_theme_constant_override("icon_max_width", 34)

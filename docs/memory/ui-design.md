@@ -88,3 +88,10 @@ it does not replace source artwork or add asset records directly.
 - 行动栏保留既有 `50px` 高背板、等比图标和资产映射：升级 `button_action_07.png`（`73×77`）、移动 `button_action_02.png`（`110×107`）、删除 `button_action_06.png`（`79×78`）。主广场禁用态使用原有深灰背板、灰化图标与灰字，不改变交互所有权。
 - 已验收证据：`artifacts/screenshots/inspection-pass3-enabled-1280x720.png`、`inspection-pass3-town-square-disabled-1280x720.png`、`inspection-pass3-enabled-hover-1280x720.png`、`inspection-pass3-enabled-focus-1280x720.png`，均为已测量的 `1280×720` PNG。禁用升级动作强制发出 `pressed` 后，`action_requested` 计数为 `0`。
 - 窄窗证据为 `artifacts/screenshots/inspection-pass3-town-square-disabled-narrow-window-1000x720.png`：运行窗口实际设为无边框 `1000×720`，但固定 `1980×1080` 逻辑画布按宽度等比输出，MCP 内容帧为 `1000×545`；面板仍可见且无裁剪。该限制不代表 `1000×720` 的逻辑布局验收。
+
+## 世界空间生产状态牌（2026-07-21）
+
+- 选中生产建筑使用 `production-status-frame-v2.png` 的 `298×70` 源框：左右固定端帽各 `16px`，源中心区为 `266px`。目标牌固定为 `194×70`，中心区域从源图 `x=68` 起居中裁取 `162px`，不得水平拉伸端帽或木纹。
+- 输入、输出与资源状态使用 `18px` `Sprite2D` 图标；可用资源仅为 `resource-icon-crop.png`、`resource-icon-food.png`、`resource-icon-wood.png`、`resource-icon-coal.png` 与 `resource-icon-gold.png`。图标与数量在同一行排列，不得用文本替代资源种类。
+- 已验收选中态证据为 `artifacts/screenshots/worker-production-worksite-1280x720.png`：在 2026-07-21 07:47 的实际 `1280×720` 运行帧中，铁匠铺上方可见完整紧凑状态牌、煤炭输入 `1`、黄金输出 `1` 与工人 `1/1`，无拉伸、重叠或裁剪。已验收未选中态证据为 `artifacts/screenshots/worker-production-worksite-unselected-1280x720.png`：受控农场已确认 `assigned_workers=1`、`required_workers=1`、`is_operational=true` 后取消选择，世界空间齿轮状态标识可见。
+- 直接无头采集受 Dummy renderer 限制，`get_viewport().get_texture().get_image()` 返回 `null`。可接受的运行时采证方式是在相机已聚焦状态牌后，经 MCP 临时设置逻辑内容尺寸与无边框窗口为 `1280×720`；该设置仅用于采证，不修改项目配置或玩家布局。

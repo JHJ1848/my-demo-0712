@@ -1,6 +1,8 @@
 extends ProgressBar
 class_name DynamicProgressBar
 
+const TownUiTheme = preload("res://src/ui/ui_theme.gd")
+
 ## Progress is calculated at runtime; no value is embedded in artwork.
 @export var show_value_text := true
 @export var value_suffix := ""
@@ -30,11 +32,8 @@ func _build_label() -> void:
 	if _value_label:
 		return
 	_value_label = Label.new()
-	_value_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	_value_label.add_theme_constant_override("outline_size", 2)
+	TownUiTheme.apply_label(_value_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY, HORIZONTAL_ALIGNMENT_CENTER)
 	_value_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_value_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_value_label)
 

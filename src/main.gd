@@ -9,6 +9,7 @@ const WorkerManagerClass = preload("res://src/world/worker_manager.gd")
 const WorksiteStatusPlateClass = preload("res://src/world/worksite_status_plate.gd")
 const RegistryClass = preload("res://src/world/world_element_registry.gd")
 const MapItemClickFeedbackClass = preload("res://src/world/map_item_click_feedback.gd")
+const TownUiTheme = preload("res://src/ui/ui_theme.gd")
 const TOWN_SQUARE_TEXTURE := preload("res://assets/processed/main/building/town-square.png")
 const BUILDING_ASSET_PATHS := [
 	ASSET_ROOT + "/building/item-001.png", ASSET_ROOT + "/building/item-002.png",
@@ -28,7 +29,9 @@ const DEFAULT_SAVE_PATH := "user://main-scenario-world.json"
 const DECORATION_DENSITY_SQM := 400.0
 const BASE_CLEAR_HALF_EXTENT := 12
 const FRUIT_CROP_PER_TREE := 20
+const GENERIC_RESOURCE_PER_NODE := 20
 const DECORATION_KINDS := ["tree", "stone", "grass"]
+const STONE_RESOURCE_KEYS := ["iron_ore", "copper_ore", "coal"]
 const DECORATION_HARVEST_YIELDS := {
 	"tree": {"wood": 20},
 	"stone": {"coal": 10},
@@ -121,6 +124,7 @@ var _pressed_building_sprite: Sprite2D
 var _building_press_elapsed := 0.0
 var _dragging_building := false
 var _hovered_world_sprite: Sprite2D
+var _selected_resource_element_id := ""
 
 @export var save_path := DEFAULT_SAVE_PATH
 @export var generation_seed := 0
@@ -188,8 +192,7 @@ func _process(delta: float) -> void:
 	grid.set_preview(origin, footprint, true)
 	preview.position = _building_visible_bottom_anchor(preview.texture, origin, footprint, preview.scale)
 	_last_pointer_cell = grid.clamp_origin(grid.world_to_cell(camera.screen_to_world(mouse_position)), Vector2i.ONE)
-	var definition: Dictionary = _building_definitions[_selected_index]
-	hud.show_construction_info(str(definition["name"]), _format_cost(definition["cost"]), footprint, grid.is_preview_valid())
+	_refresh_preview_construction_info()
 	_update_grid_status()
 
 
@@ -205,6 +208,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_B:
+			# Tray visibility is presentation-only; category selection and placement preview stay intact.
+			$HUD/BottomPanel.visible = not $HUD/BottomPanel.visible
+			get_viewport().set_input_as_handled()
+			return
 		var category := _build_category_for_function_key(event.keycode)
 		if not category.is_empty():
 			_activate_ui_tab(category, {})
@@ -213,6 +221,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		var slot := int(event.keycode) - int(KEY_1)
 		if slot >= 0 and slot <= 8:
 			_select_active_build_card(slot)
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_Q and _preview_enabled:
+			_exit_build_mode()
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_H and _preview_enabled:
+			# Preview mirroring is visual feedback only; grid, cost and saved placement remain untouched.
+			preview.flip_h = not preview.flip_h
 			get_viewport().set_input_as_handled()
 			return
 		if event.keycode == KEY_ESCAPE:
@@ -320,7 +337,7 @@ func _finish_worker_short_press() -> void:
 	_selected_placed_id = -1
 	if is_instance_valid(_pressed_worker_sprite):
 		MapItemClickFeedbackClass.play(_pressed_worker_sprite)
-		hud.show_inspection(_pressed_worker_sprite.get_meta("inspection"))
+		hud.show_inspection(_worker_inspection_snapshot(_pressed_worker_id, _pressed_worker_sprite))
 	_clear_worker_press()
 
 
@@ -550,7 +567,7 @@ func _load_or_generate_decorations() -> void:
 		return
 	if load_result["loaded"] and _saved_decorations_are_valid():
 		_restore_decorations()
-		if _ensure_fruit_tree_states():
+		if _ensure_fruit_tree_states() or _ensure_resource_node_states():
 			_registry.save_if_dirty(save_path)
 		return
 	if load_result["loaded"]:
@@ -629,7 +646,15 @@ func _register_decoration(index: int, kind: String, asset_id: String, cell: Vect
 		"cell": cell,
 		"world_position": grid.footprint_anchor(cell, Vector2i.ONE),
 		"asset_id": asset_id,
-		"metadata": {"display_kind": kind, "footprint": "none", "generated": true, "crop_remaining": FRUIT_CROP_PER_TREE if kind == "tree" else 0},
+		"metadata": {
+			"display_kind": kind,
+			"footprint": "none",
+			"generated": true,
+			"crop_remaining": FRUIT_CROP_PER_TREE if kind == "tree" else 0,
+			"resource_key": _resource_key_for_decoration("main.decoration.%03d" % (index + 1), kind),
+			"resource_remaining": GENERIC_RESOURCE_PER_NODE,
+			"gather_marked": false,
+		},
 	})
 	if not result["ok"]:
 		push_error("main scene: decoration registration failed: %s" % result["reason"])
@@ -652,6 +677,7 @@ func _add_registered_decoration(element_id: String, kind: String, asset_id: Stri
 	sprite.set_meta("registry_id", element_id)
 	sprite.set_meta("display_kind", kind)
 	sprite.set_meta("grid_cell", cell)
+	sprite.set_meta("inspection", _decoration_inspection_snapshot(element_id, sprite.texture, cell))
 
 
 ## Tree crop is a persisted world resource. Existing saves acquire the first harvest
@@ -666,6 +692,104 @@ func _ensure_fruit_tree_states() -> bool:
 		_registry.update(element["id"], {"metadata": metadata})
 		changed = true
 	return changed
+
+
+## Existing saves receive deterministic generic resource metadata without touching fruit crop stock.
+func _ensure_resource_node_states() -> bool:
+	var changed := false
+	for element in get_decoration_snapshot():
+		var metadata: Dictionary = element.get("metadata", {}).duplicate()
+		var kind: String = metadata.get("display_kind", "")
+		var resource_key := _resource_key_for_decoration(str(element["id"]), kind)
+		if resource_key.is_empty():
+			continue
+		var element_changed := false
+		if not metadata.has("resource_key"):
+			metadata["resource_key"] = resource_key
+			element_changed = true
+		if not metadata.has("resource_remaining"):
+			metadata["resource_remaining"] = GENERIC_RESOURCE_PER_NODE
+			element_changed = true
+		if not metadata.has("gather_marked"):
+			metadata["gather_marked"] = false
+			element_changed = true
+		if element_changed:
+			_registry.update(element["id"], {"metadata": metadata})
+			changed = true
+	return changed
+
+
+func _resource_key_for_decoration(element_id: String, kind: String) -> String:
+	if kind == "tree":
+		return "wood"
+	if kind == "grass":
+		return "food"
+	if kind == "stone":
+		var suffix := element_id.get_slice(".", -1)
+		var index := maxi(int(suffix) - 1, 0)
+		return STONE_RESOURCE_KEYS[index % STONE_RESOURCE_KEYS.size()]
+	return ""
+
+
+## Discrete worker task lookup. The worker manager calls this only when a mark is made or a task ends.
+func find_nearest_marked_resource(origin: Vector2i, excluded_resource_ids: Dictionary = {}) -> Dictionary:
+	var nearest := {}
+	var nearest_distance := 1 << 30
+	for element in get_decoration_snapshot():
+		var metadata: Dictionary = element.get("metadata", {})
+		if excluded_resource_ids.has(element["id"]) or not metadata.get("gather_marked", false) or int(metadata.get("resource_remaining", 0)) <= 0:
+			continue
+		var resource_key := str(metadata.get("resource_key", ""))
+		if not EconomyClass.RESOURCE_NAMES.has(resource_key):
+			continue
+		var cell_data: Array = element["cell"]
+		var cell := Vector2i(int(cell_data[0]), int(cell_data[1]))
+		var distance := absi(cell.x - origin.x) + absi(cell.y - origin.y)
+		if distance < nearest_distance or (distance == nearest_distance and (nearest.is_empty() or str(element["id"]) < str(nearest["id"]))):
+			nearest = {"id": element["id"], "cell": cell, "resource_key": resource_key}
+			nearest_distance = distance
+	return nearest
+
+
+## Generic source stock is independent from fruit crop stock and must persist before cargo changes hands.
+func harvest_marked_resource(element_id: String, capacity: int) -> Dictionary:
+	for element in get_decoration_snapshot():
+		if element["id"] != element_id:
+			continue
+		var original_metadata: Dictionary = element.get("metadata", {}).duplicate()
+		var metadata := original_metadata.duplicate()
+		var resource_key := str(metadata.get("resource_key", ""))
+		var remaining := int(metadata.get("resource_remaining", 0))
+		if not metadata.get("gather_marked", false) or remaining <= 0 or capacity <= 0 or not EconomyClass.RESOURCE_NAMES.has(resource_key):
+			return {"ok": false, "amount": 0}
+		var amount := mini(remaining, capacity)
+		metadata["resource_remaining"] = remaining - amount
+		var update: Dictionary = _registry.update(element_id, {"metadata": metadata})
+		if not update["ok"] or not _registry.save_if_dirty(save_path)["ok"]:
+			_registry.update(element_id, {"metadata": original_metadata})
+			return {"ok": false, "amount": 0}
+		return {"ok": true, "amount": amount, "resource_key": resource_key, "remaining": remaining - amount}
+	return {"ok": false, "amount": 0}
+
+
+func toggle_resource_collection(element_id: String) -> bool:
+	for element in get_decoration_snapshot():
+		if element["id"] != element_id:
+			continue
+		var original_metadata: Dictionary = element.get("metadata", {}).duplicate()
+		var metadata := original_metadata.duplicate()
+		if not EconomyClass.RESOURCE_NAMES.has(str(metadata.get("resource_key", ""))) or int(metadata.get("resource_remaining", 0)) <= 0:
+			return false
+		if metadata.get("gather_marked", false):
+			return true
+		metadata["gather_marked"] = true
+		var update: Dictionary = _registry.update(element_id, {"metadata": metadata})
+		if not update["ok"] or not _registry.save_if_dirty(save_path)["ok"]:
+			_registry.update(element_id, {"metadata": original_metadata})
+			return false
+		_worker_manager.assign_marked_resource_tasks()
+		return true
+	return false
 
 
 ## WorkerManager asks only on a discrete kitchen-shortage tick, never during frame updates.
@@ -792,8 +916,8 @@ func _rebuild_build_palette(category: String) -> void:
 			continue
 		var definition_index: int = definition["definition_index"]
 		var button := Button.new()
-		# 底栏六槽来自 943×275 原始底图：内容只在其容器内流式分配，不单独缩放贴图。
-		button.custom_minimum_size = Vector2(139.0, 170.0)
+		# 底栏卡片保持在木框内容区内，缩小后仍由同一选择和快捷键契约驱动。
+		button.custom_minimum_size = Vector2(78.0, 60.0)
 		button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		button.toggle_mode = true
@@ -814,28 +938,23 @@ func _rebuild_build_palette(category: String) -> void:
 func _add_build_card_content(button: Button, definition: Dictionary) -> void:
 	var content := MarginContainer.new()
 	content.set_anchors_preset(Control.PRESET_FULL_RECT)
-	content.add_theme_constant_override("margin_left", 8)
-	content.add_theme_constant_override("margin_top", 8)
-	content.add_theme_constant_override("margin_right", 8)
-	content.add_theme_constant_override("margin_bottom", 8)
+	content.add_theme_constant_override("margin_left", 3)
+	content.add_theme_constant_override("margin_top", 2)
+	content.add_theme_constant_override("margin_right", 3)
+	content.add_theme_constant_override("margin_bottom", 2)
 	content.clip_contents = true
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(content)
 	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 3)
+	stack.add_theme_constant_override("separation", 0)
 	stack.clip_contents = true
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(stack)
 	var summary := Label.new()
-	summary.custom_minimum_size = Vector2(0.0, 22.0)
+	summary.custom_minimum_size = Vector2(0.0, 14.0)
 	summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	summary.text = definition["name"]
-	summary.add_theme_font_size_override("font_size", 11)
-	summary.add_theme_color_override("font_color", Color("#f2dfac"))
-	summary.add_theme_color_override("font_outline_color", Color.BLACK)
-	summary.add_theme_constant_override("outline_size", 2)
-	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	TownUiTheme.apply_label(summary, TownUiTheme.FONT_CARD, TownUiTheme.TEXT_CARD, HORIZONTAL_ALIGNMENT_CENTER)
 	summary.clip_text = true
 	summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	summary.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -847,7 +966,7 @@ func _add_build_card_content(button: Button, definition: Dictionary) -> void:
 	stack.add_child(image_center)
 	var image := TextureRect.new()
 	image.texture = definition["texture"]
-	image.custom_minimum_size = Vector2(116.0, 126.0)
+	image.custom_minimum_size = Vector2(66.0, 42.0)
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -862,7 +981,7 @@ func _set_build_card_pressed(button: Button, is_pressed: bool) -> void:
 
 func _lock_build_palette_geometry() -> void:
 	for button in _card_buttons:
-		button.custom_minimum_size = Vector2(139.0, 170.0)
+		button.custom_minimum_size = Vector2(78.0, 60.0)
 		button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 		button.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
 		button.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
@@ -891,7 +1010,7 @@ func _select_building(index: int) -> void:
 	preview.visible = true
 	_preview_enabled = true
 	_set_card_selection(_selected_index)
-	hint_label.text = "建造模式 · 1格=1m · 左键放置 · 右键删除 · Delete 删除选中 · 中键拖动 · 滚轮缩放 · Esc 取消"
+	hint_label.text = "建造模式 · 左键放置 · H 镜像预览 · Q/Esc 取消"
 	hud.clear_inspection()
 	_update_grid_status()
 
@@ -974,7 +1093,7 @@ func _place_selected(screen_position: Vector2) -> void:
 ## 放置被拒反馈：复用底部 Hint 控件，红色闪现 1.6 秒；同时写一条操作日志。
 func _reject_placement(reason: String) -> void:
 	hint_label.text = reason
-	hint_label.add_theme_color_override("font_color", Color("#ff7a6e"))
+	hint_label.add_theme_color_override("font_color", TownUiTheme.TEXT_DANGER)
 	hud.append_log(reason)
 	get_tree().create_timer(1.6).timeout.connect(_clear_reject_flash)
 
@@ -1088,6 +1207,30 @@ func _building_visible_bottom_anchor(texture: Texture2D, origin: Vector2i, footp
 	return grid.footprint_anchor(origin, footprint) + Vector2.DOWN * transparent_bottom * display_scale.y
 
 
+## The construction HUD lives in canvas space, so project the sprite's visible top through Camera2D.
+func _preview_visible_top_screen_position() -> Vector2:
+	var texture_size := Vector2(preview.texture.get_size())
+	var used_rect := preview.texture.get_image().get_used_rect()
+	var texture_origin := -texture_size * 0.5 if preview.centered else Vector2.ZERO
+	var visible_top := texture_origin + preview.offset + Vector2(
+		float(used_rect.position.x) + float(used_rect.size.x) * 0.5,
+		float(used_rect.position.y),
+	)
+	return camera.world_to_screen(preview.to_global(visible_top))
+
+
+func _refresh_preview_construction_info() -> void:
+	var footprint: Vector2i = _moving_size if _moving_placement_id > 0 else _building_definitions[_selected_index]["size"]
+	var definition: Dictionary = _building_definitions[_selected_index]
+	hud.show_construction_info(
+		str(definition["name"]),
+		_format_cost(definition["cost"]),
+		footprint,
+		grid.is_preview_valid(),
+		_preview_visible_top_screen_position(),
+	)
+
+
 func _scale_for_height(texture: Texture2D, display_height: float) -> Vector2:
 	return Vector2.ONE * display_height / maxf(float(texture.get_height()), 1.0)
 
@@ -1116,6 +1259,14 @@ func handle_ui_action(action: String, payload: Dictionary = {}) -> void:
 				_remove_placed_building(_selected_placed_id)
 			else:
 				_show_ui_feedback("请先选择一个已放置建筑")
+		"detail_select_production":
+			_select_building_production(str(payload.get("production_id", "")))
+		"detail_collect", "collect", "采集":
+			if _selected_resource_element_id.is_empty() or not toggle_resource_collection(_selected_resource_element_id):
+				_show_ui_feedback("请先选择可采集的资源点")
+			else:
+				_refresh_selected_resource_inspection()
+				_show_ui_feedback("资源点已标记，空闲工人将前往采集")
 		"map_center", "map_home", "地图中心":
 			_focus_camera_cell(Vector2i.ZERO)
 		"map_focus", "map_goto", "地图定位":
@@ -1192,6 +1343,20 @@ func _upgrade_selected_building() -> void:
 	_show_ui_feedback("%s 已升级至等级 %d" % [building_name, building["level"]])
 	hud.append_log("%s 升级至 %d 级，%s" % [building_name, building["level"], _format_cost_delta(cost, "-")])
 	_worker_manager.refresh_assignments()
+	_refresh_worksite_status_plates()
+	_sync_building_detail()
+
+
+## The inspection panel emits only a recipe id; Economy validates and owns the state change.
+func _select_building_production(production_id: String) -> void:
+	if _selected_placed_id <= 0:
+		_show_ui_feedback("请先选择一个生产建筑")
+		return
+	var result := _economy.select_production_option(_selected_placed_id, production_id)
+	if not result["ok"]:
+		_show_ui_feedback(str(result["reason"]))
+		return
+	_show_ui_feedback("已切换为 %s" % _format_per_second(result["building"].get("output_per_second", {})))
 	_refresh_worksite_status_plates()
 	_sync_building_detail()
 
@@ -1388,15 +1553,81 @@ func _inspect_at_screen_position(screen_position: Vector2) -> void:
 	var cell := grid.world_to_cell(camera.screen_to_world(screen_position))
 	var placement := _get_placed_building_at(cell)
 	if not placement.is_empty():
+		_selected_resource_element_id = ""
 		_selected_placed_id = placement["id"]
 		return
 	var sprite := _pick_grid_item_at(cell)
 	if sprite:
 		_selected_placed_id = -1
-		hud.show_inspection(sprite.get_meta("inspection"))
+		var worker_id := _worker_id_from_sprite(sprite)
+		if not worker_id.is_empty():
+			_selected_resource_element_id = ""
+			hud.show_inspection(_worker_inspection_snapshot(worker_id, sprite))
+		elif sprite.has_meta("registry_id"):
+			_selected_resource_element_id = str(sprite.get_meta("registry_id"))
+			hud.show_inspection(_decoration_inspection_snapshot(_selected_resource_element_id, sprite.texture, sprite.get_meta("grid_cell")))
+		else:
+			_selected_resource_element_id = ""
+			hud.show_inspection(sprite.get_meta("inspection"))
 		return
 	_selected_placed_id = -1
+	_selected_resource_element_id = ""
 	hud.clear_inspection()
+
+
+func _refresh_selected_resource_inspection() -> void:
+	if _selected_resource_element_id.is_empty():
+		return
+	for child in decoration_layer.get_children():
+		var sprite := child as Sprite2D
+		if is_instance_valid(sprite) and str(sprite.get_meta("registry_id", "")) == _selected_resource_element_id:
+			hud.show_inspection(_decoration_inspection_snapshot(_selected_resource_element_id, sprite.texture, sprite.get_meta("grid_cell")))
+			return
+
+
+func _decoration_inspection_snapshot(element_id: String, texture: Texture2D, cell: Vector2i) -> Dictionary:
+	for element in get_decoration_snapshot():
+		if element["id"] != element_id:
+			continue
+		var metadata: Dictionary = element.get("metadata", {})
+		var remaining := int(metadata.get("resource_remaining", 0))
+		var resource_key := str(metadata.get("resource_key", ""))
+		var resource_name: String = str(EconomyClass.RESOURCE_NAMES.get(resource_key, "无"))
+		var marked: bool = metadata.get("gather_marked", false)
+		return {
+			"name": texture.resource_path.get_file().get_basename(),
+			"category": "资源点",
+			"texture": texture,
+			"rows": [["位置", "Cell %d, %d" % [cell.x, cell.y]], ["资源", resource_name], ["存量", str(remaining)], ["状态", "已标记" if marked else "未标记"]],
+			"actions": [{"label": "已标记" if marked else "采集", "action": "采集", "enabled": not marked and remaining > 0, "tooltip": "空闲工人自动采集"}],
+		}
+	return _display_inspection_snapshot(texture, "装饰", grid.cell_to_world_center(cell))
+
+## 角色详情在点击时读取 WorkerManager 的载荷，避免把运输中的库存固化在精灵元数据。
+func _worker_inspection_snapshot(worker_id: String, sprite: Sprite2D) -> Dictionary:
+	var worker := _worker_manager.get_worker_snapshot(worker_id)
+	var cargo: Dictionary = worker.get("cargo", {})
+	var resource_ids: Array = cargo.keys()
+	resource_ids.sort()
+	var cargo_lines: Array[String] = []
+	var cargo_used := 0
+	for resource_id in resource_ids:
+		var amount: int = int(cargo[resource_id])
+		if amount <= 0:
+			continue
+		cargo_used += amount
+		cargo_lines.append("%s %d" % [EconomyClass.RESOURCE_NAMES.get(resource_id, resource_id), amount])
+	var cell := grid.world_to_cell(sprite.global_position)
+	return {
+		"name": sprite.texture.resource_path.get_file().get_basename(),
+		"category": "角色",
+		"texture": sprite.texture,
+		"rows": [
+			["位置", "Cell %d, %d" % [cell.x, cell.y]],
+			["携带", " ".join(cargo_lines) if not cargo_lines.is_empty() else "空"],
+			["容量", "%d/%d" % [cargo_used, _worker_manager.get_cargo_capacity()]],
+		],
+	}
 
 
 ## 建筑详情快照：面板只消费 LOOP-008 经济快照和主场景的几何投影。

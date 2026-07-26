@@ -1,6 +1,8 @@
 extends PanelContainer
 class_name BuildCard
 
+const TownUiTheme = preload("res://src/ui/ui_theme.gd")
+
 signal selected(card)
 
 ## Build card is data-driven: title, footprint, cost, and texture come from the caller.
@@ -107,5 +109,4 @@ func _set_pressed_visual(is_pressed: bool) -> void:
 
 
 func _apply_text_outline(control: Control) -> void:
-	control.add_theme_color_override("font_outline_color", Color.BLACK)
-	control.add_theme_constant_override("outline_size", 2)
+	TownUiTheme.apply_text_style(control, TownUiTheme.FONT_SMALL, TownUiTheme.TEXT_PRIMARY)

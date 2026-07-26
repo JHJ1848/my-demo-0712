@@ -1,7 +1,10 @@
 class_name InspectionPanel
 extends Panel
 
+const TownUiTheme = preload("res://src/ui/ui_theme.gd")
+
 signal action_requested(action: String)
+signal production_selected(production_id: String)
 
 ## 左侧详情面板只投影 main 的只读快照，不回读世界或经济节点。
 ## panel_detail 保持原始 382×442 像素；HUD 布局缩放后仍保留紧凑呈现。
@@ -11,18 +14,18 @@ const TOP_SAFE_HEIGHT := 72.0
 const BOTTOM_SAFE_HEIGHT := 156.0
 const LEFT_SAFE_MARGIN := 16.0
 const CONTENT_LEFT := 30
-const CONTENT_TOP := 60
+const CONTENT_TOP := 56
 const CONTENT_RIGHT := 30
-const CONTENT_BOTTOM := 54
+const CONTENT_BOTTOM := 50
 const DETAIL_SECTION_HEIGHT := 216.0
 const DETAIL_ROW_WIDTH := 112.0
 const DETAIL_ROW_HEIGHT := 34.0
 const DETAIL_ICON_SIZE := 16.0
 const DETAIL_KEY_WIDTH := 28.0
 const DETAIL_ROW_GAP := 4
-const DETAIL_CATEGORY_FONT_SIZE := 14
-const DETAIL_NAME_FONT_SIZE := 22
-const DETAIL_ROW_FONT_SIZE := 14
+const DETAIL_CATEGORY_FONT_SIZE := 16
+const DETAIL_NAME_FONT_SIZE := 24
+const DETAIL_ROW_FONT_SIZE := 16
 const DETAIL_SHORT_ROW_TEXTURE := "res://assets/ui/processed/inspection_row_sticker_short.png"
 const DETAIL_MEDIUM_ROW_TEXTURE := "res://assets/ui/processed/inspection_row_sticker_medium.png"
 const DETAIL_LONG_ROW_TEXTURE := "res://assets/ui/processed/inspection_row_sticker_long.png"
@@ -90,9 +93,11 @@ func _ready() -> void:
 	_details.clip_contents = true
 	_details.add_theme_constant_override("separation", 4)
 	_content.add_child(_details)
-	_category_label = _make_label("", DETAIL_CATEGORY_FONT_SIZE, Color("#613817"))
+	_category_label = _make_label("", DETAIL_CATEGORY_FONT_SIZE, Color("#43210b"), HORIZONTAL_ALIGNMENT_CENTER)
+	_category_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_details.add_child(_category_label)
-	_name_label = _make_label("", DETAIL_NAME_FONT_SIZE, Color("#2f180a"))
+	_name_label = _make_label("", DETAIL_NAME_FONT_SIZE, Color("#211006"), HORIZONTAL_ALIGNMENT_CENTER)
+	_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_details.add_child(_name_label)
 
@@ -161,9 +166,14 @@ func show_inspection(snapshot: Dictionary) -> void:
 	for column: VBoxContainer in row_columns:
 		_rows_box.add_child(column)
 	var rows: Array = snapshot["rows"]
+	var production_options: Array = snapshot.get("production_options", [])
 	for row_index in range(mini(6, rows.size())):
 		var row: Array = rows[row_index]
-		row_columns[row_index % row_columns.size()].add_child(_make_detail_sticker(str(row[0]), str(row[1]), DETAIL_ROW_WIDTH, DETAIL_SHORT_ROW_TEXTURE, true))
+		var row_column: VBoxContainer = row_columns[row_index % row_columns.size()]
+		if str(row[0]) == "每秒产出" and production_options.size() > 1:
+			row_column.add_child(_make_production_selector(production_options, str(snapshot.get("selected_production_id", ""))))
+		else:
+			row_column.add_child(_make_detail_sticker(str(row[0]), str(row[1]), DETAIL_ROW_WIDTH, DETAIL_SHORT_ROW_TEXTURE, true))
 	# 升级、占地和存储状态使用长贴纸，避免资源明细或容量被截断。
 	if rows.size() > 6:
 		_long_rows.add_child(_make_wide_sticker(str(rows[6][0]), str(rows[6][1]), 224.0, DETAIL_LONG_ROW_TEXTURE))
@@ -172,7 +182,7 @@ func show_inspection(snapshot: Dictionary) -> void:
 	if rows.size() > 8:
 		_long_rows.add_child(_make_wide_sticker(str(rows[8][0]), str(rows[8][1]), 224.0, DETAIL_LONG_ROW_TEXTURE))
 	for child in _actions.get_children():
-		child.free()
+		child.queue_free()
 	for action_info: Dictionary in snapshot.get("actions", []):
 		_actions.add_child(_make_action_button(action_info))
 	_actions.visible = not _actions.get_children().is_empty()
@@ -192,12 +202,7 @@ func _refresh_safe_visibility() -> void:
 func _make_label(text_value: String, size_value: int, color: Color, alignment := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var label := Label.new()
 	label.text = text_value
-	label.add_theme_font_size_override("font_size", size_value)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color("#ead4a4"))
-	label.add_theme_constant_override("outline_size", 1)
-	label.horizontal_alignment = alignment
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	TownUiTheme.apply_label(label, size_value, color, alignment)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
 
@@ -209,9 +214,37 @@ func _make_row_column() -> VBoxContainer:
 	return column
 
 
+func _make_production_selector(options: Array, selected_id: String) -> OptionButton:
+	var selector := OptionButton.new()
+	selector.name = "ProductionSelector"
+	selector.custom_minimum_size = Vector2(DETAIL_ROW_WIDTH, DETAIL_ROW_HEIGHT)
+	selector.tooltip_text = "选择生产对象"
+	selector.add_theme_font_size_override("font_size", 13)
+	selector.add_theme_color_override("font_color", Color("#211006"))
+	selector.add_theme_stylebox_override("normal", _action_style(Color("#ead196"), Color("#7a4b1e")))
+	selector.add_theme_stylebox_override("hover", _action_style(Color("#f5e1aa"), Color("#ad7631")))
+	for option: Dictionary in options:
+		var output := _format_output(option.get("output_per_second", {}))
+		selector.add_item("%s %s" % [option.get("name", "生产"), output])
+		selector.set_item_metadata(selector.item_count - 1, option["id"])
+		if str(option["id"]) == selected_id:
+			selector.select(selector.item_count - 1)
+	selector.item_selected.connect(func(index: int) -> void:
+		production_selected.emit(str(selector.get_item_metadata(index)))
+	)
+	return selector
+
+
+func _format_output(amounts: Dictionary) -> String:
+	var labels: Array[String] = []
+	for resource in amounts:
+		labels.append("%s %d/s" % [resource, int(amounts[resource])])
+	return " ".join(labels)
+
+
 func _make_wide_sticker(key: String, value: String, width: float, texture_path: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	row.add_child(_make_detail_sticker(key, value, width, texture_path, false))
 	return row
 
@@ -243,12 +276,12 @@ func _make_detail_sticker(key: String, value: String, width: float, texture_path
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(icon)
-	var key_label := _make_label(_compact_key(key) if compact else key, DETAIL_ROW_FONT_SIZE, Color("#563418"))
+	var key_label := _make_label(_compact_key(key) if compact else key, DETAIL_ROW_FONT_SIZE, Color("#4a250e"))
 	key_label.custom_minimum_size = Vector2(DETAIL_KEY_WIDTH if compact else 32.0, 0.0)
 	key_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	key_label.clip_text = true
 	content.add_child(key_label)
-	var value_label := _make_label(value, DETAIL_ROW_FONT_SIZE, Color("#2a1608"))
+	var value_label := _make_label(value, DETAIL_ROW_FONT_SIZE, Color("#211006"))
 	value_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	value_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	value_label.clip_text = true
@@ -310,12 +343,11 @@ func _make_action_button(action_info: Dictionary) -> Button:
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(art)
 
-	var label := _make_label(str(action_info.get("label", "")), 13, Color("#fff0b0"), HORIZONTAL_ALIGNMENT_CENTER)
+	var label := _make_label(str(action_info.get("label", "")), 15, Color("#fff0b0"), HORIZONTAL_ALIGNMENT_CENTER)
 	label.name = "Label"
 	label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	label.offset_left = 42
 	label.offset_right = -4
-	label.add_theme_color_override("font_outline_color", Color("#281509"))
 	button.add_child(label)
 	_set_action_visual(button, false)
 	button.mouse_entered.connect(func() -> void: _set_action_visual(button, true))
@@ -361,7 +393,7 @@ func _frame_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("#3c2514cc")
 	style.border_color = Color("#9f6d32")
-	style.set_border_width_all(1)
+	style.set_border_width_all(TownUiTheme.BORDER_WIDTH)
 	style.set_corner_radius_all(3)
 	return style
 
@@ -370,6 +402,6 @@ func _action_style(background: Color, border: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = background
 	style.border_color = border
-	style.set_border_width_all(1)
+	style.set_border_width_all(TownUiTheme.BORDER_WIDTH)
 	style.set_corner_radius_all(3)
 	return style

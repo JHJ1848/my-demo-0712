@@ -1,6 +1,8 @@
 extends Button
 class_name IconButton
 
+const TownUiTheme = preload("res://src/ui/ui_theme.gd")
+
 ## Button with caller-provided icon and label, suitable for palettes and toolbars.
 @export var label_text: String = ""
 @export var icon_texture: Texture2D
@@ -9,8 +11,7 @@ class_name IconButton
 
 
 func _ready() -> void:
-	add_theme_color_override("font_outline_color", Color.BLACK)
-	add_theme_constant_override("outline_size", 2)
+	TownUiTheme.apply_text_style(self, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
 	_refresh()
 	_mouse_feedback()
 

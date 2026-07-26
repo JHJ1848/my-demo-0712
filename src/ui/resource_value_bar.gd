@@ -1,6 +1,8 @@
 extends HBoxContainer
 class_name ResourceValueBar
 
+const TownUiTheme = preload("res://src/ui/ui_theme.gd")
+
 ## Reusable resource readout. Values and textures are supplied by the caller.
 @export var resource_text: String = ""
 @export var amount_text: String = ""
@@ -54,8 +56,7 @@ func _build_controls() -> void:
 	_icon.z_index = 1
 	_icon_box.add_child(_icon)
 	_label = Label.new()
-	_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	_label.add_theme_constant_override("outline_size", 2)
+	TownUiTheme.apply_label(_label, TownUiTheme.FONT_RESOURCE, TownUiTheme.TEXT_PRIMARY)
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_label)

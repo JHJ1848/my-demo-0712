@@ -1,13 +1,26 @@
 extends Node2D
 
+const TownUiTheme = preload("res://src/ui/ui_theme.gd")
+
 ## World-space, read-only production status: selected details or an autonomous state icon.
 const RESOURCE_ORDER := ["crop", "food", "wood", "coal", "gold"]
 const STATUS_FRAME_TEXTURE := preload("res://assets/ui/processed/production-status-frame-v2.png")
+const RESOURCE_ICON_TEXTURES := {
+	"crop": preload("res://assets/ui/processed/resource-icon-crop.png"),
+	"food": preload("res://assets/ui/processed/resource-icon-food.png"),
+	"wood": preload("res://assets/ui/processed/resource-icon-wood.png"),
+	"coal": preload("res://assets/ui/processed/resource-icon-coal.png"),
+	"gold": preload("res://assets/ui/processed/resource-icon-gold.png"),
+}
 const STATUS_INPUT_TEXTURE := preload("res://assets/ui/processed/production-status-input-v2.png")
 const STATUS_OUTPUT_TEXTURE := preload("res://assets/ui/processed/production-status-output-v2.png")
 const STATUS_WORKER_TEXTURE := preload("res://assets/ui/processed/production-status-worker-v2.png")
 const STATUS_OPERATING_TEXTURE := preload("res://assets/ui/processed/production-status-operating-v2.png")
 const STATUS_STOPPED_TEXTURE := preload("res://assets/ui/processed/production-status-stopped-v2.png")
+const SELECTED_PANEL_WIDTH := 194.0
+const FRAME_CAP_WIDTH := 16.0
+const FRAME_CENTER_SOURCE_X := 68.0
+const RESOURCE_ICON_SIZE := 18.0
 
 var _building_sprite: Sprite2D
 var _economy
@@ -46,7 +59,13 @@ func refresh() -> void:
 
 
 func get_resource_icon_count() -> int:
-	return 3 if _selected else 1
+	if not _selected:
+		return 1
+	var count := 0
+	for child in get_children():
+		if child.name.ends_with("Icon"):
+			count += 1
+	return count
 
 
 func get_worker_text() -> String:
@@ -69,10 +88,9 @@ func _rebuild_content(snapshot: Dictionary) -> void:
 	queue_redraw()
 	if not _selected:
 		return
-	var panel_size := STATUS_FRAME_TEXTURE.get_size()
-	_add_amounts(snapshot.get("upkeep_per_second", {}), -panel_size.x * 0.5 + 46.0, -26.0)
-	_add_amounts(snapshot.get("production", {}), -panel_size.x * 0.5 + 46.0, 6.0)
-	_add_text("Workers", "%d/%d" % [snapshot.get("assigned_workers", 0), snapshot.get("required_workers", 0)], Vector2(panel_size.x * 0.5 - 50.0, -6.0), Color("#f8f1d1"))
+	_add_amounts(snapshot.get("upkeep_per_second", {}), -SELECTED_PANEL_WIDTH * 0.5 + 46.0, -26.0)
+	_add_amounts(snapshot.get("production", {}), -SELECTED_PANEL_WIDTH * 0.5 + 46.0, 6.0)
+	_add_text("Workers", "%d/%d" % [snapshot.get("assigned_workers", 0), snapshot.get("required_workers", 0)], Vector2(SELECTED_PANEL_WIDTH * 0.5 - 35.0, -6.0), Color("#f8f1d1"))
 
 
 func _add_amounts(amounts: Dictionary, start_x: float, y: float) -> void:
@@ -80,10 +98,20 @@ func _add_amounts(amounts: Dictionary, start_x: float, y: float) -> void:
 	for resource in RESOURCE_ORDER:
 		if not amounts.has(resource):
 			continue
-		_add_text("%sAmount" % resource, str(amounts[resource]), Vector2(x, y), Color("#f8f1d1"))
+		_add_resource_amount(resource, amounts[resource], Vector2(x, y))
 		x += 31.0
 	if x == start_x:
 		_add_text("None", "—", Vector2(x, y), Color("#9aadb9"))
+
+
+func _add_resource_amount(resource: String, amount, local_position: Vector2) -> void:
+	var icon := Sprite2D.new()
+	icon.name = "%sIcon" % resource
+	icon.texture = RESOURCE_ICON_TEXTURES[resource]
+	icon.scale = Vector2.ONE * RESOURCE_ICON_SIZE / icon.texture.get_width()
+	icon.position = local_position + Vector2(RESOURCE_ICON_SIZE * 0.5, 9.0)
+	add_child(icon)
+	_add_text("%sAmount" % resource, str(amount), local_position + Vector2(20.0, 0.0), Color("#f8f1d1"))
 
 
 func _add_text(node_name: String, text: String, local_position: Vector2, color: Color) -> void:
@@ -91,10 +119,7 @@ func _add_text(node_name: String, text: String, local_position: Vector2, color: 
 	label.name = node_name
 	label.text = text
 	label.position = local_position
-	label.add_theme_font_size_override("font_size", 12)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color("#17212b"))
-	label.add_theme_constant_override("outline_size", 2)
+	TownUiTheme.apply_text_style(label, TownUiTheme.FONT_SMALL, color)
 	add_child(label)
 
 
@@ -108,9 +133,11 @@ func _draw() -> void:
 		if _operational:
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
-	var panel_size := STATUS_FRAME_TEXTURE.get_size()
-	var panel_position := -panel_size * 0.5
-	draw_texture(STATUS_FRAME_TEXTURE, panel_position)
+	var panel_position := Vector2(-SELECTED_PANEL_WIDTH * 0.5, -STATUS_FRAME_TEXTURE.get_height() * 0.5)
+	# Keep the ornate caps at source pixel size and crop the wooden center to the compact width.
+	draw_texture_rect_region(STATUS_FRAME_TEXTURE, Rect2(panel_position, Vector2(FRAME_CAP_WIDTH, STATUS_FRAME_TEXTURE.get_height())), Rect2(0.0, 0.0, FRAME_CAP_WIDTH, STATUS_FRAME_TEXTURE.get_height()))
+	draw_texture_rect_region(STATUS_FRAME_TEXTURE, Rect2(panel_position + Vector2(FRAME_CAP_WIDTH, 0.0), Vector2(SELECTED_PANEL_WIDTH - FRAME_CAP_WIDTH * 2.0, STATUS_FRAME_TEXTURE.get_height())), Rect2(FRAME_CENTER_SOURCE_X, 0.0, SELECTED_PANEL_WIDTH - FRAME_CAP_WIDTH * 2.0, STATUS_FRAME_TEXTURE.get_height()))
+	draw_texture_rect_region(STATUS_FRAME_TEXTURE, Rect2(panel_position + Vector2(SELECTED_PANEL_WIDTH - FRAME_CAP_WIDTH, 0.0), Vector2(FRAME_CAP_WIDTH, STATUS_FRAME_TEXTURE.get_height())), Rect2(STATUS_FRAME_TEXTURE.get_width() - FRAME_CAP_WIDTH, 0.0, FRAME_CAP_WIDTH, STATUS_FRAME_TEXTURE.get_height()))
 	draw_texture(STATUS_INPUT_TEXTURE, panel_position + Vector2(10.0, 4.0))
 	draw_texture(STATUS_OUTPUT_TEXTURE, panel_position + Vector2(10.0, 36.0))
-	draw_texture(STATUS_WORKER_TEXTURE, panel_position + Vector2(panel_size.x - 88.0, 20.0))
+	draw_texture(STATUS_WORKER_TEXTURE, panel_position + Vector2(SELECTED_PANEL_WIDTH - 70.0, 20.0))

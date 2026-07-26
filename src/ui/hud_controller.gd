@@ -14,8 +14,11 @@ const RESOURCE_ICON_FRAME := "resource-icon-frame.png"
 const HUD_BASELINE := Vector2(1980.0, 1080.0)
 const HUD_BASE_SAFE_MARGIN := 24.0
 const BUILD_TRAY_SIZE := Vector2(1075.0, 152.0)
-const BUILD_TRAY_HEIGHT := 194.0
-const BUILD_TAB_SIZE := Vector2(92.0, 30.0)
+const BUILD_TRAY_HEIGHT := 152.0
+const BUILD_RAIL_SIZE := Vector2(114.0, 128.0)
+const BUILD_TAB_SIZE := Vector2(114.0, 20.0)
+const BUILD_CARD_SIZE := Vector2(104.0, 102.0)
+const CONSTRUCTION_HINT_GAP := 12.0
 const TITLE_DEFAULT_SCALE := 1.27
 const TOP_RESOURCE_DEFAULT_SCALE := 1.18
 const MINIMAP_DEFAULT_SCALE := 0.87
@@ -75,10 +78,6 @@ func _process(_delta: float) -> void:
 		var camera := get_parent().get_node_or_null("Camera2D") as Camera2D
 		if camera:
 			_minimap.set_camera_world_position(camera.global_position)
-	if _construction_info and _construction_info.visible:
-		var viewport_size := get_viewport().get_visible_rect().size
-		var info_size := _construction_info.get_combined_minimum_size()
-		_construction_info.position = (get_viewport().get_mouse_position() + Vector2(18.0, 18.0)).min(viewport_size - info_size)
 
 
 ## Every HUD region is an independent root. Artwork retains its source ratio and only
@@ -141,10 +140,10 @@ func _compose_fixed_shell() -> void:
 	($BottomPanel/Margin as MarginContainer).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tray_content := $BottomPanel/Margin/Content as MarginContainer
 	tray_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tray_content.add_theme_constant_override("margin_left", 54)
-	tray_content.add_theme_constant_override("margin_top", 72)
-	tray_content.add_theme_constant_override("margin_right", 54)
-	tray_content.add_theme_constant_override("margin_bottom", 16)
+	tray_content.add_theme_constant_override("margin_left", 172)
+	tray_content.add_theme_constant_override("margin_top", 18)
+	tray_content.add_theme_constant_override("margin_right", 44)
+	tray_content.add_theme_constant_override("margin_bottom", 12)
 	($BottomPanel/Margin/Content/ItemBar as HBoxContainer).child_entered_tree.connect(_queue_construction_card_fit)
 
 
@@ -165,8 +164,6 @@ func _add_resource_strip() -> void:
 		value_bar.custom_minimum_size = Vector2(112.0, 37.0)
 		value_bar.icon_size = Vector2(30.0, 30.0)
 		value_bar.add_theme_constant_override("separation", 4)
-		value_bar.add_theme_font_size_override("font_size", 13)
-		value_bar.add_theme_color_override("font_color", TownUiTheme.TEXT_PRIMARY)
 		value_bar.set_resource(RESOURCE_BAR_CONFIG[resource]["name"], "0", _resource_icon(resource), "", _resource_icon_frame())
 		_resource_bars[resource] = value_bar
 		strip.add_child(value_bar)
@@ -287,40 +284,43 @@ func _toggle_menu() -> void:
 
 
 func _add_build_tabs() -> void:
-	# Tabs belong to the construction module instead of floating over the world.
-	var tabs := Control.new()
+	# The category rail stays inside the tray, leaving its labels readable at a glance.
+	var tabs := Panel.new()
 	tabs.name = "BuildTabs"
 	tabs.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	tabs.offset_left = 54.0
-	tabs.offset_top = 10.0
-	tabs.offset_right = 54.0 + BUILD_TAB_SIZE.x * 5.0 + TownUiTheme.GAP_SMALL * 4.0
-	tabs.offset_bottom = 10.0 + BUILD_TAB_SIZE.y
+	tabs.offset_left = 44.0
+	tabs.offset_top = 12.0
+	tabs.offset_right = 44.0 + BUILD_RAIL_SIZE.x
+	tabs.offset_bottom = 12.0 + BUILD_RAIL_SIZE.y
+	tabs.custom_minimum_size = BUILD_RAIL_SIZE
 	tabs.z_index = 2
 	tabs.mouse_filter = Control.MOUSE_FILTER_STOP
-	# PanelContainer expands every direct Control child to its content rect. Backdrop is
-	# the existing full-size non-Container overlay, so it preserves the 92 × 30 tab rect.
+	tabs.add_theme_stylebox_override("panel", _native_side_rail_style())
 	$BottomPanel/Backdrop.add_child(tabs)
 	_build_tabs = tabs
-	var tab_index := 0
-	for tab in [["基础", "base", "button_action_04.png", "button_action_07.png"], ["生产", "production", "button_action_03.png", "button_action_05.png"], ["存储", "storage", "button_action.png", "button_action_08.png"], ["贸易", "trade", "button_action_02.png", "button_action_06.png"], ["装饰", "decoration", "button_action_04.png", "button_action_07.png"]]:
+	var rail := VBoxContainer.new()
+	rail.name = "BuildTabRail"
+	rail.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	rail.offset_top = 8.0
+	rail.offset_bottom = -8.0
+	rail.add_theme_constant_override("separation", 3)
+	rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tabs.add_child(rail)
+	for tab in [["基础", "base"], ["生产", "production"], ["存储", "storage"], ["贸易", "trade"], ["装饰", "decoration"]]:
 		var button := Button.new()
 		# Dynamic nodes need stable paths so saved editor layouts cannot bind an old
 		# @Button@ instance ID to a different tab after a restart.
 		button.name = "BuildTab_%s" % tab[1]
 		button.custom_minimum_size = BUILD_TAB_SIZE
-		button.position = Vector2(tab_index * (BUILD_TAB_SIZE.x + TownUiTheme.GAP_SMALL), 0.0)
 		button.size = BUILD_TAB_SIZE
-		button.flat = true
-		button.set_meta("build_tab_art", tab[2])
 		button.set_meta("build_category", tab[0])
-		_add_build_tab_content(button, tab[0], tab[3])
+		_add_build_tab_content(button, tab[0])
 		_apply_build_tab_appearance(button, false)
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		button.pressed.connect(_on_build_tab_pressed.bind(tab[1], button))
-		tabs.add_child(button)
+		rail.add_child(button)
 		if _selected_build_tab == null:
 			_select_build_tab(button)
-		tab_index += 1
 
 
 func _on_build_tab_pressed(action: String, button: Button) -> void:
@@ -339,54 +339,40 @@ func _select_build_tab(button: Button) -> void:
 func select_build_tab(category: String) -> void:
 	if _build_tabs == null:
 		return
-	for child in _build_tabs.get_children():
+	var rail := _build_tabs.get_node("BuildTabRail") as VBoxContainer
+	for child in rail.get_children():
 		if child is Button and str(child.get_meta("build_category", "")) == category:
 			_select_build_tab(child)
 			return
 
 
 func _apply_build_tab_appearance(button: Button, is_selected: bool) -> void:
-	# Reuse the historical coloured action-button family at a compact tab footprint.
-	var art_file := str(button.get_meta("build_tab_art"))
 	button.add_theme_color_override("font_color", TownUiTheme.TEXT_TITLE if is_selected else TownUiTheme.TEXT_PRIMARY)
 	button.add_theme_color_override("font_hover_color", TownUiTheme.TEXT_TITLE)
 	button.add_theme_color_override("font_pressed_color", TownUiTheme.TEXT_TITLE)
-	button.add_theme_stylebox_override("normal", _native_texture_style(art_file, TownUiTheme.button_normal()))
-	button.add_theme_stylebox_override("hover", _native_texture_style(art_file, TownUiTheme.button_hover()))
-	button.add_theme_stylebox_override("pressed", _native_texture_style(art_file, TownUiTheme.button_pressed()))
-	button.add_theme_stylebox_override("focus", _native_texture_style(art_file, TownUiTheme.button_hover()))
+	var selected_style := _native_texture_style("panel_task_card_02.png", TownUiTheme.button_hover())
+	button.add_theme_stylebox_override("normal", selected_style if is_selected else TownUiTheme.button_normal())
+	button.add_theme_stylebox_override("hover", selected_style)
+	button.add_theme_stylebox_override("pressed", selected_style)
+	button.add_theme_stylebox_override("focus", selected_style)
 	button.modulate = Color.WHITE if is_selected else Color(0.82, 0.82, 0.82, 1.0)
 
 
-func _add_build_tab_content(button: Button, label_text: String, icon_file: String) -> void:
-	var content := HBoxContainer.new()
-	content.set_anchors_preset(Control.PRESET_FULL_RECT)
-	content.offset_left = 8.0
-	content.offset_top = 4.0
-	content.offset_right = -8.0
-	content.offset_bottom = -4.0
-	content.alignment = BoxContainer.ALIGNMENT_CENTER
-	content.add_theme_constant_override("separation", 3)
-	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	button.add_child(content)
-	var icon := TextureRect.new()
-	icon.texture = _load_ui_texture(icon_file)
-	icon.custom_minimum_size = Vector2(18.0, 18.0)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content.add_child(icon)
+func _add_build_tab_content(button: Button, label_text: String) -> void:
 	var label := Label.new()
+	label.name = "Label"
+	label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	label.text = label_text
-	TownUiTheme.apply_label(label, TownUiTheme.FONT_SMALL, TownUiTheme.TEXT_TITLE)
+	TownUiTheme.apply_label(label, 16, TownUiTheme.TEXT_TITLE, HORIZONTAL_ALIGNMENT_CENTER)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content.add_child(label)
+	button.add_child(label)
 
 
 func _add_inspection_panel() -> void:
 	_inspection_panel = InspectionPanelScript.new()
 	_inspection_panel.name = "InspectionPanel"
 	_inspection_panel.action_requested.connect(func(action: String) -> void: _dispatch_action(action))
+	_inspection_panel.production_selected.connect(func(production_id: String) -> void: _dispatch_action("detail_select_production", {"production_id": production_id}))
 	add_child(_inspection_panel)
 
 
@@ -401,12 +387,7 @@ func _add_construction_info() -> void:
 	add_child(_construction_info)
 	_construction_info_label = Label.new()
 	_construction_info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_construction_info_label.add_theme_font_size_override("font_size", TownUiTheme.FONT_SMALL)
-	_construction_info_label.add_theme_color_override("font_color", TownUiTheme.TEXT_PRIMARY)
-	_construction_info_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	_construction_info_label.add_theme_constant_override("outline_size", 2)
-	_construction_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_construction_info_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	TownUiTheme.apply_label(_construction_info_label, TownUiTheme.FONT_SMALL, TownUiTheme.TEXT_PRIMARY, HORIZONTAL_ALIGNMENT_CENTER)
 	_construction_info.add_child(_construction_info_label)
 
 
@@ -503,13 +484,18 @@ func _layout_bottom_panel() -> void:
 	var viewport_size := get_viewport().get_visible_rect().size
 	var layout_scale := _layout_scale()
 	var safe_margin := HUD_BASE_SAFE_MARGIN * layout_scale
-	var tray_size := Vector2((viewport_size.x - safe_margin * 2.0) / layout_scale, BUILD_TRAY_HEIGHT)
+	# Keep the authored wood frame compact. Stretching it to the reference viewport
+	# made the child card row push the left category rail outside narrow windows.
+	var tray_size := BUILD_TRAY_SIZE
+	var available_width := viewport_size.x - safe_margin * 2.0
+	var tray_scale := minf(1.0, available_width / tray_size.x)
 	bottom_panel.custom_minimum_size = tray_size
 	bottom_panel.size = tray_size
-	bottom_panel.scale = Vector2.ONE * layout_scale
+	var visual_tray_size := bottom_panel.size * tray_scale
+	bottom_panel.scale = Vector2.ONE * tray_scale
 	_set_root_rect_position(bottom_panel, Vector2(
 		safe_margin,
-		viewport_size.y - safe_margin - BUILD_TRAY_HEIGHT * layout_scale,
+		viewport_size.y - safe_margin - visual_tray_size.y,
 	))
 
 
@@ -544,9 +530,15 @@ func clear_inspection() -> void:
 
 
 ## Construction state is projected by main; this board never participates in input hit testing.
-func show_construction_info(building_name: String, cost_text: String, footprint: Vector2i, is_valid: bool) -> void:
+func show_construction_info(building_name: String, cost_text: String, footprint: Vector2i, is_valid: bool, preview_top_screen: Vector2) -> void:
 	_construction_info_label.text = "%s\n成本 %s · 占地 %d×%dm\n%s" % [building_name, cost_text, footprint.x, footprint.y, "可放置" if is_valid else "不可放置"]
 	_construction_info.visible = true
+	var info_size := _construction_info.get_combined_minimum_size()
+	var viewport_size := get_viewport().get_visible_rect().size
+	_construction_info.position = Vector2(
+		clampf(preview_top_screen.x - info_size.x * 0.5, 0.0, viewport_size.x - info_size.x),
+		maxf(0.0, preview_top_screen.y - CONSTRUCTION_HINT_GAP - info_size.y),
+	)
 
 
 func hide_construction_info() -> void:
@@ -579,6 +571,9 @@ func _control_contains_pointer(control: Control, screen_position: Vector2) -> bo
 func _decorate_build_palette() -> void:
 	var item_bar := $BottomPanel/Margin/Content/ItemBar as HBoxContainer
 	item_bar.alignment = BoxContainer.ALIGNMENT_BEGIN
+	# The Backdrop also owns the raised category rail, so palette cards need their own
+	# explicit canvas layer above the tray artwork at the compact viewport size.
+	item_bar.z_index = 1
 	item_bar.add_theme_constant_override("separation", 12)
 	for button in item_bar.get_children():
 		if button is Button:
@@ -602,25 +597,8 @@ func _fit_construction_cards_now() -> void:
 	var item_bar := $BottomPanel/Margin/Content/ItemBar as HBoxContainer
 	for button in item_bar.get_children():
 		if button is Button:
-			button.custom_minimum_size = Vector2(96.0, 82.0)
+			configure_build_card(button)
 			button.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			for child in button.get_children():
-				if child is MarginContainer:
-					child.add_theme_constant_override("margin_left", 4)
-					child.add_theme_constant_override("margin_top", 2)
-					child.add_theme_constant_override("margin_right", 4)
-					child.add_theme_constant_override("margin_bottom", 2)
-					for stack in child.get_children():
-						if stack is VBoxContainer:
-							stack.add_theme_constant_override("separation", 0)
-							for stack_child in stack.get_children():
-								if stack_child is Label:
-									stack_child.custom_minimum_size = Vector2(0.0, 18.0)
-									stack_child.add_theme_font_size_override("font_size", 10)
-								elif stack_child is CenterContainer:
-									for image in stack_child.get_children():
-										if image is TextureRect:
-											image.custom_minimum_size = Vector2(82.0, 62.0)
 	var bottom_panel := $BottomPanel as PanelContainer
 	_layout_bottom_panel()
 	if not _construction_geometry_ready:
@@ -632,27 +610,48 @@ func _fit_construction_cards_now() -> void:
 		_layout_editor.register_root("BottomPanel", bottom_panel)
 
 
-## Atlas cards keep their native source size inside the compact 1075 × 152 build tray.
+## Cards share the existing selection and placement signals; only their visual order changes here.
 func configure_build_card(button: Button) -> void:
-	button.custom_minimum_size = Vector2(96.0, 82.0)
+	button.custom_minimum_size = BUILD_CARD_SIZE
 	button.clip_contents = true
-	_apply_native_button_art(button, "button_action.png", TownUiTheme.ACTION_SIZE)
-	for child in button.get_children():
-		if child is TextureRect:
-			child.offset_left = 12.0
-			child.offset_top = 30.0
-			child.offset_right = -12.0
-			child.offset_bottom = -10.0
-		elif child is Label:
-			child.offset_left = 10.0
-			child.offset_top = 8.0
-			child.offset_right = -10.0
-			child.offset_bottom = 28.0
-			child.clip_text = true
-	var summary := button.find_child("Label", true, false) as Label
-	if summary:
-		# Costs and footprint stay in the existing tooltip; the tray only names the build choice.
-		summary.text = button.tooltip_text.split(" · ")[0]
+	button.z_index = 1
+	var frame := button.get_node_or_null("Frame") as PanelContainer
+	if frame == null:
+		frame = PanelContainer.new()
+		frame.name = "Frame"
+		frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+		frame.z_index = 1
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_child(frame)
+		button.move_child(frame, 0)
+		for child in button.get_children():
+			if child is MarginContainer:
+				child.reparent(frame)
+				break
+	frame.add_theme_stylebox_override("panel", _native_texture_style("panel_task_card.png", TownUiTheme.card_panel()))
+	var content := frame.get_child(0) as MarginContainer
+	content.add_theme_constant_override("margin_left", 9)
+	content.add_theme_constant_override("margin_top", 7)
+	content.add_theme_constant_override("margin_right", 9)
+	content.add_theme_constant_override("margin_bottom", 7)
+	var stack := content.get_child(0) as VBoxContainer
+	stack.add_theme_constant_override("separation", 2)
+	var label: Label
+	var image_center: CenterContainer
+	for stack_child in stack.get_children():
+		if stack_child is Label:
+			label = stack_child
+		elif stack_child is CenterContainer:
+			image_center = stack_child
+	stack.move_child(image_center, 0)
+	label.custom_minimum_size = Vector2(0.0, 18.0)
+	TownUiTheme.apply_label(label, 13, TownUiTheme.TEXT_CARD, HORIZONTAL_ALIGNMENT_CENTER)
+	for image in image_center.get_children():
+		if image is TextureRect:
+			image.custom_minimum_size = Vector2(80.0, 64.0)
+			image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	# Costs and footprint stay in the existing tooltip; the tray only names the build choice.
+	label.text = button.tooltip_text.split(" · ")[0]
 
 
 func _native_surface(surface_name: String, file_name: String, source_size: Vector2, insets: Vector4i) -> Control:
@@ -700,25 +699,35 @@ func _native_texture_style(file_name: String, fallback: StyleBoxFlat) -> StyleBo
 
 
 func _native_build_tray_style() -> StyleBox:
-	var texture := _load_ui_texture("panel_top_resource_bar.png")
+	var texture := _load_ui_texture("panel_build_tray_hd.png")
 	if not texture:
 		return TownUiTheme.bottom_panel()
 	var style := StyleBoxTexture.new()
 	style.texture = texture
-	style.texture_margin_left = 44
-	style.texture_margin_top = 18
-	style.texture_margin_right = 44
-	style.texture_margin_bottom = 18
+	style.texture_margin_left = 38
+	style.texture_margin_top = 20
+	style.texture_margin_right = 38
+	style.texture_margin_bottom = 20
+	return style
+
+
+func _native_side_rail_style() -> StyleBox:
+	var texture := _load_ui_texture("panel_side_rail.png")
+	if not texture:
+		return TownUiTheme.wood_panel()
+	var style := StyleBoxTexture.new()
+	style.texture = texture
+	style.texture_margin_left = 14
+	style.texture_margin_top = 32
+	style.texture_margin_right = 14
+	style.texture_margin_bottom = 32
 	return style
 
 
 func _apply_native_button_art(button: Button, file_name: String, source_size: Vector2) -> void:
 	button.custom_minimum_size = source_size
 	button.clip_contents = true
-	button.add_theme_color_override("font_color", TownUiTheme.TEXT_PRIMARY)
-	button.add_theme_color_override("font_outline_color", Color.BLACK)
-	button.add_theme_constant_override("outline_size", 2)
-	button.add_theme_font_size_override("font_size", TownUiTheme.FONT_BODY)
+	TownUiTheme.apply_text_style(button, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
 	button.add_theme_stylebox_override("normal", _native_texture_style(file_name, TownUiTheme.button_normal()))
 	button.add_theme_stylebox_override("hover", _native_texture_style(file_name, TownUiTheme.button_hover()))
 	button.add_theme_stylebox_override("pressed", TownUiTheme.button_pressed())

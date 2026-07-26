@@ -1,109 +1,305 @@
 # AGENTS.md
 
-## General Rules
+## 通用规则
 
-1. 主会话只负责信息流通、节奏把控、任务编排、完成度反馈和调度状态，不参与业务实现或串行梳理大量子会话反馈。
-2. 多个子会话返回结果，或需要证据归并、完成度核对、阻塞分类时，主会话优先创建临时反馈整理辅助会话，并显式使用 `gpt-5.6-terra` 与 `high`；该会话仅只读分析反馈，不修改业务文件。
-3. 新建长期专题或子会话时，若接口支持模型选择，默认使用 `gpt-5.6-terra` 与 `high`。已存在会话保持当前模型与推理等级；对既有会话续发消息时省略模型与推理覆盖字段，除非用户明确要求修改该会话。
-4. 实际开发由专题会话继续派发；主会话不得因等待单个子会话阻塞，等待期间应推进其他可并行的编排工作。
-5. 模型可选接口不支持所需 `model` 与 `reasoning` 字段时，停止下发并报告，不得静默降级。
-6. 当前项目身份固定为 `my-demo-0712`，根路径为 `C:\jhj\Develop\Project\my-demo-0712`；长期专题与临时子会话统一使用 `game-[xxx]` 或 `game-<中文模块>` 前缀。
-7. `tpoa-` 属于 The-Price-of-Ascension，禁止在本项目新建或命名会话时使用；参考项目仅可只读迁移已明确批准的规则或素材。
-8. 每次派发前校验 `projectId`、`cwd`、`thread_id`、标题前缀及模块映射；任一不匹配立即停止并报告 `CROSS_PROJECT_CONTEXT`，不得继续执行。
-9. 本项目的 main-to-topic 快速路径必须优先使用 `.codex/hooks.json` 中的 `UserPromptSubmit` 脚本：脚本按 `session_id` 校验项目身份、主题路由、模型路由和 todo 预检，并生成不可由 LLM 改写的下发包。main 只执行脚本要求的 lease/状态操作和一次 `send_message_to_thread`；短时读取一次状态后立即继续其他编排，不得长时间轮询或重复用自然语言拼装同一任务契约。
-10. 所有发往专题会话的请求必须显式区分 `GUIDE` 与 `QUEUE`。`GUIDE` 仅做引导、解释或澄清，不进入 todo、不启动实现；`QUEUE` 必须先登记到 Todo Loop，再按队首、lease、模块路由和 callback 规则执行，未进入 ready/dispatched 状态前禁止直接实现。
-11. 用户可直接向已注册的 `game-` 专题会话提出本模块需求，但必须经过 hook 分类；未显式标记为 `GUIDE` 的可执行需求默认按 `QUEUE` 处理并强制进入 Todo Loop。跨出已注册模块时立即报告 `CROSS_PROJECT_CONTEXT`，由用户改投对应专题或 main。
-12. `.codex/hooks.json` 是项目级配置，变更后须在 Codex `/hooks` 审核并信任后才会生效；不得为本项目修改用户级 `C:\Users\jinghongjie\.codex\hooks.json` 或 `config.toml`。
-13. 新建会话默认 `gpt-5.6-terra/high` 只在创建阶段应用；现有会话不得因任务下发、hook 预检或 dispatch packet 被自动改模。
-14. 游戏方向固定为「矿山 / 小镇」，核心玩法是涌现：用户只做简单操作（如建筑放置），角色行为全部自发执行（自动铺路、自动采集生产、自动搭建简易设施）；任何把玩法引向手工微操的需求或实现，先回报用户确认再执行。
-15. `C:\Users\jinghongjie\.agents\skills\karpathy-guidelines` 是本项目的子代理下发指导文档：所有子代理派发必须遵循其准则（先想清再编码、最简实现、外科手术式修改、可验证的成功标准），并在下发提示中显式传达这些要求；重复且简单的任务强制使用子代理完成，主会话不得串行实现，避免占用主线程上下文。Codex 专题会话的派发协议与模板仍参考 `C:\Users\jinghongjie\.agents\skills\orchestrator`。
-16. 本项目固定迭代工作流为 `.agents/skills/game-iteration`，以 **loop** 形式执行：任务快速评估/编排 → 子代理下发 → 截图验收（UI/性能/玩法/美术）→ 结合游戏主题/目标输出批判与优化建议（侧重主要功能与用户体验，尤其页面美观），批判结论作为下一轮编排输入；默认连续执行 3 轮。凡涉及游戏功能、修复或验收的任务必须走该流程；截图验收使用项目内置 godot-mcp（见 `docs/memory/godot-mcp.md`）。
-17. 项目文档统一为：`./AGENTS.md`（规则文档）、`./docs/MEMORY.md`（唯一主记忆入口）、`./docs/memory/xxx.md`（专题模块文档）、`./docs/rule/xxx.md`（跨专题规则）；UI 相关规则见 [ui-style-assets.md](docs/rule/ui-style-assets.md)。
-18. **Godot-MCP 端口接管授权**：为完成本项目强制的 MCP 运行时截图验收，Codex 可在启动受控验收实例前，精确终止占用 `127.0.0.1:9090` 的本项目 Godot **运行实例**，以及与其竞争端口的本项目遗留非编辑器运行/验证实例；必须先用只读命令确认其命令行包含项目根路径，或为本项目 `res://tools/` 验证脚本使用的 `--path .` 运行形式。严禁终止 `--editor` 编辑器进程、其他项目进程或非 Godot 进程；带 `--editor-pid` 的子进程属于可终止的运行实例，编辑器本身必须保留。接管完成后必须通过 MCP `run_project`、`game_screenshot` 等工具采集证据，并以 `stop_project` 收尾。
+2. 当前项目身份固定为 `my-demo-0712`，项目根路径为：
 
-## Figma Design Source
+   `C:\jhj\Develop\Project\my-demo-0712`
 
-主场景 HUD 设计：
+3. `tpoa-` 前缀属于 The-Price-of-Ascension 项目，禁止在本项目中新建会话或命名会话时使用。参考项目只能以只读方式使用，仅可迁移已经获得明确批准的规则或素材。
 
-- File name: Planar Builder - 主场景 HUD 效果稿
-- File key: `AHmk0vd20McRcJjPOjtBhd`
-- Page root node: `0:1`
-- Main HUD frame: `2:2`
-- Frame name: `Planar Builder / 主场景 HUD / 1280×720`
-- Target stack: Godot + GDScript
-- Resolution: 1280 × 720
+4. 游戏方向固定为“矿山 / 小镇”，核心玩法强调涌现式行为：
 
-读取设计时：
+   * 用户只执行简单操作，例如放置建筑。
+   * 角色行为全部自动、自发执行。
+   * 角色可自动铺路、自动采集、自动生产、自动搭建简易设施。
+   * 任何可能将玩法引向手工微操的需求或实现，都必须先向用户报告并获得确认后再执行。
 
-1. 使用 Figma MCP 的 `get_design_context`。
-2. 优先读取节点 `2:2`。
-3. 不要通过文件名称搜索工作区。
-4. 不要直接使用返回的 React/Tailwind 代码。
-5. 将设计转换为 Godot Control、Container、Theme 和 Resource。
-6. 优先复用项目现有 UI 组件和资源。
+5. 所有编码工作必须遵循：
 
-# Repository Guidelines
+   `C:\Users\jinghongjie\.agents\skills\karpathy-guidelines`
 
-## Technical Reference Docs
+   执行原则包括：
 
-Godot 官方文档（godot-docs）是本项目的引擎技术参考文档，只读使用，禁止修改、提交或同步到本仓库：
+   * 先明确工作范围。
+   * 优先采用最简单的实现。
+   * 进行外科手术式修改。
+   * 使用可验证的成功标准完成工作。
 
-- 路径：`C:\Dev\etc\Godot_v4.7.1-rc1_mono_win64\Godot_Docs`（对应 Godot `4.7.1-rc1`，master 分支浅克隆）。
-- 引擎版本：Godot `4.7.1-rc1` mono（可执行文件位于同目录）。
-- 遇到 Godot API、节点、GDScript/C#、导出、渲染等引擎相关问题时，优先检索该文档再作答；引用具体结论时注明文档相对路径。
-- 需要更新文档时，在该目录执行 `git pull` 即可，不得将其内容复制进 `docs/`。
+6. 项目文档结构统一如下：
 
-## Project Structure & Module Organization
+   * `./AGENTS.md`：项目规则文档。
+   * `./docs/MEMORY.md`：唯一的全局主记忆入口。
+   * `./docs/memory/xxx.md`：专题模块文档。
+   * `./docs/rule/xxx.md`：跨专题通用规则。
+   * UI 相关规则见：[ui-style-assets.md](docs/rule/ui-style-assets.md)。
 
-Current layout (Godot 4.7, main scene `src/main.tscn`):
+# 仓库规范
 
-- `src/` — game code: `main.gd` entry plus `camera/`, `world/`, `ui/`, `scenarios/` (mine scenario lives here).
-- `assets/` — source art by category; runtime-loaded files under `assets/processed/`.
-- `tools/` — developer utilities, including the vendored godot-mcp server (`tools/godot-mcp/`, see `docs/memory/godot-mcp.md`) and the `McpInteractionServer` autoload script.
-- `docs/MEMORY.md` — the single global memory entry and topic index.
-- `docs/memory/` — scoped durable decision records; `docs/memory/development-plan.md` holds milestones.
-- `docs/rule/` — cross-topic implementation rules, including [UI style and asset rules](docs/rule/ui-style-assets.md).
-- `artifacts/screenshots/` — visual acceptance evidence; `history/` — exploration and audit notes.
-- `.agents/skills/` — project workflow skills (the fixed iteration loop lives in `game-iteration`).
+## 技术参考文档
 
-Document new top-level directories here. Do not commit generated output, caches, IDE metadata, or local environment files.
+Godot 官方文档仓库 `godot-docs` 是本项目的引擎技术参考资料，只能以只读方式使用，禁止修改、提交或同步到本项目仓库。
 
-## Build, Test, and Development Commands
+文档信息如下：
 
-No build system is configured yet. When adding one, expose a predictable command set and update this section in the same pull request. Prefer conventional entry points such as:
+* 文档路径：
 
-- `npm run dev` for local development.
-- `npm test` for the complete automated test suite.
-- `npm run build` for a production build.
-- `mvn clean compile` for Java/Maven compilation checks.
+  `C:\Dev\etc\Godot_v4.7.1-rc1_mono_win64\Godot_Docs`
 
-Only document commands that work from the repository root.
+* 对应 Godot 版本：`4.7.1-rc1`
 
-## Coding Style & Naming Conventions
+* 仓库状态：`master` 分支浅克隆。
 
-Commit formatter and linter configuration at the repository root. Use spaces unless the language standard requires tabs. Use `PascalCase` for types, `camelCase` for functions and variables, and lowercase hyphenated names for documentation and assets. Avoid unrelated formatting or refactoring. Add short comments only around key logic that is not self-explanatory.
+* 引擎版本：Godot `4.7.1-rc1` mono。
 
-代码必须简洁：避免过多的空值检查与异常处理，禁止随意添加兜底/回退逻辑；关键逻辑给出代码注释说明。所有编码行为（含主会话与子代理）严格遵循 Karpathy 编程指导文档 `C:\Users\jinghongjie\.agents\skills\karpathy-guidelines`。
+* Godot 可执行文件位于上述目录中。
 
-## Critical Code Recovery
+遇到以下 Godot 引擎相关问题时，应优先检索该官方文档后再作答或实现：
 
-关键代码在没有可恢复依据时禁止直接删除。至少满足以下一项后才可移除：
+* Godot API
+* 节点系统
+* GDScript
+* C#
+* 项目导出
+* 渲染系统
+* 其他引擎行为
 
-1. 变更已存在于可用的 Git 提交记录中。
-2. 原逻辑暂时保留为注释，并说明替代原因和恢复方式。
+引用具体技术结论时，应同时注明对应文档在 `Godot_Docs` 中的相对路径。
 
-涉及场景结构、资源绑定、数据存档、输入行为和运行时布局的关键逻辑，优先使用第二种方式，待验证并提交后再清理注释。
+需要更新官方文档时，只能在该目录执行：
 
-## Testing Guidelines
+```bash
+git pull
+```
 
-Add tests for every behavior change once a framework is configured. Name tests after the unit or scenario, such as `profile-service.test.ts` or `ProfileServiceTest.java`. Tests must be deterministic and independent of local paths, credentials, and network state. Run the full test command before opening a pull request.
+不得将 Godot 官方文档内容复制到本项目的 `docs/` 目录中。
 
-## Commit & Pull Request Guidelines
+## 项目结构与模块组织
 
-There is no Git history in the current workspace from which to infer conventions. Use the project convention `<type>[<module>]: <feature> - <change 1> / <change 2>`, for example `feat[user]: profile page - add editor / validate input`. Common types include `feat`, `fix`, `chore`, and `docs`.
+当前项目结构基于 Godot 4.7，主场景为：
 
-Pull requests should explain the problem and solution, list verification commands, link relevant issues, and include screenshots for visible UI changes. Keep each pull request scoped to one coherent change and call out configuration or migration impacts explicitly.
+`src/main.tscn`
 
-## Security & Configuration
+目录结构如下：
 
-Never commit secrets. Provide sanitized examples such as `.env.example`, keep real values in ignored local files, and document every required variable in the project README.
+* `src/`
+
+  * 游戏代码目录。
+  * `main.gd` 为项目入口。
+  * 包含以下子目录：
+
+    * `camera/`
+    * `world/`
+    * `ui/`
+    * `scenarios/`
+  * 矿山场景相关实现位于 `scenarios/`。
+
+* `assets/`
+
+  * 按类别存放原始美术资源。
+  * 运行时加载的处理后资源位于 `assets/processed/`。
+
+* `tools/`
+
+  * 开发工具目录。
+  * 包含项目内置的 godot-mcp 服务：
+
+    * `tools/godot-mcp/`
+  * 相关说明见：
+
+    * `docs/memory/godot-mcp.md`
+  * 同时包含 `McpInteractionServer` 自动加载脚本。
+
+* `docs/MEMORY.md`
+
+  * 项目唯一的全局记忆入口。
+  * 同时作为专题文档索引。
+
+* `docs/memory/`
+
+  * 存放按主题划分、需要长期保留的决策记录。
+  * `docs/memory/development-plan.md` 用于记录项目里程碑。
+
+* `docs/rule/`
+
+  * 存放跨专题实现规则。
+  * UI 样式和资源规则见：
+
+    * [UI 样式与资源规则](docs/rule/ui-style-assets.md)
+
+* `artifacts/screenshots/`
+
+  * 存放可视化验收截图和证据。
+
+* `history/`
+
+  * 存放探索过程和审计记录。
+
+新增项目顶层目录时，必须同步更新本节说明。
+
+禁止向仓库提交以下内容：
+
+* 自动生成的输出文件。
+* 缓存文件。
+* IDE 元数据。
+* 本地环境配置文件。
+* 其他只适用于开发者本机的文件。
+
+## 构建、测试与开发命令
+
+当前项目尚未配置统一的构建系统。
+
+添加构建系统时，必须提供一组稳定、可预测的命令入口，并在同一个 Pull Request 中同步更新本节。
+
+优先采用以下常见命令形式：
+
+* `npm run dev`
+
+  * 启动本地开发环境。
+
+* `npm test`
+
+  * 执行完整的自动化测试套件。
+
+* `npm run build`
+
+  * 创建生产环境构建。
+
+* `mvn clean compile`
+
+  * 执行 Java / Maven 编译检查。
+
+只能记录能够从项目仓库根目录直接执行并正常工作的命令。
+
+## 编码风格与命名规范
+
+格式化工具和代码检查工具的配置文件必须提交到仓库根目录。
+
+除非对应语言规范明确要求使用 Tab，否则统一使用空格缩进。
+
+命名规范如下：
+
+* 类型和类使用 `PascalCase`。
+* 函数和变量使用 `camelCase`。
+* 文档和资源文件使用小写字母加连字符的命名形式，例如：
+
+  * `ui-style-assets.md`
+  * `main-menu-background.png`
+
+禁止进行与当前任务无关的格式化或重构。
+
+只在关键且无法通过代码本身清晰表达的逻辑附近添加简短注释。
+
+代码必须保持简洁：
+
+* 重中之重->关键核心代码处一定要写代码注释/函数方法说明
+* 避免添加过多空值检查。
+* 避免添加过多异常处理。
+* 禁止随意增加兜底逻辑或回退逻辑。
+* 关键逻辑必须提供简短代码注释。
+* 不为尚未出现的问题提前设计复杂防御机制。
+
+所有编码行为，包括主会话和子代理的编码工作，都必须严格遵循 Karpathy 编程指导文档：
+
+`C:\Users\jinghongjie\.agents\skills\karpathy-guidelines`
+
+## 关键代码恢复规则
+
+在没有可靠恢复依据的情况下，禁止直接删除关键代码。
+
+删除关键代码前，至少必须满足以下条件之一：
+
+1. 相关变更已经存在于可用的 Git 提交记录中，可以通过 Git 恢复。
+2. 原有逻辑暂时以注释形式保留，并明确说明：
+
+   * 为什么需要替换。
+   * 新实现如何替代原逻辑。
+   * 后续如何恢复原逻辑。
+
+以下类型的关键逻辑应优先采用第二种方式：
+
+* 场景结构。
+* 资源绑定。
+* 数据存档。
+* 输入行为。
+* 运行时布局。
+* 其他可能导致场景或资源不可恢复的逻辑。
+
+应先完成验证并提交 Git 记录，再清理暂时保留的旧逻辑注释。
+
+## 测试规范
+
+配置测试框架后，每次行为变更都必须添加对应测试。
+
+测试文件应按照被测试单元或场景命名，例如：
+
+* `profile-service.test.ts`
+* `ProfileServiceTest.java`
+
+所有测试必须满足以下要求：
+
+* 测试结果可重复。
+* 测试之间相互独立。
+* 不依赖开发者本地绝对路径。
+* 不依赖本地凭据。
+* 不依赖不稳定的网络状态。
+* 不依赖未声明的本地环境。
+
+创建 Pull Request 前，必须执行完整测试命令。
+
+## Git 提交与 Pull Request 规范
+
+当前工作区没有可用于推断历史规范的 Git 提交记录，因此统一采用以下提交信息格式：
+
+```text
+<type>[<module>]: <feature> - <change 1> / <change 2>
+```
+
+示例：
+
+```text
+feat[user]: profile page - add editor / validate input
+```
+
+常用提交类型包括：
+
+* `feat`：新增功能。
+* `fix`：修复问题。
+* `chore`：工程、依赖或维护性变更。
+* `docs`：文档变更。
+
+每个 Pull Request 必须包含以下内容：
+
+* 说明当前要解决的问题。
+* 说明采用的解决方案。
+* 列出验证命令。
+* 关联相关 Issue。
+* 对可见 UI 变更提供截图。
+* 明确说明配置变更或迁移影响。
+
+每个 Pull Request 只能聚焦于一个完整、连贯的变更范围，禁止混入无关修改。
+
+## 安全与配置规范
+
+禁止向仓库提交任何密钥或敏感凭据，包括但不限于：
+
+* API Key
+* Access Token
+* 数据库密码
+* 私钥
+* 云服务凭据
+* 本地账号信息
+
+需要提供配置示例时，应使用已经脱敏的文件，例如：
+
+`.env.example`
+
+真实配置值必须存放在已被 Git 忽略的本地文件中。
+
+项目所需的每一个环境变量都必须在项目 `README` 中进行说明，包括：
+
+* 变量名称。
+* 变量用途。
+* 是否必填。
+* 示例值。
+* 获取方式。
