@@ -8,23 +8,47 @@ const MinimapControlScript = preload("res://src/ui/minimap_control.gd")
 const InspectionPanelScript = preload("res://src/ui/inspection_panel.gd")
 const UiLayoutEditorScript = preload("res://src/ui/ui_layout_editor.gd")
 const TownUiTheme = preload("res://src/ui/ui_theme.gd")
+const EconomyClass = preload("res://src/economy/economy.gd")
 
-const RESOURCE_BAR_ORDER := ["gold", "wood", "coal", "crop", "food", "iron_ore", "copper_ore", "iron_ingot", "copper_ingot", "water", "residents"]
+# 第一行核心资源（决定存亡/扩张），第二行次级生产资源；顺序即网格填充顺序。
+const CORE_RESOURCE_ORDER := ["residents", "food", "water", "gold"]
+const SECONDARY_RESOURCE_ORDER := ["wood", "stone", "coal", "crop", "iron_ore", "copper_ore", "iron_ingot", "copper_ingot"]
+const RESOURCE_BAR_ORDER := CORE_RESOURCE_ORDER + SECONDARY_RESOURCE_ORDER
 const RESOURCE_ICON_FRAME := "resource-icon-frame.png"
 const HUD_BASELINE := Vector2(1980.0, 1080.0)
 const HUD_BASE_SAFE_MARGIN := 24.0
-const BUILD_TRAY_SIZE := Vector2(1075.0, 152.0)
-const BUILD_TRAY_HEIGHT := 152.0
+const BUILD_TRAY_SIZE := Vector2(1075.0, 182.0)
+const BUILD_TRAY_HEIGHT := 182.0
+# 托盘素材内框（深色皮革区）实测：x 24..1050、y 23..157（原 127，高度缩放 x1.2 至 182）；内容必须整体落进该区域。
+const BUILD_TRAY_INNER := Vector4i(24, 23, 25, 25)
+const BUILD_TRAY_INNER_HEIGHT := 134.0
+# 标签列高 128，放宽至 114×20 缓解紧凑感，点击区更宽松。
 const BUILD_RAIL_SIZE := Vector2(114.0, 128.0)
 const BUILD_TAB_SIZE := Vector2(114.0, 20.0)
-const BUILD_CARD_SIZE := Vector2(104.0, 102.0)
+const BUILD_TAB_GAP := 7
+const BUILD_CARD_SIZE := Vector2(120.0, 108.0)
+const BUILD_RAIL_INSET := 16.0
+const BUILD_RAIL_CARD_GAP := 16.0
+const BUILD_CARD_GAP := 12.0
+# smoke_ui_compact_hud 要求分类标签字号 >= 16；卡片名沿用主题资源字号（13）。
+const BUILD_TAB_FONT_SIZE := 16
+const BUILD_CARD_FONT_SIZE := TownUiTheme.FONT_RESOURCE
 const CONSTRUCTION_HINT_GAP := 12.0
+# ItemBar 在 _ready 时被包进 ScrollContainer，所有引用统一走该路径。
+const ITEM_BAR_PATH := "BottomPanel/Margin/Content/ItemBarScroller/ItemBar"
 const TITLE_DEFAULT_SCALE := 1.27
-const TOP_RESOURCE_DEFAULT_SCALE := 1.18
+# === [自定义调整: 整体缩放] ===
+# 修改此值可以等比例放大/缩小整个资源栏（包含背景和里面的所有文字图标）
+const TOP_RESOURCE_DEFAULT_SCALE := 1.0
 const MINIMAP_DEFAULT_SCALE := 0.87
 const SHORTCUT_DEFAULT_SCALE := 0.93
 const INSPECTION_DEFAULT_SCALE := 1.08
 const BOTTOM_DEFAULT_SCALE := 1.55
+const RESOURCE_CORE_FONT_SIZE := 22
+const RESOURCE_SECONDARY_FONT_SIZE := 20
+const RESOURCE_CORE_ICON_SIZE := Vector2(51.0, 51.0)
+const RESOURCE_SECONDARY_ICON_SIZE := Vector2(45.0, 45.0)
+const RESOURCE_ZERO_MODULATE := Color(0.55, 0.55, 0.55, 0.85)
 const RESOURCE_BAR_CONFIG := {
 	"gold": {"name": "金币", "icon": "resource-icon-gold.png"},
 	"wood": {"name": "木材", "icon": "resource-icon-wood.png"},
@@ -36,6 +60,7 @@ const RESOURCE_BAR_CONFIG := {
 	"iron_ingot": {"name": "铁锭", "icon": "resource-icon-iron-ingot.png"},
 	"copper_ingot": {"name": "铜锭", "icon": "resource-icon-copper-ingot.png"},
 	"water": {"name": "水", "icon": "resource-icon-water.png"},
+	"stone": {"name": "石材", "icon": "resource-icon-stone.png"},
 	"residents": {"name": "居民", "icon": "resource-icon-residents.png"},
 }
 
@@ -45,16 +70,26 @@ var _resource_bars: Dictionary = {}
 var _menu_surface: Control
 var _minimap_surface: Control
 var _shortcut_button: Button
+var _auto_gather_button: Button
+var _auto_gather_enabled := true
+var _auto_gather_track: PanelContainer
+var _auto_gather_knob: Panel
+var _auto_gather_label: Label
+var _auto_gather_status_label: Label
+var _auto_gather_tween: Tween
 var _title_plaque: PanelContainer
 var _top_resource_board: Control
 var _layout_editor
 var _construction_info: PanelContainer
-var _construction_info_label: Label
+var _construction_info_content: VBoxContainer
 var _build_tabs: Control
 var _selected_build_tab: Button
 var _construction_geometry_ready := false
 var _economy
 var _worker_manager
+var _registry
+var _warehouse_surface: Control
+var _warehouse_content: VBoxContainer
 
 
 func _ready() -> void:
@@ -66,6 +101,8 @@ func _ready() -> void:
 	_add_resource_strip()
 	_add_minimap()
 	_add_shortcut_menu()
+	_add_auto_gather_button()
+	_add_warehouse_board()
 	_add_build_tabs()
 	_add_inspection_panel()
 	_add_construction_info()
@@ -78,6 +115,7 @@ func _process(_delta: float) -> void:
 		var camera := get_parent().get_node_or_null("Camera2D") as Camera2D
 		if camera:
 			_minimap.set_camera_world_position(camera.global_position)
+			_minimap.set_camera_zoom(camera.zoom)
 
 
 ## Every HUD region is an independent root. Artwork retains its source ratio and only
@@ -97,7 +135,10 @@ func _compose_fixed_shell() -> void:
 	TownUiTheme.apply_label(title_label, TownUiTheme.FONT_TITLE, TownUiTheme.TEXT_TITLE, HORIZONTAL_ALIGNMENT_CENTER)
 	title_label.clip_text = true
 
-	var resource_surface := _native_surface("TopResourceBoard", "panel_top_resource_bar.png", TownUiTheme.TOP_RESOURCE_SIZE, Vector4i(18, 12, 18, 12))
+	# === [自定义调整: 内边距 (Padding)] ===
+	# 最后一个 Vector4i(16, 20, 16, 20) 决定了内容区域距离九宫格背景板的 左、上、右、下 边距。
+	# 若背景板变大而内容不需要变大，可以增加这里的数值。
+	var resource_surface := _ninepatch_surface("TopResourceBoard", "panel_detail.png", TownUiTheme.TOP_RESOURCE_SIZE, Vector4i(36, 40, 36, 40), Vector4i(30, 35, 30, 20))
 	_top_resource_board = resource_surface
 	add_child(resource_surface)
 	resource_surface.set_meta("content", resource_surface.get_node("Content"))
@@ -133,18 +174,44 @@ func _compose_fixed_shell() -> void:
 	# The nine-slice panel is the sole full-width tray background; Backdrop only owns tabs.
 	tray_artwork.texture = null
 	tray_artwork.self_modulate = Color(1.0, 1.0, 1.0, 0.0)
+	# Backdrop 在任何容器父节点下，其内 112px 的 BuildTabs 都会参与父容器高度计算，
+	# 切换分类后把 BottomPanel 从 152 撑到 160，导致标签列上下位移。
+	# 挂到 CanvasLayer 直接子节点脱离容器布局，位置在 _layout_bottom_panel 中手动同步。
+	tray_artwork.reparent(self)
 	# Pure tray art must not become a draggable child or a reparent drop target.
 	tray_artwork.set_meta("ui_layout_editor_locked", true)
 	# The card layout occupies the full tray rect. Its containers must not intercept
 	# clicks in the tab strip that belongs to the Backdrop sibling below it.
 	($BottomPanel/Margin as MarginContainer).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Margin/Content 缺省 SIZE_FILL 会响应内容瞬时高度变化，导致 BottomPanel 被撑大。
+	# 固定为 SHRINK_BEGIN 使其保持皮革区高度，切换分类时面板尺寸稳定。
+	($BottomPanel/Margin as MarginContainer).size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var tray_content := $BottomPanel/Margin/Content as MarginContainer
 	tray_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tray_content.add_theme_constant_override("margin_left", 172)
-	tray_content.add_theme_constant_override("margin_top", 18)
-	tray_content.add_theme_constant_override("margin_right", 44)
-	tray_content.add_theme_constant_override("margin_bottom", 12)
-	($BottomPanel/Margin/Content/ItemBar as HBoxContainer).child_entered_tree.connect(_queue_construction_card_fit)
+	tray_content.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	# 内容边距以皮革区为基准：左侧越过标签列（16 + 100 + 16），上下 4px 让卡片垂直居中。
+	tray_content.add_theme_constant_override("margin_left", int(BUILD_RAIL_INSET + BUILD_RAIL_SIZE.x + BUILD_RAIL_CARD_GAP))
+	tray_content.add_theme_constant_override("margin_top", int((BUILD_TRAY_INNER_HEIGHT - BUILD_CARD_SIZE.y) * 0.5))
+	tray_content.add_theme_constant_override("margin_right", 12)
+	tray_content.add_theme_constant_override("margin_bottom", int((BUILD_TRAY_INNER_HEIGHT - BUILD_CARD_SIZE.y) * 0.5))
+	# 卡片行包一层隐藏滚动条的 ScrollContainer：超出托盘宽度的卡片横向滚动而非溢出。
+	var item_bar := $BottomPanel/Margin/Content/ItemBar as HBoxContainer
+	var scroller := ScrollContainer.new()
+	scroller.name = "ItemBarScroller"
+	# 使用 SHOW_NEVER 防止出现滚动条时增加容器最小高度，从而彻底解决面板来回切换时的上下位移问题，同时保留鼠标拖拽/滚轮的滑动功能。
+	scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	scroller.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroller.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroller.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroller.mouse_filter = Control.MOUSE_FILTER_PASS
+	tray_content.add_child(scroller)
+	tray_content.move_child(scroller, item_bar.get_index())
+	tray_content.remove_child(item_bar)
+	scroller.add_child(item_bar)
+	item_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	item_bar.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# HBox 在滚动容器内按内容宽度撑开，由 ScrollContainer 负责裁切与滚动。
+	item_bar.child_entered_tree.connect(_queue_construction_card_fit)
 
 
 func _add_resource_strip() -> void:
@@ -153,20 +220,52 @@ func _add_resource_strip() -> void:
 	var strip := GridContainer.new()
 	strip.name = "ResourceStrip"
 	strip.columns = TownUiTheme.TOP_RESOURCE_COLUMNS
-	strip.add_theme_constant_override("h_separation", 6)
-	strip.add_theme_constant_override("v_separation", 6)
+	# === [自定义调整: 内部间距] ===
+	# 控制各个资源项之间的水平(h_separation)和垂直(v_separation)间距
+	strip.add_theme_constant_override("h_separation", 10)
+	strip.add_theme_constant_override("v_separation", 0)
 	content.add_child(strip)
 	for resource in RESOURCE_BAR_ORDER:
 		var value_bar := ResourceValueBarScript.new()
 		value_bar.name = "%sValue" % resource.capitalize()
 		value_bar.clip_contents = true
 		value_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		value_bar.custom_minimum_size = Vector2(112.0, 37.0)
-		value_bar.icon_size = Vector2(30.0, 30.0)
-		value_bar.add_theme_constant_override("separation", 4)
-		value_bar.set_resource(RESOURCE_BAR_CONFIG[resource]["name"], "0", _resource_icon(resource), "", _resource_icon_frame())
+		var is_core := CORE_RESOURCE_ORDER.has(resource)
+		# === [自定义调整: 单个资源项大小] ===
+		# 100.0 是每个资源项(图标+文字)的宽度。52.0是统一高度，确保所有网格大小绝对一致。
+		value_bar.custom_minimum_size = Vector2(100.0, 52.0)
+		value_bar.icon_size = RESOURCE_CORE_ICON_SIZE if is_core else RESOURCE_SECONDARY_ICON_SIZE
+		value_bar.add_theme_constant_override("separation", 6)
+		value_bar.set_resource(RESOURCE_BAR_CONFIG[resource]["name"], "0", _resource_icon(resource), "", null)
+		value_bar.set_card_style(_resource_card_style())
+		if is_core:
+			value_bar.set_font_size(RESOURCE_CORE_FONT_SIZE)
+		else:
+			value_bar.set_font_size(RESOURCE_SECONDARY_FONT_SIZE)
+		# 初始快照到达前仅数值按零值灰显，图标保持全彩。
+		value_bar.modulate = Color.WHITE
+		value_bar.set_amount_color(RESOURCE_ZERO_MODULATE)
 		_resource_bars[resource] = value_bar
 		strip.add_child(value_bar)
+
+
+## 卡片底板：半透明深色圆角让各资源卡"嵌"进木框背板，形成材质对比。
+func _resource_card_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.05, 0.03, 0.01, 0.35)
+	style.border_width_left = 1
+	style.border_width_top = 1
+	style.border_width_right = 1
+	style.border_width_bottom = 1
+	style.border_color = Color(0.15, 0.1, 0.05, 0.9)
+	style.corner_radius_top_left = 2
+	style.corner_radius_top_right = 2
+	style.corner_radius_bottom_right = 2
+	style.corner_radius_bottom_left = 2
+	style.anti_aliasing = false
+	style.content_margin_left = 4
+	style.content_margin_right = 4
+	return style
 
 
 func bind_economy(economy) -> void:
@@ -182,12 +281,22 @@ func bind_worker_manager(worker_manager) -> void:
 	_refresh_resident_amount()
 
 
+## 世界元素注册表直通小地图：_add_minimap 在 _ready 已建好 _minimap，绑定时直接转发。
+func bind_registry(registry, scenario_id: String) -> void:
+	_registry = registry
+	_minimap.set_registry(registry, scenario_id)
+
+
 func _on_economy_resources_changed(snapshot: Dictionary) -> void:
 	for resource in RESOURCE_BAR_ORDER:
 		if resource == "residents":
 			continue
 		var bar: ResourceValueBar = _resource_bars[resource]
-		bar.set_amount(_format_amount(snapshot[resource]))
+		var amount: int = snapshot[resource]
+		bar.set_amount(_format_amount(amount))
+		# 零库存数值灰显，让有效资源从面板上跳出来，图标保持常亮。
+		bar.modulate = Color.WHITE
+		bar.set_amount_color(TownUiTheme.TEXT_PRIMARY if amount > 0 else RESOURCE_ZERO_MODULATE)
 	_refresh_resident_amount()
 
 
@@ -199,14 +308,23 @@ func _refresh_resident_amount() -> void:
 	if not _economy:
 		return
 	var worker_count: int = _worker_manager.get_worker_count() if _worker_manager else 0
-	var amount := "%d/%d" % [worker_count, _economy.get_housing_capacity()]
+	var capacity: int = _economy.get_housing_capacity()
+	var amount := "%d/%d" % [worker_count, capacity]
 	var bar: ResourceValueBar = _resource_bars.get("residents")
-	if bar and bar.amount_text != amount:
+	if not bar:
+		return
+	# 住房满员时数字标红预警，有空位恢复正常色。
+	bar.set_amount_color(TownUiTheme.TEXT_DANGER if capacity > 0 and worker_count >= capacity else TownUiTheme.TEXT_PRIMARY)
+	if bar.amount_text != amount:
 		bar.set_amount(amount)
 
 
 func _format_amount(value: int) -> String:
-	return "%.1fK" % (value / 1000.0) if value >= 1000 else str(value)
+	if value >= 1000000:
+		return "%.1fM" % (value / 1000000.0)
+	if value >= 1000:
+		return "%.1fK" % (value / 1000.0)
+	return str(value)
 
 
 ## The 452 × 223 minimap board is a native surface anchored to the right safe edge.
@@ -226,6 +344,8 @@ func _add_minimap() -> void:
 	var grid := get_parent().get_node_or_null("World/BuildGrid")
 	if grid and grid.has_method("get_world_bounds"):
 		_minimap.configure(grid.get_world_bounds())
+		# 建筑 footprint 换算需要世界格尺寸；minimap 不 preload BuildGrid，由 HUD 侧传入。
+		_minimap.set_cell_size(grid.cell_size)
 	_minimap.zoom_requested.connect(func() -> void: _dispatch_action("map_center"))
 	_minimap.world_position_requested.connect(_on_minimap_position_requested)
 	content.add_child(_minimap)
@@ -260,20 +380,133 @@ func _add_shortcut_menu() -> void:
 	add_child(menu)
 	_menu_surface = menu
 	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.custom_minimum_size = Vector2(345, 220)
+	grid.columns = 2
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	grid.add_theme_constant_override("h_separation", TownUiTheme.GAP_SMALL)
 	grid.add_theme_constant_override("v_separation", TownUiTheme.GAP_SMALL)
 	menu.get_node("Content").add_child(grid)
-	for action in [["背包", "inventory"], ["商店", "shop"], ["科技", "technology"], ["地图", "map_center"], ["邮件", "mail"], ["设置", "settings"]]:
+	for action in [["仓库", "inventory"], ["商店", "shop"], ["科技", "technology"], ["重新开始", "restart"], ["设置", "settings"]]:
 		var action_button := Button.new()
 		action_button.text = action[0]
 		action_button.custom_minimum_size = TownUiTheme.ACTION_SIZE
 		_apply_native_button_art(action_button, "button_action.png", TownUiTheme.ACTION_SIZE)
-		action_button.pressed.connect(_dispatch_action.bind(action[1], null))
+		if action[1] == "settings":
+			action_button.pressed.connect(_toggle_menu)
+		else:
+			action_button.pressed.connect(_dispatch_action.bind(action[1], null))
 		grid.add_child(action_button)
+
+
+func _add_auto_gather_button() -> void:
+	var button := Button.new()
+	button.name = "AutoGatherToggle"
+	button.text = ""
+	var button_size := Vector2(110.0, 36.0)
+	button.custom_minimum_size = button_size
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_apply_native_button_art(button, "button_action.png", button_size)
+	
+	var hbox := HBoxContainer.new()
+	hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_theme_constant_override("separation", 5)
+	button.add_child(hbox)
+	
+	_auto_gather_label = Label.new()
+	_auto_gather_label.text = "自采"
+	_auto_gather_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	TownUiTheme.apply_label(_auto_gather_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_TITLE)
+	hbox.add_child(_auto_gather_label)
+	
+	# 标准胶囊形滑块轨道 (40×20)
+	_auto_gather_track = PanelContainer.new()
+	_auto_gather_track.custom_minimum_size = Vector2(40.0, 20.0)
+	_auto_gather_track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_auto_gather_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_child(_auto_gather_track)
+	
+	var knob_wrap := Control.new()
+	knob_wrap.custom_minimum_size = Vector2(40.0, 20.0)
+	knob_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_auto_gather_track.add_child(knob_wrap)
+	
+	# 标准圆形滑块 (16×16，居中 y=2.0)
+	_auto_gather_knob = Panel.new()
+	_auto_gather_knob.custom_minimum_size = Vector2(16.0, 16.0)
+	_auto_gather_knob.size = Vector2(16.0, 16.0)
+	_auto_gather_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	knob_wrap.add_child(_auto_gather_knob)
+	
+	_auto_gather_status_label = Label.new()
+	_auto_gather_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_child(_auto_gather_status_label)
+	
+	button.pressed.connect(_on_auto_gather_toggled)
+	add_child(button)
+	_auto_gather_button = button
+	
+	_update_auto_gather_switch_visual(false)
+
+
+func _update_auto_gather_switch_visual(animate: bool = true) -> void:
+	if _auto_gather_track == null or _auto_gather_knob == null or _auto_gather_status_label == null:
+		return
+		
+	var is_on := _auto_gather_enabled
+	
+	# 标准胶囊型轨道 Style
+	var track_style := StyleBoxFlat.new()
+	track_style.set_corner_radius_all(10)
+	track_style.set_border_width_all(1)
+	if is_on:
+		track_style.bg_color = Color("#386c22") # 激活经典暖绿色
+		track_style.border_color = Color("#6eb543")
+	else:
+		track_style.bg_color = Color("#261a12") # 暗暖木棕色
+		track_style.border_color = Color("#583c27")
+	_auto_gather_track.add_theme_stylebox_override("panel", track_style)
+	
+	# 标准圆形滑块 Style
+	var knob_style := StyleBoxFlat.new()
+	knob_style.set_corner_radius_all(8)
+	knob_style.set_border_width_all(1)
+	knob_style.shadow_size = 2
+	knob_style.shadow_offset = Vector2(0, 1)
+	if is_on:
+		knob_style.bg_color = Color("#ffffff")
+		knob_style.border_color = Color("#d8f5c8")
+		knob_style.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
+	else:
+		knob_style.bg_color = Color("#bcae99")
+		knob_style.border_color = Color("#ded5c9")
+		knob_style.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
+	_auto_gather_knob.add_theme_stylebox_override("panel", knob_style)
+	
+	# 状态文本
+	_auto_gather_status_label.text = "开" if is_on else "关"
+	var status_color := Color("#78c74a") if is_on else Color("#bcae99")
+	TownUiTheme.apply_label(_auto_gather_status_label, TownUiTheme.FONT_SMALL, status_color)
+	
+	# 滑块水平位移 2.0 -> 22.0，垂直固定 2.0 (居中)
+	var target_x: float = 22.0 if is_on else 2.0
+	var target_pos := Vector2(target_x, 2.0)
+	
+	if _auto_gather_tween and _auto_gather_tween.is_running():
+		_auto_gather_tween.kill()
+		
+	if animate:
+		_auto_gather_tween = create_tween()
+		_auto_gather_tween.tween_property(_auto_gather_knob, "position", target_pos, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	else:
+		_auto_gather_knob.position = target_pos
+
+
+func _on_auto_gather_toggled() -> void:
+	_auto_gather_enabled = not _auto_gather_enabled
+	_update_auto_gather_switch_visual(true)
+	_dispatch_action("toggle_auto_gather", {"enabled": _auto_gather_enabled})
 
 
 func _toggle_menu() -> void:
@@ -284,26 +517,30 @@ func _toggle_menu() -> void:
 
 
 func _add_build_tabs() -> void:
-	# The category rail stays inside the tray, leaving its labels readable at a glance.
+	# Backdrop 被 PanelContainer 排进九宫格内容区（即皮革区），标签列以皮革区为坐标基准，
+	# 上下各留 4px 呼吸边距，整列完整收在托盘内框里。
 	var tabs := Panel.new()
 	tabs.name = "BuildTabs"
 	tabs.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	tabs.offset_left = 44.0
-	tabs.offset_top = 12.0
-	tabs.offset_right = 44.0 + BUILD_RAIL_SIZE.x
-	tabs.offset_bottom = 12.0 + BUILD_RAIL_SIZE.y
+	tabs.offset_left = BUILD_RAIL_INSET
+	tabs.offset_top = (BUILD_TRAY_INNER_HEIGHT - BUILD_RAIL_SIZE.y) * 0.5
+	tabs.offset_right = BUILD_RAIL_INSET + BUILD_RAIL_SIZE.x
+	tabs.offset_bottom = (BUILD_TRAY_INNER_HEIGHT - BUILD_RAIL_SIZE.y) * 0.5 + BUILD_RAIL_SIZE.y
 	tabs.custom_minimum_size = BUILD_RAIL_SIZE
 	tabs.z_index = 2
 	tabs.mouse_filter = Control.MOUSE_FILTER_STOP
-	tabs.add_theme_stylebox_override("panel", _native_side_rail_style())
-	$BottomPanel/Backdrop.add_child(tabs)
+	# 标签自带整幅木框背板，列容器透明即可，避免侧栏纹章艺术压过托盘边框。
+	tabs.add_theme_stylebox_override("panel", TownUiTheme.transparent_panel())
+	$Backdrop.add_child(tabs)
 	_build_tabs = tabs
 	var rail := VBoxContainer.new()
 	rail.name = "BuildTabRail"
 	rail.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	rail.offset_top = 8.0
-	rail.offset_bottom = -8.0
-	rail.add_theme_constant_override("separation", 3)
+	# 5 × 19 高标签 + 4 × 4 间距 = 111，列高 112 比皮革区（104）上下各多 4px，
+	# 仍远在木框边（约 20px）以内；换取更大的标签点击区和更宽松的纵向呼吸。
+	rail.offset_top = 0.5
+	rail.offset_bottom = -0.5
+	rail.add_theme_constant_override("separation", BUILD_TAB_GAP)
 	rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tabs.add_child(rail)
 	for tab in [["基础", "base"], ["生产", "production"], ["存储", "storage"], ["贸易", "trade"], ["装饰", "decoration"]]:
@@ -313,7 +550,8 @@ func _add_build_tabs() -> void:
 		button.name = "BuildTab_%s" % tab[1]
 		button.custom_minimum_size = BUILD_TAB_SIZE
 		button.size = BUILD_TAB_SIZE
-		button.set_meta("build_category", tab[0])
+		# meta 存英文 action，与 main 派发/回放所用标识一致，避免中英文双套契约。
+		button.set_meta("build_category", tab[1])
 		_add_build_tab_content(button, tab[0])
 		_apply_build_tab_appearance(button, false)
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -336,26 +574,55 @@ func _select_build_tab(button: Button) -> void:
 
 
 ## Main owns category selection; this keeps visual state correct for every action source.
+## meta 统一为英文 action；中文类目名做一层兼容映射，外部传入哪种都能命中。
+const BUILD_CATEGORY_ALIASES := {
+	"基础": "base", "生产": "production", "存储": "storage", "贸易": "trade", "装饰": "decoration",
+}
+
+
 func select_build_tab(category: String) -> void:
 	if _build_tabs == null:
 		return
+	var action: String = BUILD_CATEGORY_ALIASES.get(category, category)
 	var rail := _build_tabs.get_node("BuildTabRail") as VBoxContainer
 	for child in rail.get_children():
-		if child is Button and str(child.get_meta("build_category", "")) == category:
+		if child is Button and str(child.get_meta("build_category", "")) == action:
 			_select_build_tab(child)
 			return
 
 
 func _apply_build_tab_appearance(button: Button, is_selected: bool) -> void:
-	button.add_theme_color_override("font_color", TownUiTheme.TEXT_TITLE if is_selected else TownUiTheme.TEXT_PRIMARY)
-	button.add_theme_color_override("font_hover_color", TownUiTheme.TEXT_TITLE)
-	button.add_theme_color_override("font_pressed_color", TownUiTheme.TEXT_TITLE)
-	var selected_style := _native_texture_style("panel_task_card_02.png", TownUiTheme.button_hover())
-	button.add_theme_stylebox_override("normal", selected_style if is_selected else TownUiTheme.button_normal())
+	# 选中与未选中共用同一张木框背板，保证五个标签背板宽高完全一致；差异只体现在亮度与字色。
+	var selected_style := _build_tab_style()
+	button.add_theme_stylebox_override("normal", selected_style if is_selected else _build_tab_style())
 	button.add_theme_stylebox_override("hover", selected_style)
 	button.add_theme_stylebox_override("pressed", selected_style)
 	button.add_theme_stylebox_override("focus", selected_style)
-	button.modulate = Color.WHITE if is_selected else Color(0.82, 0.82, 0.82, 1.0)
+	button.modulate = Color.WHITE if is_selected else Color(0.68, 0.68, 0.68, 0.95)
+	var label := button.get_node_or_null("Label") as Label
+	if label:
+		label.add_theme_color_override("font_color", TownUiTheme.TEXT_TITLE if is_selected else TownUiTheme.TEXT_PRIMARY)
+
+
+## 分类标签背板：裁掉素材上下透明留白（区域 y 6..74），再按 19px 高度收敛九宫格边距，
+## 背板呈现为细金框 + 羊皮纸填充的整条横幅，五条宽高一致。
+func _build_tab_style() -> StyleBox:
+	var texture := _load_ui_texture("panel_task_card_02.png")
+	if not texture:
+		return TownUiTheme.button_hover()
+	var style := StyleBoxTexture.new()
+	style.texture = texture
+	style.region_rect = Rect2(0.0, 6.0, 441.0, 69.0)
+	# 左右 26px 贴角饰件实测宽度，避免角饰被划入拉伸区变形。
+	style.texture_margin_left = 26
+	style.texture_margin_top = 4
+	style.texture_margin_right = 26
+	style.texture_margin_bottom = 4
+	style.content_margin_left = 6
+	style.content_margin_top = 0
+	style.content_margin_right = 6
+	style.content_margin_bottom = 0
+	return style
 
 
 func _add_build_tab_content(button: Button, label_text: String) -> void:
@@ -363,7 +630,7 @@ func _add_build_tab_content(button: Button, label_text: String) -> void:
 	label.name = "Label"
 	label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	label.text = label_text
-	TownUiTheme.apply_label(label, 16, TownUiTheme.TEXT_TITLE, HORIZONTAL_ALIGNMENT_CENTER)
+	TownUiTheme.apply_label(label, BUILD_TAB_FONT_SIZE, TownUiTheme.TEXT_TITLE, HORIZONTAL_ALIGNMENT_CENTER)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(label)
 
@@ -379,16 +646,25 @@ func _add_inspection_panel() -> void:
 func _add_construction_info() -> void:
 	_construction_info = PanelContainer.new()
 	_construction_info.name = "ConstructionInfo"
-	_construction_info.custom_minimum_size = Vector2(220.0, 66.0)
-	_construction_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_construction_info.custom_minimum_size = Vector2(160.0, 0.0)
+	_construction_info.mouse_filter = Control.MOUSE_FILTER_PASS
 	_construction_info.z_index = 20
 	_construction_info.visible = false
 	_construction_info.add_theme_stylebox_override("panel", TownUiTheme.card_panel())
 	add_child(_construction_info)
-	_construction_info_label = Label.new()
-	_construction_info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	TownUiTheme.apply_label(_construction_info_label, TownUiTheme.FONT_SMALL, TownUiTheme.TEXT_PRIMARY, HORIZONTAL_ALIGNMENT_CENTER)
-	_construction_info.add_child(_construction_info_label)
+	
+	var margin := MarginContainer.new()
+	margin.mouse_filter = Control.MOUSE_FILTER_PASS
+	margin.add_theme_constant_override("margin_left", 6)
+	margin.add_theme_constant_override("margin_top", 4)
+	margin.add_theme_constant_override("margin_right", 6)
+	margin.add_theme_constant_override("margin_bottom", 4)
+	_construction_info.add_child(margin)
+	
+	_construction_info_content = VBoxContainer.new()
+	_construction_info_content.mouse_filter = Control.MOUSE_FILTER_PASS
+	_construction_info_content.add_theme_constant_override("separation", 1)
+	margin.add_child(_construction_info_content)
 
 
 func _finish_layout_root_setup() -> void:
@@ -408,13 +684,14 @@ func _capture_compact_layout_defaults() -> void:
 func _finalize_bottom_panel_visuals() -> void:
 	# Main's legacy scene state can restore the serialized TextureRect after HUD _ready.
 	# Clear it last: the PanelContainer nine-slice remains the one full-width tray art.
-	var tray_artwork := $BottomPanel/Backdrop as TextureRect
+	var tray_artwork := $Backdrop as TextureRect
 	tray_artwork.texture = null
 	tray_artwork.self_modulate = Color(1.0, 1.0, 1.0, 0.0)
 
 
 func _center_layout_root_pivots() -> void:
-	for root: Control in [_title_plaque, _top_resource_board, _minimap_surface, _shortcut_button, _menu_surface, _inspection_panel, $HintPanel, $BottomPanel]:
+	for root: Control in [_title_plaque, _top_resource_board, _minimap_surface, _auto_gather_button, _shortcut_button, _menu_surface, _inspection_panel, $HintPanel, $BottomPanel]:
+		if root == null: continue
 		# Preserve the authored rect while changing the scale origin used by the layout editor.
 		var authored_position := root.global_position
 		root.pivot_offset = root.size * 0.5
@@ -430,10 +707,22 @@ func _apply_compact_root_defaults() -> void:
 	_title_plaque.scale = Vector2.ONE * TITLE_DEFAULT_SCALE * layout_scale
 	_set_root_rect_position(_title_plaque, Vector2(safe_margin, safe_margin))
 	_top_resource_board.scale = Vector2.ONE * TOP_RESOURCE_DEFAULT_SCALE * layout_scale
+	# === [自定义调整: 屏幕位置] ===
+	# 决定了整个资源栏在屏幕右上角的停靠坐标。safe_margin 是屏幕安全边距。
+	# 想往下移，可以把 y 轴的 safe_margin 改为 safe_margin + 20 诸如此类。
 	_set_root_rect_position(_top_resource_board, Vector2(
 		viewport_size.x - safe_margin - TownUiTheme.TOP_RESOURCE_SIZE.x * TOP_RESOURCE_DEFAULT_SCALE * layout_scale,
 		safe_margin,
 	))
+	
+	if _auto_gather_button:
+		var auto_gather_width := TownUiTheme.SHORTCUT_SIZE.x * 1.5
+		_auto_gather_button.scale = Vector2.ONE * layout_scale
+		_set_root_rect_position(_auto_gather_button, Vector2(
+			viewport_size.x - safe_margin - TownUiTheme.TOP_RESOURCE_SIZE.x * TOP_RESOURCE_DEFAULT_SCALE * layout_scale - auto_gather_width * layout_scale - TownUiTheme.GAP_MEDIUM * layout_scale,
+			safe_margin + TownUiTheme.TOP_RESOURCE_SIZE.y * TOP_RESOURCE_DEFAULT_SCALE * layout_scale - TownUiTheme.SHORTCUT_SIZE.y * layout_scale,
+		))
+
 	_minimap_surface.scale = Vector2.ONE * MINIMAP_DEFAULT_SCALE * layout_scale
 	_set_root_rect_position(_minimap_surface, Vector2(
 		viewport_size.x - safe_margin - TownUiTheme.MINIMAP_SIZE.x * MINIMAP_DEFAULT_SCALE * layout_scale,
@@ -491,12 +780,39 @@ func _layout_bottom_panel() -> void:
 	var tray_scale := minf(1.0, available_width / tray_size.x)
 	bottom_panel.custom_minimum_size = tray_size
 	bottom_panel.size = tray_size
+	# 切换分类时 configure_build_card 触发容器重排，PanelContainer 会用瞬时内容高度覆盖 size，
+	# 导致面板从 152 撑到 160、标签列上下位移。排序完成后强制恢复为托盘固定高度。
+	call_deferred("_restore_bottom_panel_size", bottom_panel, tray_size)
 	var visual_tray_size := bottom_panel.size * tray_scale
 	bottom_panel.scale = Vector2.ONE * tray_scale
 	_set_root_rect_position(bottom_panel, Vector2(
 		safe_margin,
 		viewport_size.y - safe_margin - visual_tray_size.y,
 	))
+	# Backdrop 是 CanvasLayer 子节点（脱离容器布局避免撑大面板），需手动对齐皮革区。
+	_sync_backdrop_position(bottom_panel, tray_scale)
+
+
+## 排序完成后恢复 BottomPanel 为托盘固定高度，避免内容瞬时撑大导致标签列位移。
+func _restore_bottom_panel_size(bottom_panel: PanelContainer, tray_size: Vector2) -> void:
+	if not is_instance_valid(bottom_panel):
+		return
+	bottom_panel.size = tray_size
+
+
+## Backdrop 对齐 BottomPanel 的皮革区（内容区），保持标签列在托盘内的视觉位置。
+func _sync_backdrop_position(bottom_panel: PanelContainer, tray_scale: float) -> void:
+	var backdrop := $Backdrop as TextureRect
+	if not backdrop:
+		return
+	var panel_rect := bottom_panel.get_global_rect()
+	var inner_offset := Vector2(BUILD_TRAY_INNER.x, BUILD_TRAY_INNER.y) * tray_scale
+	var inner_size := Vector2(
+		BUILD_TRAY_SIZE.x - BUILD_TRAY_INNER.x - BUILD_TRAY_INNER.z,
+		BUILD_TRAY_SIZE.y - BUILD_TRAY_INNER.y - BUILD_TRAY_INNER.w
+	) * tray_scale
+	backdrop.global_position = panel_rect.position + inner_offset
+	backdrop.size = inner_size
 
 
 func _register_layout_roots() -> void:
@@ -504,6 +820,8 @@ func _register_layout_roots() -> void:
 	_layout_editor.register_root("TopResourceBoard", _top_resource_board)
 	_layout_editor.register_root("Minimap", _minimap_surface)
 	_layout_editor.register_root("SettingsEntry", _shortcut_button)
+	if _auto_gather_button:
+		_layout_editor.register_root("AutoGatherToggle", _auto_gather_button)
 	_layout_editor.register_root("ShortcutMenuOverlay", _menu_surface)
 	_layout_editor.register_root("InspectionPanel", _inspection_panel)
 	_layout_editor.register_root("HintPanel", $HintPanel)
@@ -529,11 +847,177 @@ func clear_inspection() -> void:
 	_inspection_panel.clear_inspection()
 
 
+func _make_resource_icon(res_key: String) -> TextureRect:
+	var icon := TextureRect.new()
+	var config: Dictionary = RESOURCE_BAR_CONFIG.get(res_key, {})
+	var icon_filename: String = str(config.get("icon", "resource-icon-%s.png" % res_key.replace("_", "-")))
+	var res_name: String = str(config.get("name", res_key))
+	
+	var texture := _load_ui_texture(icon_filename)
+	if texture == null:
+		texture = load("res://assets/ui/processed/resource-icon-%s.png" % res_key.replace("_", "-")) as Texture2D
+	
+	icon.texture = texture
+	icon.custom_minimum_size = Vector2(18.0, 18.0)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.tooltip_text = res_name
+	icon.mouse_filter = Control.MOUSE_FILTER_PASS
+	return icon
+
+
 ## Construction state is projected by main; this board never participates in input hit testing.
-func show_construction_info(building_name: String, cost_text: String, footprint: Vector2i, is_valid: bool, preview_top_screen: Vector2) -> void:
-	_construction_info_label.text = "%s\n成本 %s · 占地 %d×%dm\n%s" % [building_name, cost_text, footprint.x, footprint.y, "可放置" if is_valid else "不可放置"]
+func show_construction_info(definition: Dictionary, footprint: Vector2i, _is_valid: bool, preview_top_screen: Vector2) -> void:
+	for child in _construction_info_content.get_children():
+		child.free()
+		
+	var building_name: String = str(definition.get("name", "建筑"))
+	var line_count := 0
+	
+	# 1. 标题 (名称) - 居左定格
+	var title := Label.new()
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.text = building_name
+	TownUiTheme.apply_label(title, TownUiTheme.FONT_TITLE, TownUiTheme.TEXT_TITLE, HORIZONTAL_ALIGNMENT_LEFT)
+	_construction_info_content.add_child(title)
+	line_count += 1
+	
+	# 2. 建造材料与占地 - 居左，字号加大 (FONT_BODY)，去掉占地单位 m
+	var cost_row := HBoxContainer.new()
+	cost_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	cost_row.mouse_filter = Control.MOUSE_FILTER_PASS
+	var cost_label := Label.new()
+	cost_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cost_label.text = "建造材料 "
+	TownUiTheme.apply_label(cost_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
+	cost_row.add_child(cost_label)
+	
+	var cost_dict: Dictionary = definition.get("cost", {})
+	if cost_dict.is_empty():
+		cost_dict = definition.get("build_cost", {})
+	if cost_dict.is_empty():
+		var free_label := Label.new()
+		free_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		free_label.text = "免费 "
+		TownUiTheme.apply_label(free_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
+		cost_row.add_child(free_label)
+	else:
+		for res_key in cost_dict:
+			var amount: int = int(cost_dict[res_key])
+			cost_row.add_child(_make_resource_icon(str(res_key)))
+			var val_label := Label.new()
+			val_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			val_label.text = " %d  " % amount
+			TownUiTheme.apply_label(val_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
+			cost_row.add_child(val_label)
+			
+	var fp_label := Label.new()
+	fp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fp_label.text = "· 占地 %d×%d" % [footprint.x, footprint.y]
+	TownUiTheme.apply_label(fp_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
+	cost_row.add_child(fp_label)
+	_construction_info_content.add_child(cost_row)
+	line_count += 1
+	
+	# 3. 消耗 (Upkeep) - 居左
+	var upkeep_dict: Dictionary = definition.get("upkeep_per_second", {})
+	var in_row := HBoxContainer.new()
+	in_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	in_row.mouse_filter = Control.MOUSE_FILTER_PASS
+	var in_label := Label.new()
+	in_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	in_label.text = "消耗 "
+	TownUiTheme.apply_label(in_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
+	in_row.add_child(in_label)
+	if upkeep_dict.is_empty():
+		var none_label := Label.new()
+		none_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		none_label.text = "无"
+		TownUiTheme.apply_label(none_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
+		in_row.add_child(none_label)
+	else:
+		for res_key in upkeep_dict:
+			var rate: int = int(upkeep_dict[res_key])
+			in_row.add_child(_make_resource_icon(str(res_key)))
+			var val_label := Label.new()
+			val_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			val_label.text = " %d/s  " % rate
+			TownUiTheme.apply_label(val_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
+			in_row.add_child(val_label)
+	_construction_info_content.add_child(in_row)
+	line_count += 1
+	
+	# 4. 产出 (Output) - 居左
+	var output_dict: Dictionary = definition.get("output_per_second", {})
+	var out_row := HBoxContainer.new()
+	out_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	out_row.mouse_filter = Control.MOUSE_FILTER_PASS
+	var out_label := Label.new()
+	out_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	out_label.text = "产出 "
+	TownUiTheme.apply_label(out_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
+	out_row.add_child(out_label)
+	if output_dict.is_empty():
+		var none_label := Label.new()
+		none_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		none_label.text = "无"
+		TownUiTheme.apply_label(none_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
+		out_row.add_child(none_label)
+	else:
+		for res_key in output_dict:
+			var rate: int = int(output_dict[res_key])
+			out_row.add_child(_make_resource_icon(str(res_key)))
+			var val_label := Label.new()
+			val_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			val_label.text = " %d/s  " % rate
+			TownUiTheme.apply_label(val_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
+			out_row.add_child(val_label)
+	_construction_info_content.add_child(out_row)
+	line_count += 1
+
+	# 5. 存储 / 功能 (Storage & Housing) - 居左
+	var func_row := HBoxContainer.new()
+	func_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	func_row.mouse_filter = Control.MOUSE_FILTER_PASS
+	
+	var housing: int = int(definition.get("housing_per_level", definition.get("housing_capacity", 0)))
+	var storage: int = int(definition.get("storage_capacity", 0))
+	var has_func := false
+	
+	if housing > 0:
+		has_func = true
+		var h_label := Label.new()
+		h_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h_label.text = "功能 工人上限 "
+		TownUiTheme.apply_label(h_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
+		func_row.add_child(h_label)
+		func_row.add_child(_make_resource_icon("residents"))
+		var val_label := Label.new()
+		val_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		val_label.text = " +%d  " % housing
+		TownUiTheme.apply_label(val_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
+		func_row.add_child(val_label)
+		
+	if storage > 0:
+		has_func = true
+		var s_label := Label.new()
+		s_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		s_label.text = "存储 %d单位" % storage
+		TownUiTheme.apply_label(s_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
+		func_row.add_child(s_label)
+
+	if has_func:
+		_construction_info_content.add_child(func_row)
+		line_count += 1
+	
+	# 动态高度公式：ax + b (a=23.0px 每行, b=10.0px 上下边距)
+	var dyn_height := float(line_count) * 23.0 + 10.0
+	_construction_info.custom_minimum_size = Vector2(160.0, dyn_height)
+	_construction_info.size = Vector2(160.0, dyn_height)
+	_construction_info.reset_size()
+	
 	_construction_info.visible = true
-	var info_size := _construction_info.get_combined_minimum_size()
+	var info_size := _construction_info.size
 	var viewport_size := get_viewport().get_visible_rect().size
 	_construction_info.position = Vector2(
 		clampf(preview_top_screen.x - info_size.x * 0.5, 0.0, viewport_size.x - info_size.x),
@@ -569,12 +1053,12 @@ func _control_contains_pointer(control: Control, screen_position: Vector2) -> bo
 
 
 func _decorate_build_palette() -> void:
-	var item_bar := $BottomPanel/Margin/Content/ItemBar as HBoxContainer
+	var item_bar := get_node(ITEM_BAR_PATH) as HBoxContainer
 	item_bar.alignment = BoxContainer.ALIGNMENT_BEGIN
 	# The Backdrop also owns the raised category rail, so palette cards need their own
 	# explicit canvas layer above the tray artwork at the compact viewport size.
 	item_bar.z_index = 1
-	item_bar.add_theme_constant_override("separation", 12)
+	item_bar.add_theme_constant_override("separation", int(BUILD_CARD_GAP))
 	for button in item_bar.get_children():
 		if button is Button:
 			configure_build_card(button)
@@ -594,13 +1078,25 @@ func _queue_construction_card_fit(_child: Node) -> void:
 
 
 func _fit_construction_cards_now() -> void:
-	var item_bar := $BottomPanel/Margin/Content/ItemBar as HBoxContainer
+	var item_bar := get_node(ITEM_BAR_PATH) as HBoxContainer
 	for button in item_bar.get_children():
 		if button is Button:
 			configure_build_card(button)
 			button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var bottom_panel := $BottomPanel as PanelContainer
 	_layout_bottom_panel()
+	# configure_build_card 触发的 PanelContainer 排序会在后续帧覆盖 size 和位置，
+	# 需持续恢复托盘固定高度与位置直到排序稳定。
+	var viewport_size := get_viewport().get_visible_rect().size
+	var safe_margin := HUD_BASE_SAFE_MARGIN * _layout_scale()
+	for _i in 3:
+		await get_tree().process_frame
+		if is_instance_valid(bottom_panel):
+			bottom_panel.size = BUILD_TRAY_SIZE
+			_set_root_rect_position(bottom_panel, Vector2(
+				safe_margin,
+				viewport_size.y - safe_margin - BUILD_TRAY_SIZE.y,
+			))
 	if not _construction_geometry_ready:
 		_construction_geometry_ready = true
 		# The editor took its first default snapshot before main populated cards. Re-register
@@ -613,8 +1109,14 @@ func _fit_construction_cards_now() -> void:
 ## Cards share the existing selection and placement signals; only their visual order changes here.
 func configure_build_card(button: Button) -> void:
 	button.custom_minimum_size = BUILD_CARD_SIZE
-	button.clip_contents = true
+	button.clip_contents = false
 	button.z_index = 1
+	var empty_style := StyleBoxEmpty.new()
+	button.add_theme_stylebox_override("normal", empty_style)
+	button.add_theme_stylebox_override("hover", empty_style)
+	button.add_theme_stylebox_override("pressed", empty_style)
+	button.add_theme_stylebox_override("focus", empty_style)
+	button.add_theme_stylebox_override("disabled", empty_style)
 	var frame := button.get_node_or_null("Frame") as PanelContainer
 	if frame == null:
 		frame = PanelContainer.new()
@@ -628,30 +1130,31 @@ func configure_build_card(button: Button) -> void:
 			if child is MarginContainer:
 				child.reparent(frame)
 				break
-	frame.add_theme_stylebox_override("panel", _native_texture_style("panel_task_card.png", TownUiTheme.card_panel()))
-	var content := frame.get_child(0) as MarginContainer
-	content.add_theme_constant_override("margin_left", 9)
-	content.add_theme_constant_override("margin_top", 7)
-	content.add_theme_constant_override("margin_right", 9)
-	content.add_theme_constant_override("margin_bottom", 7)
-	var stack := content.get_child(0) as VBoxContainer
-	stack.add_theme_constant_override("separation", 2)
-	var label: Label
-	var image_center: CenterContainer
-	for stack_child in stack.get_children():
-		if stack_child is Label:
-			label = stack_child
-		elif stack_child is CenterContainer:
-			image_center = stack_child
-	stack.move_child(image_center, 0)
-	label.custom_minimum_size = Vector2(0.0, 18.0)
-	TownUiTheme.apply_label(label, 13, TownUiTheme.TEXT_CARD, HORIZONTAL_ALIGNMENT_CENTER)
-	for image in image_center.get_children():
-		if image is TextureRect:
-			image.custom_minimum_size = Vector2(80.0, 64.0)
-			image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	# Costs and footprint stay in the existing tooltip; the tray only names the build choice.
-	label.text = button.tooltip_text.split(" · ")[0]
+	frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	if frame.get_child_count() > 0:
+		var content := frame.get_child(0) as MarginContainer
+		if content != null:
+			content.add_theme_constant_override("margin_left", 0)
+			content.add_theme_constant_override("margin_top", 0)
+			content.add_theme_constant_override("margin_right", 0)
+			content.add_theme_constant_override("margin_bottom", 0)
+			if content.get_child_count() > 0:
+				var first_child := content.get_child(0)
+				if first_child is CenterContainer:
+					for image in first_child.get_children():
+						if image is TextureRect:
+							image.custom_minimum_size = Vector2(120.0, 108.0)
+							image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				elif first_child is VBoxContainer:
+					first_child.add_theme_constant_override("separation", 0)
+					for stack_child in first_child.get_children():
+						if stack_child is Label:
+							stack_child.visible = false
+						elif stack_child is CenterContainer:
+							for image in stack_child.get_children():
+								if image is TextureRect:
+									image.custom_minimum_size = Vector2(120.0, 108.0)
+									image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 
 
 func _native_surface(surface_name: String, file_name: String, source_size: Vector2, insets: Vector4i) -> Control:
@@ -666,6 +1169,35 @@ func _native_surface(surface_name: String, file_name: String, source_size: Vecto
 	artwork.set_anchors_preset(Control.PRESET_FULL_RECT)
 	artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	artwork.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	surface.add_child(artwork)
+	var content := MarginContainer.new()
+	content.name = "Content"
+	content.set_anchors_preset(Control.PRESET_FULL_RECT)
+	content.clip_contents = true
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_theme_constant_override("margin_left", insets.x)
+	content.add_theme_constant_override("margin_top", insets.y)
+	content.add_theme_constant_override("margin_right", insets.z)
+	content.add_theme_constant_override("margin_bottom", insets.w)
+	surface.add_child(content)
+	return surface
+
+
+func _ninepatch_surface(surface_name: String, file_name: String, source_size: Vector2, margins: Vector4i, insets: Vector4i) -> Control:
+	var surface := Control.new()
+	surface.name = surface_name
+	surface.custom_minimum_size = source_size
+	surface.clip_contents = true
+	surface.mouse_filter = Control.MOUSE_FILTER_STOP
+	var artwork := NinePatchRect.new()
+	artwork.name = "Artwork"
+	artwork.texture = _load_ui_texture(file_name)
+	artwork.patch_margin_left = margins.x
+	artwork.patch_margin_top = margins.y
+	artwork.patch_margin_right = margins.z
+	artwork.patch_margin_bottom = margins.w
+	artwork.set_anchors_preset(Control.PRESET_FULL_RECT)
 	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	surface.add_child(artwork)
 	var content := MarginContainer.new()
@@ -708,20 +1240,18 @@ func _native_build_tray_style() -> StyleBox:
 	style.texture_margin_top = 20
 	style.texture_margin_right = 38
 	style.texture_margin_bottom = 20
+	# 内容区对齐素材内框（深色皮革区），子级布局天然落在木框以内。
+	style.content_margin_left = BUILD_TRAY_INNER.x
+	style.content_margin_top = BUILD_TRAY_INNER.y
+	style.content_margin_right = BUILD_TRAY_INNER.z
+	style.content_margin_bottom = BUILD_TRAY_INNER.w
 	return style
 
 
-func _native_side_rail_style() -> StyleBox:
-	var texture := _load_ui_texture("panel_side_rail.png")
-	if not texture:
-		return TownUiTheme.wood_panel()
-	var style := StyleBoxTexture.new()
-	style.texture = texture
-	style.texture_margin_left = 14
-	style.texture_margin_top = 32
-	style.texture_margin_right = 14
-	style.texture_margin_bottom = 32
-	return style
+## 卡片木框：素材 441×87 横幅（5:1）渲染到 104×96 近方形，左右各 26px 是角饰件。
+## 九切片边距对齐角饰宽度，角饰保持原生比例不参与拉伸，只拉伸中部羊皮纸区。
+func _build_card_frame_style() -> StyleBox:
+	return StyleBoxEmpty.new()
 
 
 func _apply_native_button_art(button: Button, file_name: String, source_size: Vector2) -> void:
@@ -769,3 +1299,87 @@ func _dispatch_action(action: String, payload = null) -> void:
 		root.call("handle_ui_action", action, payload if payload is Dictionary else {})
 	else:
 		$HintPanel/Hint.text = "已执行：%s" % action
+
+func _add_warehouse_board() -> void:
+	_warehouse_surface = _native_surface("WarehouseOverlay", "panel_detail.png", Vector2(600, 500), Vector4i(18, 28, 18, 22))
+	_warehouse_surface.set_anchors_preset(Control.PRESET_CENTER)
+	_warehouse_surface.visible = false
+	
+	var vbox := VBoxContainer.new()
+	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var margin := 20
+	vbox.offset_left = margin
+	vbox.offset_top = margin
+	vbox.offset_right = -margin
+	vbox.offset_bottom = -margin
+	_warehouse_surface.get_node("Content").add_child(vbox)
+	
+	var title := Label.new()
+	title.text = "仓 库"
+	TownUiTheme.apply_label(title, TownUiTheme.FONT_TITLE, TownUiTheme.TEXT_TITLE, HORIZONTAL_ALIGNMENT_CENTER)
+	vbox.add_child(title)
+	
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_child(scroll)
+	
+	_warehouse_content = VBoxContainer.new()
+	_warehouse_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_warehouse_content)
+	
+	var close_btn := Button.new()
+	close_btn.text = "关闭"
+	close_btn.custom_minimum_size = Vector2(100, 40)
+	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	TownUiTheme.apply_button_theme(close_btn)
+	close_btn.pressed.connect(hide_warehouse)
+	vbox.add_child(close_btn)
+	add_child(_warehouse_surface)
+
+func show_warehouse(data: Dictionary) -> void:
+	for child in _warehouse_content.get_children():
+		child.queue_free()
+	
+	_add_warehouse_group("全局资源", data.get("global", {}))
+	_add_warehouse_group("角色背包", data.get("character", {}))
+	
+	var buildings: Dictionary = data.get("buildings", {})
+	var b_names = buildings.keys()
+	b_names.sort()
+	for b_name in b_names:
+		_add_warehouse_group("%s存储" % b_name, buildings[b_name])
+		
+	_warehouse_surface.visible = true
+	if _menu_surface and _menu_surface.visible:
+		_toggle_menu()
+
+func _add_warehouse_group(group_name: String, items: Dictionary) -> void:
+	var total := 0
+	for amt in items.values():
+		total += int(amt)
+	if total <= 0:
+		return
+		
+	var header := Label.new()
+	header.text = "【%s】" % group_name
+	TownUiTheme.apply_label(header, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_ACCENT)
+	_warehouse_content.add_child(header)
+	
+	var text := ""
+	for res_key in items:
+		var amount: int = items[res_key]
+		if amount > 0:
+			text += "%s: %d  " % [EconomyClass.RESOURCE_NAMES.get(res_key, res_key), amount]
+	
+	var content_label := Label.new()
+	content_label.text = text
+	content_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	TownUiTheme.apply_label(content_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
+	_warehouse_content.add_child(content_label)
+	
+	var sep := HSeparator.new()
+	_warehouse_content.add_child(sep)
+
+func hide_warehouse() -> void:
+	if _warehouse_surface:
+		_warehouse_surface.visible = false

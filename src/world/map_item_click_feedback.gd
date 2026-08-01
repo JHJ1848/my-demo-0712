@@ -6,6 +6,8 @@ const BASE_SCALE_META := "map_item_click_base_scale"
 const BASE_MODULATE_META := "map_item_click_base_modulate"
 const TWEEN_META := "map_item_click_tween"
 const HOVER_GLOW_NAME := "MapItemHoverGlow"
+## 悬浮资源点/角色/建筑共用的统一透明度倍率。
+const HOVER_ALPHA_MULTIPLIER := 0.8
 const HOVER_OUTLINE_SHADER := "shader_type canvas_item;\nvoid fragment() {\n\tfloat center = texture(TEXTURE, UV).a;\n\tvec2 step = TEXTURE_PIXEL_SIZE * 1.5;\n\tfloat edge = max(max(texture(TEXTURE, UV + vec2(step.x, 0.0)).a, texture(TEXTURE, UV - vec2(step.x, 0.0)).a), max(texture(TEXTURE, UV + vec2(0.0, step.y)).a, texture(TEXTURE, UV - vec2(0.0, step.y)).a));\n\tfloat outline = (1.0 - center) * edge;\n\tCOLOR = vec4(1.0, 1.0, 1.0, outline * 0.9);\n}"
 
 
@@ -25,7 +27,7 @@ static func set_hovered(sprite: Sprite2D, hovered: bool) -> void:
 		return
 	_sync_hover_glow(sprite)
 	var base_modulate: Color = sprite.get_meta(BASE_MODULATE_META)
-	sprite.modulate = Color(base_modulate.r, base_modulate.g, base_modulate.b, base_modulate.a * 0.8) if hovered else base_modulate
+	sprite.modulate = Color(base_modulate.r, base_modulate.g, base_modulate.b, base_modulate.a * HOVER_ALPHA_MULTIPLIER) if hovered else base_modulate
 	var glow := sprite.get_node_or_null(HOVER_GLOW_NAME) as Sprite2D
 	if glow:
 		glow.visible = hovered

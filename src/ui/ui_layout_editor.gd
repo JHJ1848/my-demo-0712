@@ -158,7 +158,10 @@ func register_root(component_name: String, control: Control) -> void:
 		return
 
 	if not _roots.has(component_name):
+		# 居中 pivot 只改缩放原点，不允许移动控件矩形：补偿 pivot 变化引起的位移。
+		var authored_rect_position := control.get_global_rect().position
 		control.pivot_offset = control.size * 0.5
+		control.global_position += authored_rect_position - control.get_global_rect().position
 		_root_order.append(component_name)
 		_defaults[component_name] = {
 			"position": control.global_position,
@@ -1152,10 +1155,12 @@ func _apply_saved_component(component_name: String, control: Control) -> void:
 	if not _saved_components.has(component_name):
 		return
 	var saved := _saved_components[component_name] as Dictionary
+	# 必须先应用 scale 再应用 position：中心 pivot 下 global_position(origin) 依赖当前
+	# 缩放，先设位置后改缩放会让矩形按 pivot×Δscale 偏移。
+	control.scale = Vector2.ONE * clampf(float(saved.get("scale", 1.0)), MIN_SCALE, MAX_SCALE)
 	var saved_position := saved.get("position", []) as Array
 	if saved_position.size() >= 2:
 		control.global_position = Vector2(float(saved_position[0]), float(saved_position[1]))
-	control.scale = Vector2.ONE * clampf(float(saved.get("scale", 1.0)), MIN_SCALE, MAX_SCALE)
 	control.visible = bool(saved.get("visible", true))
 
 

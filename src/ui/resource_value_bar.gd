@@ -42,9 +42,28 @@ func set_icon(texture: Texture2D = null, texture_path: String = "") -> void:
 	_refresh()
 
 
+## 卡片底板样式由 HUD 注入（半透明深色圆角），保持本组件可复用。
+func set_card_style(style: StyleBox) -> void:
+	add_theme_stylebox_override("panel", style)
+
+
+func set_font_size(size: int) -> void:
+	_build_controls()
+	_label.add_theme_font_size_override("font_size", size)
+
+
+## 仅给数值部分着色，资源名保持主题色，用于住房满员等预警。
+func set_amount_color(color: Color) -> void:
+	_build_controls()
+	_label.remove_theme_color_override("font_color")
+	_label.add_theme_color_override("font_color", color)
+
+
 func _build_controls() -> void:
 	if _icon:
 		return
+	# HBoxContainer 默认无 panel stylebox；加上底板后子节点才有统一内边距。
+	add_theme_constant_override("separation", 4)
 	_icon_box = Control.new()
 	_icon_box.name = "IconBox"
 	_icon_box.custom_minimum_size = icon_size
@@ -58,6 +77,9 @@ func _build_controls() -> void:
 	_label = Label.new()
 	TownUiTheme.apply_label(_label, TownUiTheme.FONT_RESOURCE, TownUiTheme.TEXT_PRIMARY)
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# 数值长短不一时右对齐，避免网格列宽随数字抖动。
+	_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_label)
 

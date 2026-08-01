@@ -59,6 +59,27 @@ func get_snapshot() -> Dictionary:
 	return {"active_workers": _worker_cells.size(), "total_steps": _total_steps, "candidate_count": _candidate_cells.size(), "claimed_candidate_count": _claimed_cells.size(), "window_seconds": WINDOW_SECONDS, "cell_traffic": traffic}
 
 
+## 存档导出：只保留候选/认领格；20 秒窗口内的抵达样本跨会话无意义，不落盘。
+func export_state() -> Dictionary:
+	var candidates: Array = []
+	for cell in _candidate_cells:
+		candidates.append([cell.x, cell.y])
+	var claimed: Array = []
+	for cell in _claimed_cells:
+		claimed.append([cell.x, cell.y])
+	return {"candidates": candidates, "claimed": claimed, "total_steps": _total_steps}
+
+
+func import_state(state: Dictionary) -> void:
+	_candidate_cells.clear()
+	_claimed_cells.clear()
+	_total_steps = int(state.get("total_steps", 0))
+	for pair in state.get("candidates", []):
+		_candidate_cells.append(Vector2i(int(pair[0]), int(pair[1])))
+	for pair in state.get("claimed", []):
+		_claimed_cells[Vector2i(int(pair[0]), int(pair[1]))] = true
+
+
 func _record_arrival(cell: Vector2i, elapsed: float) -> void:
 	var samples: Array = _arrivals.get(cell, [])
 	samples.append(elapsed)

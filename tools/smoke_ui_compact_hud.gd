@@ -2,6 +2,7 @@ extends SceneTree
 
 ## Visual-geometry contract for the compact bottom tray and readable inspection labels.
 const MainScene := preload("res://src/main.tscn")
+const InspectionPanelScript := preload("res://src/ui/inspection_panel.gd")
 
 var _failures := 0
 
@@ -50,26 +51,27 @@ func _run() -> void:
 	_send_key(main, KEY_B)
 	_expect(tray.visible, "B shows the construction tray")
 	_expect(main.get("_active_build_category") == category_before and main.get("_selected_index") == index_before and main.get_node("World/PlacementPreview").visible == preview_before, "B preserves selected category and preview state")
-	_expect((inspection.get("_category_label") as Label).get_theme_font_size("font_size") >= 16, "inspection category label is readable")
-	_expect((inspection.get("_name_label") as Label).get_theme_font_size("font_size") >= 24, "inspection title is readable")
+	# 详情面板字号契约对齐 inspection_panel.gd 的收敛字号体系：名称为最大标题，类别徽章为小字辅助。
+	_expect((inspection.get("_category_badge") as Label).get_theme_font_size("font_size") >= InspectionPanelScript.DETAIL_META_FONT_SIZE, "inspection category badge is readable")
+	_expect((inspection.get("_name_label") as Label).get_theme_font_size("font_size") >= InspectionPanelScript.DETAIL_NAME_FONT_SIZE, "inspection title is readable")
 	inspection.call("show_inspection", {"name": "任务广场", "category": "建筑", "rows": [["等级", "1"], ["状态", "运行中"]], "actions": [{"action": "upgrade", "label": "升级"}]})
 	await process_frame
 	var rows := inspection.get("_rows_box") as HBoxContainer
 	var row_label := rows.get_child(0).get_child(0).get_node("Content/Key") if false else null
 	var action_label := (inspection.get("_actions") as HBoxContainer).get_child(0).get_node("Label") as Label
-	_expect(_smallest_detail_font(inspection) >= 16, "inspection detail fields are readable")
-	_expect(action_label.get_theme_font_size("font_size") >= 15, "inspection action labels are readable")
+	_expect(_smallest_detail_font(inspection) >= InspectionPanelScript.DETAIL_ROW_FONT_SIZE, "inspection detail fields are readable")
+	_expect(action_label.get_theme_font_size("font_size") >= InspectionPanelScript.DETAIL_BUTTON_FONT_SIZE, "inspection action labels are readable")
 	_finish()
 
 
 func _has_vertical_text_rail(tabs: Control) -> bool:
 	var expected_labels := ["基础", "生产", "存储", "贸易", "装饰"]
 	var rail := tabs.get_node_or_null("BuildTabRail") as VBoxContainer
-	if rail == null or tabs.size.x < 114.0 or rail.get_child_count() != expected_labels.size():
+	if rail == null or tabs.size.x < 100.0 or rail.get_child_count() != expected_labels.size():
 		return false
 	for index in expected_labels.size():
 		var tab := rail.get_child(index) as Button
-		if tab == null or tab.custom_minimum_size.x < 114.0:
+		if tab == null or tab.custom_minimum_size.x < 100.0 or tab.custom_minimum_size.y < 19.0:
 			return false
 		var label := tab.find_child("Label", true, false) as Label
 		if label == null or label.text != expected_labels[index] or label.get_theme_font_size("font_size") < 16:

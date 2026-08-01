@@ -7,7 +7,13 @@ extends RefCounted
 
 const VERSION := 1
 const DEFAULT_PATH := "user://world-elements.json"
-const ELEMENT_FIELDS := ["id", "scenario", "kind", "cell", "world_position", "footprint", "asset_id", "metadata"]
+const ELEMENT_FIELDS := ["id", "scenario", "kind", "cell", "world_position", "footprint", "asset_id", "metadata", "transient"]
+
+## 实时变更信号：小地图等消费者只读注册表，通过信号驱动重绘。载荷均为深拷贝。
+signal element_registered(element: Dictionary)
+signal element_updated(element: Dictionary)
+signal element_removed(element: Dictionary)
+signal registry_reloaded
 
 var _elements: Dictionary = {} # id -> normalized JSON-safe element
 var _dirty := false
@@ -21,7 +27,10 @@ func register(element: Dictionary) -> Dictionary:
 	if _elements.has(stored["id"]):
 		return _failure("duplicate_id")
 	_elements[stored["id"]] = stored
-	_dirty = true
+	# transient 元素是纯运行时实体：注册/变更不得触发持久化脏标记。
+	if not stored.get("transient", false):
+		_dirty = true
+	element_registered.emit(stored.duplicate(true))
 	return {"ok": true, "element": stored.duplicate(true)}
 
 
@@ -40,7 +49,9 @@ func update(id: String, patch_or_element: Dictionary) -> Dictionary:
 		return normalized
 	var stored: Dictionary = normalized["element"]
 	_elements[id] = stored
-	_dirty = true
+	if not stored.get("transient", false):
+		_dirty = true
+	element_updated.emit(stored.duplicate(true))
 	return {"ok": true, "element": stored.duplicate(true)}
 
 
@@ -49,20 +60,47 @@ func remove(id: String) -> Dictionary:
 		return _failure("not_found")
 	var removed: Dictionary = _elements[id]
 	_elements.erase(id)
-	_dirty = true
+	if not removed.get("transient", false):
+		_dirty = true
+	element_removed.emit(removed.duplicate(true))
 	return {"ok": true, "element": removed.duplicate(true)}
 
 
-func snapshot() -> Array:
+func snapshot(include_transient := true) -> Array:
 	var result: Array = []
 	for id in _elements:
+		if not include_transient and _elements[id].get("transient", false):
+			continue
 		result.append(_elements[id].duplicate(true))
+	return result
+
+
+func get_element(id: String) -> Dictionary:
+	if not _elements.has(id):
+		return {}
+	return _elements[id].duplicate(true)
+
+
+func has_element(id: String) -> bool:
+	return _elements.has(id)
+
+
+func elements_by_kind(kind: String, scenario: String = "") -> Array:
+	var result: Array = []
+	for id in _elements:
+		var element: Dictionary = _elements[id]
+		if element["kind"] != kind:
+			continue
+		if not scenario.is_empty() and element["scenario"] != scenario:
+			continue
+		result.append(element.duplicate(true))
 	return result
 
 
 func clear() -> void:
 	_elements.clear()
 	_dirty = true
+	registry_reloaded.emit()
 
 
 func is_dirty() -> bool:
@@ -76,7 +114,9 @@ func save_if_dirty(path: String = DEFAULT_PATH) -> Dictionary:
 
 
 func save(path: String = DEFAULT_PATH) -> Dictionary:
-	var document := {"version": VERSION, "elements": snapshot()}
+	# 存档文档只写非 transient 元素：运行时实体永不落盘，VERSION 保持 1。
+	var persisted: Array = snapshot(false)
+	var document := {"version": VERSION, "elements": persisted}
 	var temporary_path := path + ".tmp"
 	var temporary_absolute := ProjectSettings.globalize_path(temporary_path)
 	var target_absolute := ProjectSettings.globalize_path(path)
@@ -95,13 +135,14 @@ func save(path: String = DEFAULT_PATH) -> Dictionary:
 	if rename_error != OK:
 		return _failure("replace_failed")
 	_dirty = false
-	return {"ok": true, "saved": true, "count": _elements.size()}
+	return {"ok": true, "saved": true, "count": persisted.size()}
 
 
 func load(path: String = DEFAULT_PATH) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		_elements.clear()
 		_dirty = false
+		registry_reloaded.emit()
 		return {"ok": true, "loaded": false, "reason": "not_found", "count": 0}
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
@@ -132,6 +173,7 @@ func load(path: String = DEFAULT_PATH) -> Dictionary:
 		loaded[stored["id"]] = stored
 	_elements = loaded
 	_dirty = false
+	registry_reloaded.emit()
 	return {"ok": true, "loaded": true, "count": _elements.size()}
 
 
@@ -173,6 +215,12 @@ func _normalize_element(element: Dictionary) -> Dictionary:
 		if not metadata["ok"]:
 			return metadata
 		normalized["metadata"] = metadata["value"]
+	if element.has("transient"):
+		if typeof(element["transient"]) != TYPE_BOOL:
+			return _failure("invalid_transient")
+		# transient=false 等价于不存该字段：不写入 normalized，保持既有存档格式不变。
+		if element["transient"]:
+			normalized["transient"] = true
 	return {"ok": true, "element": normalized}
 
 

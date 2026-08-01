@@ -1,6 +1,7 @@
 extends SceneTree
 
 const MainScene := preload("res://src/main.tscn")
+const TownUiTheme := preload("res://src/ui/ui_theme.gd")
 
 var _failures := 0
 
@@ -19,14 +20,15 @@ func _run() -> void:
 	var inspection := hud.get("_inspection_panel") as Control
 	var empty_label := inspection.get("_empty_label") as Label
 	_expect(empty_label.get_theme_constant("outline_size") == 1, "inspection labels use a 1px outline")
-	_expect(empty_label.get_theme_color("font_outline_color") == Color.BLACK, "inspection labels use a black outline")
+	_expect(empty_label.get_theme_color("font_outline_color") == TownUiTheme.OUTLINE_COLOR, "inspection labels use the shared theme outline color")
 	inspection.call("show_inspection", {"name": "Test", "category": "Test", "rows": [], "actions": [{"action": "upgrade", "label": "Test"}]})
 	var action_label := (inspection.get("_actions") as Control).get_child(0).get_node("Label") as Label
 	_expect(action_label.get_theme_constant("outline_size") == 1, "action labels keep the shared 1px outline")
-	_expect(action_label.get_theme_color("font_outline_color") == Color.BLACK, "action labels keep the shared black outline")
+	_expect(action_label.get_theme_color("font_outline_color") == TownUiTheme.OUTLINE_COLOR, "action labels keep the shared theme outline color")
+	# 分类标签为 BuildTabRail 下带 Label 的按钮列，逐条确认没有手动道路分类。
 	var tabs := hud.get("_build_tabs") as Control
-	for tab in tabs.get_children():
-		_expect(not (tab as Button).text.contains("道路"), "build tabs exclude manual roads")
+	for tab in (tabs.get_node("BuildTabRail") as VBoxContainer).get_children():
+		_expect(not ((tab as Button).get_node("Label") as Label).text.contains("道路"), "build tabs exclude manual roads")
 	main.call("handle_ui_action", "basic")
 	await process_frame
 	var hint := hud.get_node("HintPanel/Hint") as Label
@@ -39,13 +41,27 @@ func _run() -> void:
 	workers[worker_id] = worker
 	worker_manager.set("_workers", workers)
 	_show_worker_details(main, worker_id)
-	_expect(_contains_labels(_labels_under(inspection), ["携带", "农作物 7", "容量", "7/20"]), "worker details project live non-empty cargo and capacity")
+	# 角色背包走统一存储网格：宽 5 格、20 容量、7 个农作物裸图标从首格向右填充。
+	_expect(_contains_labels(_labels_under(inspection), ["存储 7/20"]), "worker details project live cargo through the storage header")
+	var grid := (inspection.get("_storage_box") as Control).find_child("StorageGrid", true, false) as GridContainer
+	_expect(grid.columns == 5 and grid.get_child_count() == 20, "worker storage grid is 5 columns wide with one cell per capacity unit")
+	_expect(_occupied_cells(grid) == 7, "worker storage grid shows seven bare item icons")
 	worker["cargo"] = {}
 	workers[worker_id] = worker
 	worker_manager.set("_workers", workers)
 	_show_worker_details(main, worker_id)
-	_expect(_contains_labels(_labels_under(inspection), ["携带", "空", "容量", "0/20"]), "worker details project the real empty cargo state")
+	_expect(_contains_labels(_labels_under(inspection), ["存储 0/20"]), "worker details project the real empty cargo state")
+	grid = (inspection.get("_storage_box") as Control).find_child("StorageGrid", true, false) as GridContainer
+	_expect(_occupied_cells(grid) == 0, "empty cargo leaves every storage cell without an icon")
 	_finish()
+
+
+func _occupied_cells(grid: GridContainer) -> int:
+	var occupied := 0
+	for cell in grid.get_children():
+		if cell.has_node("Icon"):
+			occupied += 1
+	return occupied
 
 
 func _show_worker_details(main: Node, worker_id: String) -> void:

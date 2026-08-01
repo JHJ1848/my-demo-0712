@@ -71,6 +71,37 @@ func get_snapshot() -> Dictionary:
 	return _resources.duplicate()
 
 
+## 存档导出：资源账本 + 全部建筑可变状态（等级/库存/配方），catalog 常量不重复落盘。
+func export_state() -> Dictionary:
+	var buildings: Dictionary = {}
+	for placement_id in _buildings:
+		buildings[str(placement_id)] = _buildings[placement_id].duplicate(true)
+	return {"resources": _resources.duplicate(), "buildings": buildings, "tick_count": _tick_count}
+
+
+## 存档导入：整表替换内存状态；非法 definition_index 直接失败，不部分恢复。
+func import_state(state: Dictionary) -> Dictionary:
+	var resources: Dictionary = state.get("resources", {})
+	for resource in resources:
+		if not RESOURCE_NAMES.has(resource):
+			return {"ok": false, "reason": "unknown_resource"}
+	var buildings: Dictionary = state.get("buildings", {})
+	var restored: Dictionary = {}
+	for id_key in buildings:
+		var building: Dictionary = buildings[id_key]
+		if typeof(building) != TYPE_DICTIONARY or not _is_catalog_index_valid(int(building.get("definition_index", -1))):
+			return {"ok": false, "reason": "invalid_building"}
+		restored[int(id_key)] = building.duplicate(true)
+	var merged := INITIAL_RESOURCES.duplicate()
+	merged.merge(resources, true)
+	_resources = merged
+	_buildings = restored
+	_tick_count = int(state.get("tick_count", 0))
+	resources_changed.emit(get_snapshot())
+	housing_changed.emit(get_housing_capacity())
+	return {"ok": true}
+
+
 ## 纯校验：返回 {ok, reason}，不修改任何状态。
 func validate_affordability(cost: Dictionary) -> Dictionary:
 	for resource in cost:

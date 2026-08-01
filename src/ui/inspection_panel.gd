@@ -19,15 +19,25 @@ const CONTENT_RIGHT := 30
 const CONTENT_BOTTOM := 50
 const DETAIL_SECTION_HEIGHT := 216.0
 const DETAIL_ROW_WIDTH := 112.0
+const DETAIL_LONG_ROW_WIDTH := 224.0
 const DETAIL_ROW_HEIGHT := 34.0
-const DETAIL_ICON_SIZE := 16.0
-const DETAIL_KEY_WIDTH := 28.0
+const DETAIL_ICON_SIZE := 12.0
+const DETAIL_KEY_WIDTH := 26.0
+const DETAIL_LONG_KEY_WIDTH := 56.0
 const DETAIL_ROW_GAP := 4
-const DETAIL_CATEGORY_FONT_SIZE := 16
-const DETAIL_NAME_FONT_SIZE := 24
-const DETAIL_ROW_FONT_SIZE := 16
+## 贴纸素材四周有约 8px 羊皮纸撕边（短/长贴纸实边为 x∈[8,105]/[8,217]），内容按实边内缩。
+const STICKER_PAD_LEFT := 9.0
+const STICKER_PAD_RIGHT := 8.0
+const STICKER_PAD_VERTICAL := 5.0
+## 字号体系：名称为最大标题，类别/空态为小字辅助，数据行与按钮各统一一档。
+const DETAIL_NAME_FONT_SIZE := 22
+const DETAIL_META_FONT_SIZE := 12
+const DETAIL_ROW_FONT_SIZE := 13
+const DETAIL_BUTTON_FONT_SIZE := 14
+## 贴纸按 keys 白名单渲染（main 的快照承载全部数据，面板只挑有决策价值的行）。
+const STICKER_SHORT_KEYS := ["等级", "建造消耗", "工人", "每秒消耗", "每秒产出", "运行状态", "资源", "存量", "状态"]
+const STICKER_LONG_KEYS := ["升级", "占地"]
 const DETAIL_SHORT_ROW_TEXTURE := "res://assets/ui/processed/inspection_row_sticker_short.png"
-const DETAIL_MEDIUM_ROW_TEXTURE := "res://assets/ui/processed/inspection_row_sticker_medium.png"
 const DETAIL_LONG_ROW_TEXTURE := "res://assets/ui/processed/inspection_row_sticker_long.png"
 const GOLD_ICON_TEXTURE := "res://assets/ui/processed/icon_resource.png"
 const WOOD_ICON_TEXTURE := "res://assets/ui/processed/icon_resource_02.png"
@@ -36,15 +46,26 @@ const ACTION_UPGRADE_TEXTURE := "res://assets/ui/processed/button_action_07.png"
 const ACTION_MOVE_TEXTURE := "res://assets/ui/processed/button_action_02.png"
 const ACTION_DELETE_TEXTURE := "res://assets/ui/processed/button_action_06.png"
 const ACTION_BUTTON_HEIGHT := 50.0
+## 统一存储网格：宽固定 5 格，容量决定总格数并向下换行；每格最多一件物品。
+const STORAGE_COLUMNS := 5
+const STORAGE_CELL_SIZE := 16.0
+const STORAGE_CELL_GAP := 2
+const STORAGE_VISIBLE_ROWS := 4
+## 缩略图框与两列短贴纸（3×34+2×2）等高对齐。
+const THUMBNAIL_SIZE := 106.0
+## 存储空格降低存在感，与已占格形成空/满对比。
+const STORAGE_EMPTY_FILL := Color("#3c251440")
+const STORAGE_EMPTY_BORDER := Color("#9f6d3233")
 
 var _empty_label: Label
 var _content: VBoxContainer
 var _details: VBoxContainer
 var _name_label: Label
-var _category_label: Label
+var _category_badge: Label
 var _texture_rect: TextureRect
 var _rows_box: HBoxContainer
 var _long_rows: VBoxContainer
+var _storage_box: VBoxContainer
 var _actions: HBoxContainer
 
 
@@ -83,7 +104,7 @@ func _ready() -> void:
 	_content.add_theme_constant_override("separation", 4)
 	margin.add_child(_content)
 
-	_empty_label = _make_label("点击地图上的建筑、角色或装饰查看详情", 13, Color("#5b381c"), HORIZONTAL_ALIGNMENT_CENTER)
+	_empty_label = _make_label("点击地图上的建筑、角色或装饰查看详情", DETAIL_META_FONT_SIZE, Color("#5b381c"), HORIZONTAL_ALIGNMENT_CENTER)
 	_empty_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_empty_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -93,16 +114,31 @@ func _ready() -> void:
 	_details.clip_contents = true
 	_details.add_theme_constant_override("separation", 4)
 	_content.add_child(_details)
-	_category_label = _make_label("", DETAIL_CATEGORY_FONT_SIZE, Color("#43210b"), HORIZONTAL_ALIGNMENT_CENTER)
-	_category_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_details.add_child(_category_label)
-	_name_label = _make_label("", DETAIL_NAME_FONT_SIZE, Color("#211006"), HORIZONTAL_ALIGNMENT_CENTER)
+	# 标题行：名称独占左侧，类别做成右上角小徽章，建立"大字=名称、小标签=类别"层级。
+	var title_row := HBoxContainer.new()
+	title_row.clip_contents = true
+	title_row.add_theme_constant_override("separation", 6)
+	_details.add_child(title_row)
+	_name_label = _make_label("", DETAIL_NAME_FONT_SIZE, Color("#211006"))
 	_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_details.add_child(_name_label)
+	title_row.add_child(_name_label)
+	var badge := PanelContainer.new()
+	badge.add_theme_stylebox_override("panel", _badge_style())
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_row.add_child(badge)
+	var badge_margin := MarginContainer.new()
+	badge_margin.add_theme_constant_override("margin_left", 6)
+	badge_margin.add_theme_constant_override("margin_top", 2)
+	badge_margin.add_theme_constant_override("margin_right", 6)
+	badge_margin.add_theme_constant_override("margin_bottom", 2)
+	badge_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(badge_margin)
+	_category_badge = _make_label("", DETAIL_META_FONT_SIZE, Color("#f2dfac"), HORIZONTAL_ALIGNMENT_CENTER)
+	badge_margin.add_child(_category_badge)
 
 	var detail_section := VBoxContainer.new()
-	# 六张短贴纸在缩略图旁排成两列；三张长贴纸承载升级、占地和存储状态。
+	# 六张短贴纸在缩略图旁排成两列；两张长贴纸承载升级与占地，右侧留给统一存储网格。
 	detail_section.custom_minimum_size = Vector2(0.0, DETAIL_SECTION_HEIGHT)
 	detail_section.clip_contents = true
 	detail_section.add_theme_constant_override("separation", 4)
@@ -113,7 +149,8 @@ func _ready() -> void:
 	compact_row.add_theme_constant_override("separation", 6)
 	detail_section.add_child(compact_row)
 	var frame := PanelContainer.new()
-	frame.custom_minimum_size = Vector2(82.0, 82.0)
+	frame.custom_minimum_size = Vector2(THUMBNAIL_SIZE, THUMBNAIL_SIZE)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	frame.clip_contents = true
 	frame.add_theme_stylebox_override("panel", _frame_style())
 	compact_row.add_child(frame)
@@ -135,9 +172,19 @@ func _ready() -> void:
 	_rows_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_rows_box.add_theme_constant_override("separation", DETAIL_ROW_GAP)
 	compact_row.add_child(_rows_box)
+	# 下半区左列是长贴纸，右列是存储网格；角色没有长贴纸时网格自然靠左。
+	# 两侧顶部对齐，长贴纸与"存储 n/n"标签从同一基线开始。
+	var lower_row := HBoxContainer.new()
+	lower_row.clip_contents = true
+	lower_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	lower_row.add_theme_constant_override("separation", 6)
+	detail_section.add_child(lower_row)
 	_long_rows = VBoxContainer.new()
 	_long_rows.add_theme_constant_override("separation", 2)
-	detail_section.add_child(_long_rows)
+	lower_row.add_child(_long_rows)
+	_storage_box = VBoxContainer.new()
+	_storage_box.add_theme_constant_override("separation", 2)
+	lower_row.add_child(_storage_box)
 
 	var spacer := Control.new()
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -156,7 +203,7 @@ func show_inspection(snapshot: Dictionary) -> void:
 	_empty_label.visible = false
 	_details.visible = true
 	_name_label.text = str(snapshot.get("name", "—"))
-	_category_label.text = "类别：%s" % snapshot.get("category", "—")
+	_category_badge.text = str(snapshot.get("category", "—"))
 	_texture_rect.texture = snapshot.get("texture", null)
 	for child in _rows_box.get_children():
 		child.free()
@@ -165,22 +212,27 @@ func show_inspection(snapshot: Dictionary) -> void:
 	var row_columns := [_make_row_column(), _make_row_column()]
 	for column: VBoxContainer in row_columns:
 		_rows_box.add_child(column)
+	# 行按白名单过滤：main 快照承载全部数据，面板只渲染有决策价值的贴纸。
 	var rows: Array = snapshot["rows"]
 	var production_options: Array = snapshot.get("production_options", [])
-	for row_index in range(mini(6, rows.size())):
-		var row: Array = rows[row_index]
-		var row_column: VBoxContainer = row_columns[row_index % row_columns.size()]
-		if str(row[0]) == "每秒产出" and production_options.size() > 1:
+	var short_index := 0
+	for row: Array in rows:
+		if short_index >= 6:
+			break
+		var key := str(row[0])
+		if not STICKER_SHORT_KEYS.has(key):
+			continue
+		var row_column: VBoxContainer = row_columns[short_index % row_columns.size()]
+		if key == "每秒产出" and production_options.size() > 1:
 			row_column.add_child(_make_production_selector(production_options, str(snapshot.get("selected_production_id", ""))))
 		else:
-			row_column.add_child(_make_detail_sticker(str(row[0]), str(row[1]), DETAIL_ROW_WIDTH, DETAIL_SHORT_ROW_TEXTURE, true))
-	# 升级、占地和存储状态使用长贴纸，避免资源明细或容量被截断。
-	if rows.size() > 6:
-		_long_rows.add_child(_make_wide_sticker(str(rows[6][0]), str(rows[6][1]), 224.0, DETAIL_LONG_ROW_TEXTURE))
-	if rows.size() > 7:
-		_long_rows.add_child(_make_wide_sticker(str(rows[7][0]), str(rows[7][1]), 168.0, DETAIL_MEDIUM_ROW_TEXTURE))
-	if rows.size() > 8:
-		_long_rows.add_child(_make_wide_sticker(str(rows[8][0]), str(rows[8][1]), 224.0, DETAIL_LONG_ROW_TEXTURE))
+			row_column.add_child(_make_detail_sticker(key, str(row[1]), DETAIL_ROW_WIDTH, DETAIL_SHORT_ROW_TEXTURE, true))
+		short_index += 1
+	# 升级与占地统一使用 224 宽长贴纸：中贴纸素材两侧有 20px 透明边，混用会导致左缘参差。
+	for row: Array in rows:
+		if STICKER_LONG_KEYS.has(str(row[0])):
+			_long_rows.add_child(_make_wide_sticker(str(row[0]), str(row[1])))
+	_update_storage(snapshot.get("storage", {}))
 	for child in _actions.get_children():
 		child.queue_free()
 	for action_info: Dictionary in snapshot.get("actions", []):
@@ -219,7 +271,7 @@ func _make_production_selector(options: Array, selected_id: String) -> OptionBut
 	selector.name = "ProductionSelector"
 	selector.custom_minimum_size = Vector2(DETAIL_ROW_WIDTH, DETAIL_ROW_HEIGHT)
 	selector.tooltip_text = "选择生产对象"
-	selector.add_theme_font_size_override("font_size", 13)
+	selector.add_theme_font_size_override("font_size", DETAIL_ROW_FONT_SIZE)
 	selector.add_theme_color_override("font_color", Color("#211006"))
 	selector.add_theme_stylebox_override("normal", _action_style(Color("#ead196"), Color("#7a4b1e")))
 	selector.add_theme_stylebox_override("hover", _action_style(Color("#f5e1aa"), Color("#ad7631")))
@@ -242,10 +294,10 @@ func _format_output(amounts: Dictionary) -> String:
 	return " ".join(labels)
 
 
-func _make_wide_sticker(key: String, value: String, width: float, texture_path: String) -> HBoxContainer:
+func _make_wide_sticker(key: String, value: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_BEGIN
-	row.add_child(_make_detail_sticker(key, value, width, texture_path, false))
+	row.add_child(_make_detail_sticker(key, value, DETAIL_LONG_ROW_WIDTH, DETAIL_LONG_ROW_TEXTURE, false))
 	return row
 
 
@@ -264,10 +316,11 @@ func _make_detail_sticker(key: String, value: String, width: float, texture_path
 	var content := HBoxContainer.new()
 	content.set_anchors_preset(Control.PRESET_FULL_RECT)
 	content.add_theme_constant_override("separation", 2)
-	content.offset_left = 5
-	content.offset_top = 5
-	content.offset_right = -5
-	content.offset_bottom = -5
+	# 内容按贴纸撕边实测内缩，避免图标和文字压到不规则边缘。
+	content.offset_left = STICKER_PAD_LEFT
+	content.offset_top = STICKER_PAD_VERTICAL
+	content.offset_right = -STICKER_PAD_RIGHT
+	content.offset_bottom = -STICKER_PAD_VERTICAL
 	sticker.add_child(content)
 	var icon := TextureRect.new()
 	icon.texture = load(_detail_icon_path(key, value)) as Texture2D
@@ -277,7 +330,8 @@ func _make_detail_sticker(key: String, value: String, width: float, texture_path
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(icon)
 	var key_label := _make_label(_compact_key(key) if compact else key, DETAIL_ROW_FONT_SIZE, Color("#4a250e"))
-	key_label.custom_minimum_size = Vector2(DETAIL_KEY_WIDTH if compact else 32.0, 0.0)
+	# 压缩键固定 2 个汉字宽；长贴纸键统一 4 字宽，三行 value 左缘对齐。
+	key_label.custom_minimum_size = Vector2(DETAIL_KEY_WIDTH if compact else DETAIL_LONG_KEY_WIDTH, 0.0)
 	key_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	key_label.clip_text = true
 	content.add_child(key_label)
@@ -287,6 +341,76 @@ func _make_detail_sticker(key: String, value: String, width: float, texture_path
 	value_label.clip_text = true
 	content.add_child(value_label)
 	return sticker
+
+
+## 统一存储网格：capacity 决定格子总数（宽 5 居左向右递增），items 按格序放置无背景板图标。
+func _update_storage(storage: Dictionary) -> void:
+	for child in _storage_box.get_children():
+		child.free()
+	_storage_box.visible = not storage.is_empty()
+	if storage.is_empty():
+		return
+	var capacity := int(storage.get("capacity", 0))
+	var items: Array = storage.get("items", [])
+	_storage_box.add_child(_make_label("存储 %d/%d" % [items.size(), capacity], DETAIL_META_FONT_SIZE, Color("#43210b")))
+	var grid := GridContainer.new()
+	grid.name = "StorageGrid"
+	grid.columns = STORAGE_COLUMNS
+	grid.add_theme_constant_override("h_separation", STORAGE_CELL_GAP)
+	grid.add_theme_constant_override("v_separation", STORAGE_CELL_GAP)
+	for slot_index in range(capacity):
+		grid.add_child(_make_storage_cell(str(items[slot_index]) if slot_index < items.size() else ""))
+	var row_count := ceili(capacity / float(STORAGE_COLUMNS))
+	if row_count <= STORAGE_VISIBLE_ROWS:
+		_storage_box.add_child(grid)
+		return
+	# 大容量（如仓库 200）超过 4 行时在固定窗口内滚动，滚动条做窄样式避免挤压网格。
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(
+		STORAGE_COLUMNS * STORAGE_CELL_SIZE + (STORAGE_COLUMNS - 1) * STORAGE_CELL_GAP + 5.0,
+		STORAGE_VISIBLE_ROWS * STORAGE_CELL_SIZE + (STORAGE_VISIBLE_ROWS - 1) * STORAGE_CELL_GAP)
+	var bar := scroll.get_v_scroll_bar()
+	for style_name in ["scroll", "scroll_focus", "grabber", "grabber_highlight", "grabber_pressed"]:
+		var thin := StyleBoxFlat.new()
+		thin.bg_color = Color("#9f6d32") if style_name.begins_with("grabber") else Color("#3c251480")
+		thin.set_content_margin_all(2.0)
+		bar.add_theme_stylebox_override(style_name, thin)
+	scroll.add_child(grid)
+	_storage_box.add_child(scroll)
+
+
+func _make_storage_cell(resource_id: String) -> Control:
+	var cell := Panel.new()
+	cell.custom_minimum_size = Vector2(STORAGE_CELL_SIZE, STORAGE_CELL_SIZE)
+	cell.add_theme_stylebox_override("panel", _storage_cell_style(resource_id.is_empty()))
+	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if resource_id.is_empty():
+		return cell
+	# 物品图标使用无背景板素材，在格内四向居中。
+	var icon := TextureRect.new()
+	icon.name = "Icon"
+	icon.texture = load("res://assets/ui/processed/resource-icon-%s.png" % resource_id.replace("_", "-")) as Texture2D
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+	icon.offset_left = 1
+	icon.offset_top = 1
+	icon.offset_right = -1
+	icon.offset_bottom = -1
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_child(icon)
+	return cell
+
+
+func _storage_cell_style(empty: bool) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	# 空格降低存在感，与已占格形成空/满对比。
+	style.bg_color = STORAGE_EMPTY_FILL if empty else Color("#3c251480")
+	style.border_color = STORAGE_EMPTY_BORDER if empty else Color("#9f6d3266")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(2)
+	return style
 
 
 func _compact_key(key: String) -> String:
@@ -343,7 +467,7 @@ func _make_action_button(action_info: Dictionary) -> Button:
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(art)
 
-	var label := _make_label(str(action_info.get("label", "")), 15, Color("#fff0b0"), HORIZONTAL_ALIGNMENT_CENTER)
+	var label := _make_label(str(action_info.get("label", "")), DETAIL_BUTTON_FONT_SIZE, Color("#fff0b0"), HORIZONTAL_ALIGNMENT_CENTER)
 	label.name = "Label"
 	label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	label.offset_left = 42
@@ -394,6 +518,15 @@ func _frame_style() -> StyleBoxFlat:
 	style.bg_color = Color("#3c2514cc")
 	style.border_color = Color("#9f6d32")
 	style.set_border_width_all(TownUiTheme.BORDER_WIDTH)
+	style.set_corner_radius_all(3)
+	return style
+
+
+func _badge_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#3c2514cc")
+	style.border_color = Color("#9f6d32")
+	style.set_border_width_all(1)
 	style.set_corner_radius_all(3)
 	return style
 

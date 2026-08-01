@@ -3,12 +3,26 @@ extends SceneTree
 ## Six-region HUD contract: roots remain independent while construction controls stay
 ## inside their one shared bottom wood frame.
 const MainScene := preload("res://src/main.tscn")
+const HudControllerClass = preload("res://src/ui/hud_controller.gd")
+const TownUiTheme = preload("res://src/ui/ui_theme.gd")
+const LAYOUT_PATH := "user://ui_layout.json"
 
 var _failures := 0
+var _layout_file_existed := false
+var _original_layout_file := PackedByteArray()
 
 
 func _init() -> void:
 	call_deferred("_run")
+
+
+func _initialize() -> void:
+	# 与 smoke_ui_layout 相同的防护：备份并移除用户布局持久化，避免残留的自定义
+	# transform 在 reset_to_defaults 后被重放、破坏 hint/inspection 对齐断言；退出时恢复。
+	_layout_file_existed = FileAccess.file_exists(LAYOUT_PATH)
+	if _layout_file_existed:
+		_original_layout_file = FileAccess.get_file_as_bytes(LAYOUT_PATH)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(LAYOUT_PATH))
 
 
 func _run() -> void:
@@ -31,26 +45,40 @@ func _run() -> void:
 	var settings := hud.find_child("SettingsEntry", true, false) as Button
 	_expect(settings != null and settings.text == "设置", "right rail exposes a settings entry instead of backpack art")
 	var bottom := hud.find_child("BottomPanel", true, false) as Control
-	var tabs := bottom.find_child("BuildTabs", true, false) as HBoxContainer
-	_expect(tabs != null and tabs.get_child_count() == 5, "construction module contains five tabs")
+	# 分类标签为竖排文字列：BuildTabs 面板内的 BuildTabRail 容纳五个带 Label 的按钮。
+	var tabs := bottom.find_child("BuildTabs", true, false) as Panel
+	var rail := tabs.get_node("BuildTabRail") as VBoxContainer
+	_expect(rail != null and rail.get_child_count() == 5, "construction module contains five tabs")
 	var expected_tabs := ["基础", "生产", "存储", "贸易", "装饰"]
 	for index in expected_tabs.size():
-		_expect((tabs.get_child(index) as Button).text == expected_tabs[index], "tab %s is labelled" % expected_tabs[index])
+		var tab_label := (rail.get_child(index) as Button).get_node("Label") as Label
+		_expect(tab_label.text == expected_tabs[index], "tab %s is labelled" % expected_tabs[index])
 	for index in 4:
-		(tabs.get_child(index) as Button).emit_signal("pressed")
+		(rail.get_child(index) as Button).emit_signal("pressed")
 		await process_frame
 		_expect(main.get("_active_build_category") == expected_tabs[index], "%s tab switches the construction catalog" % expected_tabs[index])
-	var item_bar := main.get_node("HUD/BottomPanel/Margin/Content/ItemBar") as HBoxContainer
-	_expect(item_bar.get_child_count() > 0, "active category has construction cards")
+	var item_bar := main.get_node_or_null("HUD/BottomPanel/Margin/Content/ItemBarScroller/ItemBar") as HBoxContainer
+	if item_bar == null:
+		item_bar = main.get_node_or_null("HUD/BottomPanel/Margin/Content/ItemBar") as HBoxContainer
+	_expect(item_bar != null and item_bar.get_child_count() > 0, "active category has construction cards")
 	for card in item_bar.get_children():
 		_expect(_contains_control_type(card, Label) and _contains_control_type(card, TextureRect), "construction card contains its name and texture presentation")
 	var resources: Dictionary = hud.get("_resource_bars")
 	_expect(resources.size() == 11, "resource board projects ten economy resources and residents")
-	for resource in ["gold", "wood", "coal", "crop", "food", "iron_ore", "copper_ore", "iron_ingot", "copper_ingot", "water", "residents"]:
+	for resource in ["gold", "food", "water", "residents"]:
 		var bar: Control = resources[resource]
-		_expect(bar.get("icon_size") == Vector2(30.0, 30.0), "%s resource group uses compact two-row icon geometry" % resource)
+		_expect(bar.get("icon_size") == Vector2(34.0, 34.0), "%s core resource card uses enlarged icon geometry" % resource)
+	for resource in ["wood", "coal", "crop", "iron_ore", "copper_ore", "iron_ingot", "copper_ingot"]:
+		var bar: Control = resources[resource]
+		_expect(bar.get("icon_size") == Vector2(30.0, 30.0), "%s secondary resource card uses compact icon geometry" % resource)
+	# 初始快照：木材 1000 > 0 保持白色，金币 0 灰显，居民容量未满保持主题色。
+	_expect((resources["wood"] as Control).modulate == Color.WHITE, "stocked resource stays fully tinted")
+	_expect((resources["gold"] as Control).modulate == HudControllerClass.RESOURCE_ZERO_MODULATE, "empty resource dims to the zero tint")
 	var residents: Control = resources["residents"]
 	_expect(residents.get("amount_text") == "5/8", "resident card projects live workers over task-square housing capacity")
+	var residents_label := residents.get("_label") as Label
+	_expect(residents_label.get_theme_color("font_color") == TownUiTheme.TEXT_PRIMARY, "resident amount uses the primary tint while housing has room")
+	_expect(residents_label.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT, "resource amounts align right to keep grid columns stable")
 	var strip := hud.find_child("ResourceStrip", true, false) as GridContainer
 	_expect(strip != null and strip.columns == 6, "resource board wraps eleven cards in a six-column grid")
 	var inspection := hud.find_child("InspectionPanel", true, false)
@@ -86,9 +114,19 @@ func _contains_control_type(node: Node, type: Variant) -> bool:
 
 
 func _finish() -> void:
+	_restore_layout_file()
 	if _failures == 0:
 		print("smoke_main_hud: PASS")
 		quit(0)
 	else:
 		printerr("smoke_main_hud: %d check(s) failed" % _failures)
 		quit(1)
+
+
+func _restore_layout_file() -> void:
+	if _layout_file_existed:
+		var file := FileAccess.open(LAYOUT_PATH, FileAccess.WRITE)
+		file.store_buffer(_original_layout_file)
+		file.close()
+		return
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(LAYOUT_PATH))

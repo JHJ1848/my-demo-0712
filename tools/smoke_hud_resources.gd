@@ -18,8 +18,9 @@ func _run() -> void:
 	var snapshot: Dictionary = economy.get_snapshot()
 	_expect(snapshot.has("gold") and snapshot["gold"] == 0, "经济快照含真实金币初值 0")
 	_expect(economy.place_starter_building(99, 12)["ok"] and economy.get_housing_capacity() == 8, "任务广场目录投影 8 个住宿位")
-	var expected_order := ["gold", "wood", "coal", "crop", "food", "iron_ore", "copper_ore", "iron_ingot", "copper_ingot", "water", "residents"]
-	_expect(HudControllerClass.RESOURCE_BAR_ORDER == expected_order, "HUD 资源卡顺序固定为十种资源后接居民")
+	var expected_order := ["gold", "food", "water", "residents", "wood", "coal", "crop", "iron_ore", "copper_ore", "iron_ingot", "copper_ingot"]
+	_expect(HudControllerClass.RESOURCE_BAR_ORDER == expected_order, "HUD 资源卡顺序固定为四种核心资源后接七种次级资源")
+	_expect(HudControllerClass.CORE_RESOURCE_ORDER == ["gold", "food", "water", "residents"], "核心资源为金币、食物、水、居民")
 	var expected_icons := {
 		"gold": "resource-icon-gold.png",
 		"wood": "resource-icon-wood.png",
@@ -53,7 +54,7 @@ func _run() -> void:
 	await process_frame
 	for bar in bars:
 		_expect(bar.get_node("IconBox/Frame").texture == shared_frame and bar.get_node("IconBox/Foreground").texture != null, "资源卡运行时复用同一底框并分离前景")
-	for resource in expected_order.slice(0, 10):
+	for resource in HudControllerClass.SECONDARY_RESOURCE_ORDER:
 		_expect(snapshot.has(resource), "%s 是真实经济资源" % resource)
 	_finish()
 

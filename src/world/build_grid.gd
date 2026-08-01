@@ -106,16 +106,20 @@ func can_place(origin: Vector2i, footprint: Vector2i) -> bool:
 
 
 func place(origin: Vector2i, footprint: Vector2i, metadata: Dictionary = {}) -> int:
-	if not can_place(origin, footprint):
+	return place_with_id(_next_id, origin, footprint, metadata)
+
+
+## 存档恢复专用：以落盘时记录的 placement id 直接占格，并推进自增计数避免 id 冲突。
+func place_with_id(placement_id: int, origin: Vector2i, footprint: Vector2i, metadata: Dictionary = {}) -> int:
+	if placement_id <= 0 or _placements.has(placement_id) or not can_place(origin, footprint):
 		return -1
-	var placement_id := _next_id
-	_next_id += 1
 	_placements[placement_id] = {
 		"id": placement_id,
 		"origin": origin,
 		"size": footprint,
 		"metadata": metadata.duplicate(true),
 	}
+	_next_id = maxi(_next_id, placement_id + 1)
 	for y in footprint.y:
 		for x in footprint.x:
 			_occupied[Vector2i(origin.x + x, origin.y + y)] = placement_id
@@ -144,6 +148,14 @@ func remove_at(cell: Vector2i) -> Dictionary:
 
 func get_placement(placement_id: int) -> Dictionary:
 	return _placements.get(placement_id, {})
+
+
+## 全部占地记录枚举（存档导出用），返回深拷贝。
+func get_placement_snapshot() -> Array:
+	var result: Array = []
+	for placement_id in _placements:
+		result.append(_placements[placement_id].duplicate(true))
+	return result
 
 
 func set_preview(origin: Vector2i, footprint: Vector2i, enabled: bool = true) -> void:
