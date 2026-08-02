@@ -11,6 +11,7 @@ const GatherMarkStatusIconClass = preload("res://src/world/gather_mark_status_ic
 const RegistryClass = preload("res://src/world/world_element_registry.gd")
 const ResourceNodeServiceClass = preload("res://src/world/resource_node_service.gd")
 const AutoGatherCoordinatorClass = preload("res://src/world/auto_gather_coordinator.gd")
+const TextureMetricsCacheClass = preload("res://src/world/texture_metrics_cache.gd")
 const MapItemClickFeedbackClass = preload("res://src/world/map_item_click_feedback.gd")
 const TownUiTheme = preload("res://src/ui/ui_theme.gd")
 const WorkerRecruitmentDialogClass = preload("res://src/ui/worker_recruitment_dialog.gd")
@@ -144,6 +145,10 @@ var _moving_sprite: Sprite2D
 var _registry
 var _resource_nodes: ResourceNodeService
 var _auto_gather: AutoGatherCoordinator
+var _texture_metrics := TextureMetricsCacheClass.new() # 帧循环禁用 get_image 回读，纹理指标统一走缓存
+var _hover_dirty := true # hover 事件驱动：鼠标移动/摄像机变化/模式切换时置位，初始为 true 保证首帧拾取
+var _last_camera_position := Vector2.INF
+var _last_camera_zoom := Vector2.INF
 var _registered_role_count := 0 # 已登记到注册表的 role_<index> 条目数量，用于回收多余 id
 var _town_square_save_id := "" # 开局广场在注册表中的稳定 id，用于从存档恢复归属
 var _save_timer: Timer # 脏检查节流：经济 tick 只标脏，由它统一落盘
@@ -202,6 +207,9 @@ func _setup_custom_cursors() -> void:
 
 ## 点击态只替换光标外观，不消费事件；原有 UI 与游戏输入链继续处理同一左键事件。
 func _input(event: InputEvent) -> void:
+	# hover 事件驱动：鼠标移动时才需要重新拾取。
+	if event is InputEventMouseMotion:
+		_hover_dirty = true
 	var is_dragging: bool = not _dragging_worker_id.is_empty() or _dragging_building or (is_instance_valid(camera) and camera.is_dragging())
 	MousePointerManagerClass.handle_mouse_button_event(event, is_dragging)
 
@@ -262,7 +270,14 @@ func _process(delta: float) -> void:
 	_town_square_elapsed += delta
 	_update_worker_drag(delta)
 	_update_building_drag(delta)
-	_update_item_hover()
+	# hover 事件驱动：摄像机移动/缩放期间屏幕下的世界实体也在变，同步置脏。
+	if is_instance_valid(camera) and (camera.position != _last_camera_position or camera.zoom != _last_camera_zoom):
+		_last_camera_position = camera.position
+		_last_camera_zoom = camera.zoom
+		_hover_dirty = true
+	if _hover_dirty:
+		_hover_dirty = false
+		_update_item_hover()
 
 	# 提起模式(松开后仍跟随)或快速拖动中：工人/建筑都跟随光标。
 	if not _dragging_worker_id.is_empty():
@@ -306,9 +321,8 @@ func _process(delta: float) -> void:
 			preview.offset = Vector2(0.0, -(preview.texture.get_height() / 2.0) * 0.5)
 		else:
 			preview.scale = _scale_for_width(preview.texture, _building_projection_width(footprint))
-			var _used := preview.texture.get_image().get_used_rect()
-			var _tb := float(preview.texture.get_height() - _used.end.y)
-			preview.offset = Vector2(0.0, -preview.texture.get_height() * 0.5 + _tb)
+			# 底部透明边距走纹理指标缓存：帧循环禁止 get_image 回读。
+			preview.offset = Vector2(0.0, -preview.texture.get_height() * 0.5 + _texture_metrics.get_bottom_padding(preview.texture))
 	
 	if preview.texture == ANIMATED_BUILDING_TEXTURE:
 		preview.position = _anim_building_visible_bottom_anchor(preview.texture, origin, footprint, preview.scale, 4, 2)
@@ -1966,13 +1980,13 @@ func _select_building(index: int) -> void:
 		preview.frame = 0
 		preview.flip_h = false
 		preview.flip_v = false
-		var _used := preview.texture.get_image().get_used_rect()
-		var _tb := float(preview.texture.get_height() - _used.end.y)
+		var _tb := _texture_metrics.get_bottom_padding(preview.texture)
 		preview.offset = Vector2(0.0, -preview.texture.get_height() * 0.5 + _tb)
 		preview.scale = _scale_for_width(preview.texture, _building_projection_width(definition["size"]))
 	preview.modulate = Color(1.0, 1.0, 1.0, 0.58)
 	preview.visible = true
 	_preview_enabled = true
+	_hover_dirty = true # 进入建造模式后 hover 立即清空一次
 	_set_card_selection(_selected_index)
 	hint_label.text = "建造模式 · 左键放置 · H 镜像预览 · Q/Esc 取消"
 	hud.clear_inspection()
@@ -1984,6 +1998,7 @@ func _exit_build_mode() -> void:
 		_restore_moving_building()
 	camera.set_input_blocked(false)
 	_preview_enabled = false
+	_hover_dirty = true # 退出建造模式后 hover 立即恢复一次
 	preview.hframes = 1
 	preview.vframes = 1
 	preview.flip_h = false
@@ -2155,8 +2170,7 @@ func _add_item(parent: Node2D, texture: Texture2D, foot_position: Vector2, displ
 	sprite.texture = texture
 	sprite.position = foot_position
 	# Offset visually shifts the sprite so its lowest non-transparent pixel touches foot_position
-	var used_rect := texture.get_image().get_used_rect()
-	var transparent_bottom := float(texture.get_height() - used_rect.end.y)
+	var transparent_bottom := _texture_metrics.get_bottom_padding(texture)
 	sprite.offset = Vector2(0.0, -texture.get_height() * 0.5 + transparent_bottom)
 	sprite.scale = display_scale
 	parent.add_child(sprite)
@@ -3208,7 +3222,8 @@ func _sprite_hit_at(sprite: Sprite2D, world_position: Vector2) -> bool:
 		local.x = tex_size.x - 1.0 - local.x
 	if sprite.flip_v:
 		local.y = tex_size.y - 1.0 - local.y
-	return sprite.texture.get_image().get_pixelv(Vector2i(local)).a > 0.1
+	# 逐像素命中走 BitMap 缓存：帧循环禁止 get_image 回读。
+	return _texture_metrics.alpha_hit(sprite.texture, Vector2i(local))
 
 
 func _grid_cells_for_item(sprite: Sprite2D) -> Array[Vector2i]:
