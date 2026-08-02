@@ -33,3 +33,23 @@ godot-ai-LICENSE.txt
 *.tmp
 Thumbs.db
 .DS_Store
+
+# 一次性根目录脚本，不作为项目工具保留。
+/apply_fixes.py
+/check_ysort.gd
+/check_ysort.gd.uid
+/extract_sprites.py
+/fix_layout_expansion.py
+/mcp_interaction_server.gd
+/mcp_interaction_server.gd.uid
+/process_slider.py
+/test_ysort.gd
+/test_ysort.gd.uid
+/update_inspection_panel.py
+/update_ui_changes.py
+
+# 一次性输入、快照分片和验证输出。
+/_sfx_source_tmp/
+/_to_delete/
+/tmp_project_snapshot.tar.gz
+/tools/test_cursor_out.png
