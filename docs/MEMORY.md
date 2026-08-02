@@ -50,6 +50,7 @@ topic record; topic records hold evidence and local decisions, not a second glob
 | `game-规则配置` | [rule/ui-style-assets.md](rule/ui-style-assets.md) |
 | `game-招聘中心` | [memory/recruitment-center.md](memory/recruitment-center.md) |
 | `game-任务队列` | [memory/task-scheduler.md](memory/task-scheduler.md) |
+| `game-性能基线` | [memory/perf-baseline.md](memory/perf-baseline.md) |
 | Product milestones | [memory/development-plan.md](memory/development-plan.md) |
 | Historical migration boundary | [memory/migration-record.md](memory/migration-record.md) |
 

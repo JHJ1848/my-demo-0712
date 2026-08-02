@@ -36,6 +36,7 @@ resources or decides affordability.
 | M4 UI Loop | Catalog, HUD, inspector, unavailable reasons and cancellation | Player completes the loop without editing data or restarting |
 | M5 Asset Pipeline | Manifest, one placeholder sprite sheet, sprite slicing and animation contract | Logical IDs resolve and license metadata is complete |
 | M6 Persistence And Expansion | Versioned save boundary, additional buildings, terrain and unlocks | Save/load preserves grid and economy snapshot |
+| M7 Performance And Reliability | Frame-loop texture readback elimination, event-driven hover, O(1) picking, placement/move transactions, exit-state capture | See [perf-baseline.md](perf-baseline.md): headless pick assertions green; manual play, screenshot, and profiling comparison pending user pass |
 
 ## Verification Matrix
 
