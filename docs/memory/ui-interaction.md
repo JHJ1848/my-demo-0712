@@ -176,8 +176,8 @@ selected cell remains visible while a side panel is open.
 - 底部建造栏仍以中心底部锚点和安全边距贴住屏幕底部；源码高度由 `194` 缩至 `136`，五个
   分类页签由 `92×30` 缩至 `78×26`，建筑卡片由旧的 `139×170` 缩至 `78×60`。页签使用
   `14px` 图标、`10px` 标签和 `1px` 描边；卡片名称为 `9px`、预览图为 `66×42`。
-- `InspectionPanel` 保持黑色 `1px` 描边，分类/标题/字段/操作文字分别升至
-  `16/24/16/15px`，并使用更深的羊皮纸文字颜色提升对比度；不改变快照来源、意图信号或
+- `InspectionPanel` 保持黑色 `1px` 描边，分类/标题/字段/操作文字分别为
+  `12/22/13/14px`，并使用更深的羊皮纸文字颜色提升对比度；不改变快照来源、意图信号或
   建筑放置、页签和 Escape 契约。
 - 新增 `res://tools/smoke_ui_compact_hud.gd`。变更前 7 项尺寸与文字阈值断言均失败；变更后
   使用 Godot `4.7.1.rc1.mono.official.17e2686e0` 运行全部通过：紧凑底栏、页签、卡片及详情
@@ -226,3 +226,9 @@ selected cell remains visible while a side panel is open.
 - This pass did not capture a runtime screenshot. Both headless commands reported the existing
   MCP `9090` bind conflict; the focused smoke also emitted headless renderer resource-leak
   warnings after its successful exit, so neither output is visual acceptance evidence.
+
+## 建造栏隐藏修复与设置审计（2026-08-01）
+
+- **已完成/已验证：建造栏同步隐藏。** `set_construction_tray_visible()` 同步控制 `BottomPanel` 与脱离容器、挂在 HUD 根下的 `Backdrop`；`BuildTabs` 随 `Backdrop` 一起隐藏/恢复。设置菜单和 `B` 键共用该入口，避免只隐藏面板而残留背景或分类标签。
+- **只读审计完成/功能未实现：设置入口目前只是快捷菜单开关。** 没有独立设置场景、控制器、设置模型或偏好持久化；现有菜单可执行仓库与重新开始，商店/科技仍是占位动作，菜单内“设置”只关闭菜单。当前没有玩家可调的音频、显示或按键设置，BGM 音量仍是固定值。
+- **后续待产品决策：** 若保留“设置”入口，应先确定最小真实设置范围（例如 BGM 音量/静音）及独立持久化契约；在此之前不要把快捷菜单或 F10 布局编辑器当作设置系统，也不要宣称设置功能已验收。

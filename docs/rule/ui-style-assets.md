@@ -46,9 +46,46 @@ remain in `docs/memory/static-assets.md`.
   relevant normal, hover, pressed, disabled, selected, and focus states where supported.
 - Record screenshot paths and any resolution-specific limitation with the task evidence.
 
+## 图层层级规范 (Z-Index Hierarchy)
+
+所有贴图与场景元素的图层层级必须遵循统一的标准规范：
+1. **最底层（底图/地板块/道路）** (`z_index <= -2`): Background (`-20`), BuildGrid (`-5`), Roads (`-2`)。
+2. **第二层（自然装饰物）** (`z_index = 0`): Decorations 节点组（开启 Y-sorting）。
+3. **第三层（建筑与实体角色）** (`z_index = 10`): Buildings 与 Roles 节点组（统一开启 Y-sorting，实现正确的伪 3D 前后遮挡）。
+4. **第四层（浮动 UI/状态标识/建造虚影）** (`z_index >= 100`):
+   - 建造进度条 `_progress_bar_root` (`z_index = 100`, `z_as_relative = false`)
+   - 生产建筑工位状态牌 `WorksiteStatusPlate` (`z_index = 100`, `z_as_relative = false`)
+   - 资源采集标记图标 `GatherMarkStatusIcon` (`z_index = 100`, `z_as_relative = false`)
+   - 建造预览虚影 `PlacementPreview` (`z_index = 110`)
+
 ## 常见失误与防复发
 
 - 不把 headless、旧/错误场景或独立演示当作正式 UI 视觉证明；视觉结论以正式入口的
   运行时证据为准。
 - 交互前先读取真实 UI rect，禁止猜测坐标；截图须非空、非黑并人工检查，单帧不能证明
   动态状态。发生错误或修复后必须重新验收，不能沿用旧截图。
+
+## 详情面板规范 (Inspection Panel)
+
+- **操作按钮布局**：底部操作按钮栏（如升级、移动、删除等）无论显示多少个功能按钮，都必须保留统一的排版布局和等宽的预留占位。即使当前只有一个可用按钮，也不能将其横向拉伸铺满全屏，必须留出空位保持整体UI框架的一致性。
+- **术语与样式统一**：所有涉及移除、摧毁实体功能的操作，统一规范术语为“删除”，禁止混用“拆除”等异名。所有的交互按钮必须采用统一的标准UI背景材质板（如 `button_action.png`）配合文字说明，禁止使用代码硬编码的纯色黑底白边（FlatBox）或其他临时样式。
+
+## 建造栏与跟随悬浮面板规范 (Build Tray & Placement Info)
+
+- **建造栏卡片**：底部建造托盘中的建筑项彻底移除卡片背板 UI（保持背景透明），直接使用建筑原画贴图并将贴图尺寸放大 1.5 倍（120×108）展示，不在卡面上叠加文字标题；建筑卡片不做任何置灰/变暗处理（包括资源不足场景），始终保持全亮度显示。
+- **建造卡悬浮提示**：鼠标悬浮在建筑贴图上时立即（无延迟）显示自制提示面板（`HUD/BuildCardTooltip`），不使用系统 `tooltip_text`；面板锚定在卡片正上方居中、避开光标遮挡，内容为建筑名称 + 建造材料（每项材料使用对应资源 ICON + 数量，不使用文字资源名）。
+- **跟随鼠标信息盘**：进入建造模式选中建筑后，跟随鼠标放置虚影的悬浮面板整体适度缩小收紧，面板高度必须根据实际展示的信息行数 $x$ 动态计算调整（公式 $a \cdot x + b$），严禁使用固定大高度导致底部留出大量空白；内容统一居左定格对齐：
+  1. 标题：建筑名称保持原有字体大小，居左显示。
+  2. 建造材料与占地：显示“建造材料 <icon> 数量 · 占地 4×4”（去除 `m` 单位，文本字体加大为 Body 档位）。
+  3. 详细功能：使用“消耗”与“产出”替代原本的“输入/输出”（如 `消耗 <icon> 1/s`、`产出 <icon> 20/s`、`功能 工人上限 <icon> +5` / `存储 20单位`）。
+  4. 移除放置可行性状态文字提示（不显示 `可放置` / `不可放置` 底部文本）。
+- **资源 Icon 替代与悬浮提示**：涉及任何资源名称处，必须统一采用对应的资源 Icon 图标替代文字名称，并且 Icon 必须开启悬浮提示（`tooltip_text`），让玩家悬浮在图标上时能明确查看资源中文名称。
+
+## 开关控件规范 (Toggle & Slider Switches)
+
+- **自动采集开关**：右上角“自采”开关保留统一的标准 UI 材质背板（`button_action.png`），内部集成标准的 40×20 胶囊形状轨道 + 16×16 Y 轴垂直居中圆形滑块组成的滑块开关（Slider Switch），包含 0.15s 平滑滑块位移与绿/棕颜色切换，右侧带有清晰的“开/关”状态说明。
+
+## 2D 地图遮挡与 Y-Sort 层级规范 (Isometric Depth Y-Sorting)
+
+- **动态层级管线**：`$World` 根节点及其子容器（`Buildings`、`Roles`、`Decorations`）统一开启 `y_sort_enabled = true`，且同层容器 `z_index` 统一恢复为 `0`（`Roads` 保持 `-10` 沉底）。
+- **脚底基准锚点**：建筑的 Y 轴排序锚点定位在网格占地菱形的最下角顶点（`footprint_anchor`）；工人的 Y 轴排序锚点位于其双脚着地点。使得工人移动到建筑北侧时自然被遮挡，移动到南侧时自然呈现于建筑上方。

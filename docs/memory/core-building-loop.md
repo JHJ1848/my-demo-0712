@@ -169,9 +169,9 @@ construction queues are later milestones.
 
 - Autonomous worker/character behavior and pathfinding remain future work; production is
   currently fixed-tick and player actions remain placement, upgrade, move, and removal.
-- The shared registry contract exists, but scene integration still needs a single restore
-  boundary across BuildGrid, Economy, RoadNetwork, and visual projection; mine/port stable
-  instance IDs are not yet defined.
+- ~~The shared registry contract exists, but scene integration still needs a single restore
+  boundary across BuildGrid, Economy, RoadNetwork, and visual projection~~ **已解决
+  （2026-07-27，见下节）**；mine/port stable instance IDs are not yet defined.
 - Current sprites are deterministic outputs of the image-library splitter. Future art
   replacement must preserve the IDs, output paths, anchors, and hashes documented in
   `assets/processed/manifest.json`.
@@ -199,11 +199,26 @@ scene. Failed placement must leave the world and resources unchanged.
   `artifacts/screenshots/building-decoration-clear-1280x720.png` shows the placed building
   and harvest feedback.
 
+## 存档机制与游戏初始化（2026-07-27）
+
+- `WorldElementRegistry` 升级为唯一持久化权威（文档仍为 version 1，`{version, elements}`）：世界元素（建筑/道路/装饰）以稳定 save_id（`main.building.town_square`、`main.building.b%03d`、`main.road.%d_%d`）登记为持久元素；游戏状态（经济账本/建筑等级库存/工位/交通/工人）统一写入 `main.system.game_state` 元数据槽，与元素记录同事务落盘。运行时 placement id 经 `metadata.placement_id` 回填，`_building_save_id` 从注册表反查，不维护第二份映射表。
+- 统一恢复边界落在 `main._restore_from_registry()`：装饰 → 建筑按 save_id 排序 `place_with_id`（BuildGrid 新增，推进 `_next_id`）+ 建精灵 → `Economy.import_state`（整表替换，发 resources/housing 信号）→ 道路逐格 `place_road` 自动 autotile → 工位/交通 import + 缺失工位按目录几何兜底 `add_worksite` → 状态牌 → 工人按 meta `workers` 表重建（任务状态归为空闲，落点取 `cell` 实时位置、旧档回退 `plaza_cell`）。
+- 落盘时机两级：关键事务（放置/移动/删除/升级/配方切换/修路）即时 `_mark_game_meta_dirty(); _save_world_if_dirty()`；高频数据（工人实时位置、经济 tick）只标脏，由 5 分钟 Timer 全量落盘。新开局在广场登记完成后立即落盘，杜绝"半份世界"。
+- 服务层新增：`BuildGrid.place_with_id/get_placement_snapshot`、`Economy.export_state/import_state`、`WorkerManager.export_state/import_state/remove_all_workers/get_worker_ids`、`RoadTrafficTracker.export_state/import_state`。
+- 规范文档：`docs/rule/save-persistence.md`（任一功能开发必须接入统一存档）；方案与实施差异：`history/save-system-plan.md`；验收：`tools/smoke_game_save.gd` 16/16 PASS。
+
 ## 开局广场与工人（2026-07-19）
 
 - 正式 `main` 在中心初始化一个不可移动、不可升级、不可删除的系统广场，并注册五名工人；广场和工人均是网格/经济状态的投影，不是预置场景节点。
 - 新建筑落成时以占地相邻空格登记工作入口；移动、删除和升级后刷新工位分配。工人优先填充有 `required_workers` 的工位，未分配时回到广场；只有满足工位人数的建筑才可进入生产结算。
 - 工人按四邻格逐格平滑移动，寻路优先已有道路、其次空闲可走格。长按角色可拖至道路或空闲格；这只是重定位，不计入道路流量。
+
+## 工人视觉与空闲行为（2026-08-01）
+
+- **已完成/已验证：行走与待机切换。** 工人沿用既有 front/back 行走序列；路由完成后才进入 8 帧、4 FPS 的 idle loop。行走方向使用既有水平翻转约定，单向待机素材在相反朝向复用水平翻转；行走贴图本身未重新做统一高度缩放。
+- **已完成/已验证：脚点与检视格位修复。** 每次切换 walk/idle 帧按当前帧的 alpha `used_rect` 重算透明底边 `offset`，不修改 `Sprite2D.scale`、`position` 或逻辑 `cell`。角色高亮/悬停读取 `WorkerManager` 保存的逻辑格位，移动中不会因边界脚点逆投影而跳到相邻格。
+- **已完成/已验证：空闲游走范围。** 每 5 秒选取一名无工位、无货物、非拖拽的空闲工人；在主广场中心的曼哈顿距离 `<= 10` 格内用受限 BFS 选取 1–3 格路径，避开不可走格。已在半径外的工人不获得额外游走路径，工作/采集路径不受该 idle 限制。
+- **主动诊断/未解决：资源标记后的每秒卡顿。** 标记资源点后仍观察到约每秒一次的卡顿；事件派发、定时器、路径计算和 UI 刷新链路正在排查，根因和修复尚未确认，不得将当前状态记为已解决。
 
 ## 生产工位自动派工与世界状态牌（2026-07-19）
 

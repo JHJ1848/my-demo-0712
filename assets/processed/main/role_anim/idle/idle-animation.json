@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "actor": "worker",
+  "action": "idle",
+  "fps": 4,
+  "loop": true,
+  "frame_count": 8,
+  "source": {
+    "path": "res://assets/role/worker-idle-sheet.png",
+    "sha256": "4741be82edac2ea4d9f14310e28239cbe8107c2896c22e71bb366ea8a2cb1a20",
+    "grid": {
+      "columns": 4,
+      "rows": 2,
+      "ordering": "left-to-right, top-to-bottom"
+    }
+  },
+  "processing": {
+    "background_removed": true,
+    "method": "normalize transparent brown RGB and remove alpha below 8",
+    "component_alpha_threshold": 8,
+    "shared_crop_canvas": [
+      210,
+      329
+    ],
+    "output_frame_size": [
+      77,
+      120
+    ],
+    "pivot": {
+      "anchor": "bottom_center",
+      "normalized": [
+        0.5,
+        1.0
+      ]
+    }
+  },
+  "frames": [
+    {
+      "index": 1,
+      "path": "res://assets/processed/main/role_anim/idle/001.png",
+      "source_bbox": [
+        225,
+        67,
+        434,
+        394
+      ],
+      "output_sha256": "d39b87f1a56bdbc05912208e04d906d2cc2163e15761fe547c412a11165f0aff"
+    },
+    {
+      "index": 2,
+      "path": "res://assets/processed/main/role_anim/idle/002.png",
+      "source_bbox": [
+        513,
+        67,
+        722,
+        396
+      ],
+      "output_sha256": "b477a948814087493735b5f65fb68b821a8e8f9f82611ae46a0f7f2af78eb9b9"
+    },
+    {
+      "index": 3,
+      "path": "res://assets/processed/main/role_anim/idle/003.png",
+      "source_bbox": [
+        802,
+        67,
+        1010,
+        396
+      ],
+      "output_sha256": "c59fb36b8a291cc7e43e3ba223ab81b3a13597b8a0235e09072494fae03fa36d"
+    },
+    {
+      "index": 4,
+      "path": "res://assets/processed/main/role_anim/idle/004.png",
+      "source_bbox": [
+        1090,
+        67,
+        1298,
+        396
+      ],
+      "output_sha256": "f70459dc97ed1a6acdc66ae2343c24325eca3dc1ef0f6acfdb9f52831e598c26"
+    },
+    {
+      "index": 5,
+      "path": "res://assets/processed/main/role_anim/idle/005.png",
+      "source_bbox": [
+        223,
+        447,
+        433,
+        773
+      ],
+      "output_sha256": "f279961de866c71cf183a71a2e8e0e781586109af45488a5ec9227d472f2969d"
+    },
+    {
+      "index": 6,
+      "path": "res://assets/processed/main/role_anim/idle/006.png",
+      "source_bbox": [
+        511,
+        448,
+        721,
+        774
+      ],
+      "output_sha256": "8e9dc59f190dfaa7e05a9280e7a88dcf2c05d7e669c169c123903f3b745dce69"
+    },
+    {
+      "index": 7,
+      "path": "res://assets/processed/main/role_anim/idle/007.png",
+      "source_bbox": [
+        800,
+        448,
+        1009,
+        774
+      ],
+      "output_sha256": "120579c76bf3c26e4b4bda59988f4ae0d070e18e00c081502b49941136ad0c1b"
+    },
+    {
+      "index": 8,
+      "path": "res://assets/processed/main/role_anim/idle/008.png",
+      "source_bbox": [
+        1087,
+        448,
+        1297,
+        773
+      ],
+      "output_sha256": "de22f499fa79beac862aff94469e5213f1112a3ae28cd32ae71ddb23eeb51766"
+    }
+  ]
+}

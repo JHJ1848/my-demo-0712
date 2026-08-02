@@ -25,6 +25,8 @@ static func prepare(sprite: Sprite2D) -> void:
 static func set_hovered(sprite: Sprite2D, hovered: bool) -> void:
 	if not is_instance_valid(sprite):
 		return
+	if not sprite.has_meta(BASE_MODULATE_META):
+		return
 	_sync_hover_glow(sprite)
 	var base_modulate: Color = sprite.get_meta(BASE_MODULATE_META)
 	sprite.modulate = Color(base_modulate.r, base_modulate.g, base_modulate.b, base_modulate.a * HOVER_ALPHA_MULTIPLIER) if hovered else base_modulate
@@ -45,8 +47,8 @@ static func play(sprite: Sprite2D) -> void:
 	sprite.scale = base_scale
 	var tween := sprite.create_tween()
 	sprite.set_meta(TWEEN_META, tween)
-	tween.tween_property(sprite, "scale", base_scale * 0.94, 0.04).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(sprite, "scale", base_scale * 1.13, 0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(sprite, "scale", base_scale * 0.97, 0.04).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(sprite, "scale", base_scale * 1.065, 0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_property(sprite, "scale", base_scale, 0.25).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
@@ -64,6 +66,9 @@ static func _sync_hover_glow(sprite: Sprite2D) -> void:
 		glow.visible = false
 		sprite.add_child(glow)
 	glow.texture = sprite.texture
+	glow.hframes = sprite.hframes
+	glow.vframes = sprite.vframes
+	glow.frame = sprite.frame
 	glow.offset = sprite.offset
 	glow.centered = sprite.centered
 	glow.flip_h = sprite.flip_h

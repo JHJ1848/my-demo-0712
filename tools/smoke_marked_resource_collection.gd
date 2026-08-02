@@ -1,6 +1,8 @@
 extends SceneTree
 
-## Marked resource logistics: only a player-marked source can reserve an idle worker.
+## Marked resource logistics: 标记 → TaskScheduler 入队 → 空闲工人认领 → 采集回收入库。
+## 注意：认领由 WorkerManager._run_task_scheduler 驱动（0.5s 派遣泵的核心），
+## 烟测直接调用它以获得确定节拍；不再存在旧的 assign_marked_resource_tasks 入口。
 const MainScene := preload("res://src/main.tscn")
 const SAVE_PATH := "user://smoke-marked-resource-collection.json"
 
@@ -19,6 +21,8 @@ func _run() -> void:
 	main.generation_seed = 23
 	root.add_child(main)
 	await process_frame
+	# 关闭自动采集协调器：其滞回状态会在夹具清空注册表后自动重标记 smoke 资源点，干扰手动标记断言。
+	main._auto_gather.set_enabled(false)
 	if not main.has_method("toggle_resource_collection"):
 		_expect(false, "marked resource collection API is available")
 		main.queue_free()
@@ -35,12 +39,30 @@ func _run() -> void:
 	_register_resource(main, "smoke.grass", "grass", "food", Vector2i(14, 6))
 	main._registry.save(SAVE_PATH)
 
+	# 阶段一只保留 worker-1 空闲：其余工人全部固定到虚拟工位（开局工人数随版本变化，动态处理），
+	# worksite_id != -1 即被排除在采集候选池外。
+	var pin_index := 92
+	for wid in manager._workers.keys():
+		if wid != "worker-1":
+			_pin_worksite(manager, wid, pin_index)
+			pin_index += 1
+	# 库存精确设为 60：避开自动采集滞回（< 30 会自动标记），也低于生产饱和阈值（120），防止干扰断言。
+	for resource_key in ["wood", "iron_ore", "copper_ore", "coal", "food"]:
+		var current := int(main._economy.get_snapshot().get(resource_key, 0))
+		if current < 60:
+			main._economy.refund({resource_key: 60 - current})
+		elif current > 60:
+			main._economy.charge({resource_key: current - 60})
+
 	_expect(not main.toggle_resource_collection("missing"), "non-resource ids cannot be marked")
-	_expect(manager.assign_marked_resource_tasks() == 0, "unmarked sources do not assign an idle worker")
+	manager._run_task_scheduler()
+	_expect(manager._claimed_resource_nodes.is_empty(), "unmarked sources do not assign an idle worker")
 	_expect(main.toggle_resource_collection("smoke.tree"), "a selected tree can be marked for collection")
 	_expect(_metadata(main, "smoke.tree")["gather_marked"], "the collection mark persists in registry metadata")
-	_expect(manager._claimed_resource_nodes.size() == 1, "one marked source assigns one eligible idle worker")
-	_expect(manager.assign_marked_resource_tasks() == 0, "a claimed source cannot be assigned twice")
+	manager._run_task_scheduler()
+	_expect(manager._claimed_resource_nodes.get("smoke.tree", []).size() == 1, "one marked source assigns one eligible idle worker")
+	manager._run_task_scheduler()
+	_expect(manager._claimed_resource_nodes.get("smoke.tree", []).size() == 1, "a claimed source cannot be assigned twice")
 	print("stage: first route")
 	_expect(_advance_until(manager, "worker-1", "gathering_marked_resource"), "worker reaches the marked source before harvesting")
 	manager._process(0.4)
@@ -49,30 +71,49 @@ func _run() -> void:
 	var resources_before_return: Dictionary = main._economy.get_snapshot()
 	_expect(_advance_until(manager, "worker-1", "worksite"), "worker returns to its plaza before the task is released")
 	_expect(main._economy.get_snapshot()["wood"] == resources_before_return["wood"] + 20, "cargo credits Economy only after return")
-	_expect(int(_metadata(main, "smoke.tree")["resource_remaining"]) == 0, "collection depletes the persisted generic resource stock")
-	_expect(manager.assign_marked_resource_tasks() == 0, "a depleted marked source cannot award a second load")
+	# 采空即移除：元素不再存在（或余量归零）都视为已枯竭。
+	var tree_meta: Dictionary = _metadata(main, "smoke.tree")
+	_expect(tree_meta.is_empty() or int(tree_meta.get("resource_remaining", 0)) == 0, "collection depletes the persisted generic resource stock")
+	manager._run_task_scheduler()
+	_expect(manager._claimed_resource_nodes.is_empty(), "a depleted marked source cannot award a second load")
 	print("stage: second fixture")
 
-	var road_worker: Dictionary = manager.get_worker_snapshot("worker-2")
-	road_worker["road_build_cell"] = road_worker["cell"]
-	manager._workers["worker-2"] = road_worker
+	# 阶段二：worker-2 在岗、worker-3 厨房任务途中，二者不得被采集任务征用；worker-4/5 解除固定恢复空闲。
+	_unpin(manager, "worker-4")
+	_unpin(manager, "worker-5")
 	var kitchen_worker: Dictionary = manager.get_worker_snapshot("worker-3")
-	kitchen_worker["worksite_id"] = 91
 	kitchen_worker["task_state"] = "to_resource"
-	kitchen_worker["kitchen_id"] = 91
+	kitchen_worker["kitchen_id"] = 93
 	manager._workers["worker-3"] = kitchen_worker
+	var baseline: Dictionary = main._economy.get_snapshot()
 	for resource_id in ["smoke.iron", "smoke.copper", "smoke.coal", "smoke.grass"]:
 		_expect(main.toggle_resource_collection(resource_id), "%s can be marked" % resource_id)
-	var assigned: int = manager.assign_marked_resource_tasks()
-	_expect(assigned >= 1 and not manager._claimed_resource_nodes.values().has("worker-2") and not manager._claimed_resource_nodes.values().has("worker-3"), "road and kitchen workers are excluded from generic collection")
+	manager._run_task_scheduler()
+	var claimed: Array = []
+	for arr in manager._claimed_resource_nodes.values():
+		claimed.append_array(arr)
+	_expect(not claimed.is_empty() and not claimed.has("worker-2") and not claimed.has("worker-3"), "worksite and kitchen workers are excluded from generic collection")
 	print("stage: second routes")
-	for _step in 300:
-		if manager._claimed_resource_nodes.is_empty():
+	# 完成条件：全部标记节点采空（元素移除或余量归零）且所有工人空手归位。
+	# 旧条件"认领清空"会在多工人堆单节点时提前退出（其余节点尚未分配）。
+	var all_done := false
+	for _step in 900:
+		all_done = true
+		for rid in ["smoke.iron", "smoke.copper", "smoke.coal", "smoke.grass"]:
+			var m: Dictionary = _metadata(main, rid)
+			if not m.is_empty() and int(m.get("resource_remaining", 0)) > 0:
+				all_done = false
+		for wid in manager._workers.keys():
+			var dw: Dictionary = manager.get_worker_snapshot(wid)
+			if str(dw.get("task_state", "")) != "worksite" or not (dw.get("cargo", {}) as Dictionary).is_empty():
+				all_done = false
+		if all_done:
 			break
 		manager._process(0.4)
+	_expect(all_done, "all marked resources are collected and unloaded")
 	_expect(manager._claimed_resource_nodes.is_empty(), "all marked resources finish and release their claims")
 	var snapshot: Dictionary = main._economy.get_snapshot()
-	_expect(snapshot["iron_ore"] == 20 and snapshot["copper_ore"] == 20 and snapshot["coal"] == 20 and snapshot["food"] == 20, "tree, deterministic stones, and grass credit their configured Economy resources")
+	_expect(snapshot["iron_ore"] == baseline["iron_ore"] + 20 and snapshot["copper_ore"] == baseline["copper_ore"] + 20 and snapshot["coal"] == baseline["coal"] + 20 and snapshot["food"] == baseline["food"] + 20, "tree, deterministic stones, and grass credit their configured Economy resources")
 	main.queue_free()
 	await process_frame
 	_finish()
@@ -89,6 +130,19 @@ func _register_resource(main, element_id: String, kind: String, resource_key: St
 		"asset_id": asset_id,
 		"metadata": {"display_kind": kind, "resource_key": resource_key, "resource_remaining": 20, "gather_marked": false, "crop_remaining": 20 if kind == "tree" else 0},
 	})
+
+
+## 把工人固定到虚拟工位：worksite_id != -1 即被排除出任务候选池。
+func _pin_worksite(manager, worker_id: String, worksite_id: int) -> void:
+	var w: Dictionary = manager.get_worker_snapshot(worker_id)
+	w["worksite_id"] = worksite_id
+	manager._workers[worker_id] = w
+
+
+func _unpin(manager, worker_id: String) -> void:
+	var w: Dictionary = manager.get_worker_snapshot(worker_id)
+	w["worksite_id"] = -1
+	manager._workers[worker_id] = w
 
 
 func _metadata(main, element_id: String) -> Dictionary:

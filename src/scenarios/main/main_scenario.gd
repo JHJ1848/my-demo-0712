@@ -382,7 +382,8 @@ func _is_pointer_over_ui(screen_position: Vector2) -> bool:
 func _update_hud_layout() -> void:
 	# Flow containers wrap on narrow viewports; keep both HUD bands tall enough for their content.
 	top_bar.offset_bottom = maxf(76.0, top_bar.get_combined_minimum_size().y + 20.0)
-	bottom_panel.offset_top = -maxf(116.0, bottom_panel.get_combined_minimum_size().y + 20.0)
+	# bottom_panel 的位置由 hud_controller._layout_bottom_panel 精确设置（含托盘缩放），
+	# 此处不再覆盖 offset_top，避免切换分类时因瞬时 combined_minimum_size 变化导致标签列上下位移。
 
 
 func _building_projection_width(footprint: Vector2i) -> float:

@@ -40,8 +40,8 @@
 
 ## 自动道路（2026-07-19）
 
-- 道路仍由 `RoadNetwork` 占用 1×1 格并与建筑双向互斥；玩家不直接铺设或拆除道路。工人通过道路流量候选清单自动修建，当前修建不消耗资源。
-- 每名工人抵达空闲格才记录一次流量；同一格在 20 秒窗口内达到 3 次抵达后进入候选。空闲工人领取候选、逐格走至目标并落成道路，完成间隔至少 1 秒；手动拖拽不计流量。
+- 道路仍由 `RoadNetwork` 占用 1×1 格并与建筑双向互斥；玩家不直接铺设或拆除道路。当前工作树的流量计数、partial overlay、成熟阈值与窗口消散边界，以 [道路系统专题](road-system.md) 为准。
+- 当前实现使用 `RoadTrafficTracker.WINDOW_SECONDS=60` 和 `TARGET_TRAFFIC=10` 的滚动样本；工人自主抵达空闲格才记录流量，手动拖拽不计入。离散窗口结算与未成熟道路清理尚未实现，详见道路专题的 P0 提案。
 
 ## LOOP-012 空白世界切片（2026-07-18）
 
@@ -78,11 +78,17 @@
 - 源 PNG 不作修改，显示只做统一缩放。`src/main.gd` 保留从 `Texture2D.get_image().get_used_rect()` 推导可见底部 alpha 锚点的逻辑，以处理透明底部留白，并统一用于预览、新建落位、移动和恢复。
 - 验证：最终运行时 MCP 网格叠加已目视复核；Godot `4.7.1 RC` headless 通过。
 
+## 近期主场景视觉与音频收口（2026-08-01）
+
+- **已完成/已验证：任务广场局部缩放。** 在既有 `_scale_for_width()` 结果上，仅 `TOWN_SQUARE_TEXTURE` 分支乘 `Vector2(1.0, 0.95)`；通用缩放函数及其他建筑/物件路径保持不变。
+- **已完成/已验证：广场与工人排序/脚点。** 任务广场视觉精灵与工人共享 `Roles` 的 Y-sort 根；广场锚点使用占地菱形最低顶点 `footprint_anchor`，工人锚点使用双脚落地点。北侧工人自然位于广场后方，南侧工人自然位于前方，不使用固定 `z` 值覆盖排序。
+- **已完成/已验证：BGM。** 正式主场景挂载 `BackgroundMusic`，按 `PLAYLIST` 随机轮播音频曲目（`early-light-at-the-forge.mp3`、`morning-in-the-green.mp3`、`morning-at-the-workbench.mp3`、`slow-work-by-the-window.mp3`）；启动自动播放并在单曲结束后随机切换下一首，默认 `volume_db = -16.0`。
+
 ## 交接与待办
 
 - `static-assets` 交接：本切片只消费既有 `assets/processed/main/` RGBA 紧裁剪 PNG 和 manifest，不改原始图库；如资产库重建，必须保持 decoration item 编号与 manifest 输出稳定，或同步更新 `DECORATION_ASSETS`。
 - `core-building-loop` 交接：注册表沿用 `src/world/world_element_registry.gd` 的 `version=1` JSON 字段约定；装饰明确无 footprint，不进入 BuildGrid/Economy。建筑放置仍以 BuildGrid 为几何占用权威；道路后端仍是自动化系统的唯一交接面。
-- 待办：由 `core-building-loop` 决定建筑/经济存档与自然物存档的统一恢复顺序；由 LOOP-015 删除 HUD 道路页签，并将自动铺路系统接入保留的 `RoadNetwork` API。
-- 风险：`user://main-scenario-world.json` 是主场景专用存档；未来若统一存档路径，需按 scenario 筛选并迁移已有 main 记录，不能直接覆盖其他场景数据。当前建筑与经济状态未持久化，后续恢复顺序必须先由 `core-building-loop` 定义。
+- 待办：~~由 `core-building-loop` 决定建筑/经济存档与自然物存档的统一恢复顺序~~ **已完成（2026-07-27，恢复顺序见 core-building-loop 存档机制一节）**；由 LOOP-015 删除 HUD 道路页签，并将自动铺路系统接入保留的 `RoadNetwork` API。
+- 风险：`user://main-scenario-world.json` 是主场景专用存档；未来若统一存档路径，需按 scenario 筛选并迁移已有 main 记录，不能直接覆盖其他场景数据。~~当前建筑与经济状态未持久化~~ **已持久化（2026-07-27）：建筑/道路以稳定 save_id 落注册表元素，经济与工位/工人状态写入 `main.system.game_state` 元数据槽，统一规范见 `docs/rule/save-persistence.md`**。
 - 风险：自然物存档当前按目标数量、合法 cell、display kind 和已知 asset id 校验；资产编号变更会触发重新生成并改变旧世界视觉，`static-assets` 重建时必须同步保持编号或迁移映射。
 - 验证证据占位：[ ] 用正确的正式 HUD 路径完成一次农场/工厂/店铺选择与落格截图；[ ] LOOP-015 移除道路页签后重跑一次正式入口截图。

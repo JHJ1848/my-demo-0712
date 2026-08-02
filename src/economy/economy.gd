@@ -11,11 +11,11 @@ signal kitchen_supply_needed(placement_id: int)
 signal kitchen_inventory_changed(placement_id: int, input_inventory: Dictionary)
 
 ## 资源命名单位均为整数计数；农作物和食物只由生产链消费与产出。
-const RESOURCE_NAMES := {"gold": "金币", "wood": "木材", "coal": "煤炭", "crop": "农作物", "food": "食物", "iron_ore": "铁矿", "copper_ore": "铜矿", "iron_ingot": "铁锭", "copper_ingot": "铜锭", "water": "水"}
+const RESOURCE_NAMES := {"gold": "金币", "wood": "木材", "coal": "煤炭", "crop": "农作物", "food": "食物", "iron_ore": "铁矿", "copper_ore": "铜矿", "iron_ingot": "铁锭", "copper_ingot": "铜锭", "water": "水", "stone": "石材"}
 
 ## 开局资源：木材够放 2~3 个基础建筑（木屋 120 + 仓库 180 + 采集器 220 = 520）；
 ## 煤炭和金币均从零开始。当前目录没有金币成本或产出，余额仍由本服务真实持有。
-const INITIAL_RESOURCES := {"gold": 0, "wood": 1000, "coal": 0, "crop": 0, "food": 0, "iron_ore": 0, "copper_ore": 0, "iron_ingot": 0, "copper_ingot": 0, "water": 0}
+const INITIAL_RESOURCES := {"gold": 100, "wood": 100, "coal": 0, "crop": 0, "food": 200, "iron_ore": 0, "copper_ore": 0, "iron_ingot": 0, "copper_ingot": 0, "water": 0, "stone": 0}
 
 ## 生产节拍：每 2 秒结算一次全部已登记的生产建筑。
 const PRODUCTION_INTERVAL_SECONDS := 1.0
@@ -35,9 +35,9 @@ const BUILDING_CATALOG := [
 	{"id": "water_tower", "name": "供水塔", "category": "存储", "required_workers": 0, "build_cost": {"wood": 240}, "upkeep_per_second": {}, "output_per_second": {}, "cost": {"wood": 240}, "production": {}, "storage_capacity": 200, "storage_resources": ["water"]},
 	{"id": "chemical_plant", "name": "化工厂", "category": "生产", "required_workers": 1, "build_cost": {"wood": 420}, "upkeep_per_second": {"coal": 1}, "output_per_second": {"gold": 2}, "cost": {"wood": 420}, "production": {"gold": 2}, "storage_capacity": DEFAULT_STORAGE_CAPACITY},
 	{"id": "copper_smelter", "name": "炼铜厂", "category": "生产", "required_workers": 1, "build_cost": {"wood": 400}, "upkeep_per_second": {}, "output_per_second": {"coal": 2}, "cost": {"wood": 400}, "production": {"coal": 2}, "storage_capacity": DEFAULT_STORAGE_CAPACITY},
-	{"id": "underground_mine", "name": "地下矿厂", "category": "生产", "required_workers": 1, "build_cost": {"wood": 320}, "upkeep_per_second": {}, "output_per_second": {"coal": 2}, "cost": {"wood": 320}, "production": {"coal": 2}, "storage_capacity": DEFAULT_STORAGE_CAPACITY},
+	{"id": "underground_mine", "name": "地下矿厂", "category": "生产", "required_workers": 1, "build_cost": {"wood": 320}, "upkeep_per_second": {}, "output_per_second": {"coal": 2}, "cost": {"wood": 320}, "production": {"coal": 2}, "production_options": [{"id": "coal_mining", "name": "采集煤炭", "upkeep_per_second": {}, "production": {"coal": 2}}, {"id": "iron_mining", "name": "采集铁矿", "upkeep_per_second": {}, "production": {"iron_ore": 2}}, {"id": "copper_mining", "name": "采集铜矿", "upkeep_per_second": {}, "production": {"copper_ore": 2}}], "storage_capacity": DEFAULT_STORAGE_CAPACITY},
 	{"id": "tool_shop", "name": "工具店", "category": "贸易", "required_workers": 1, "build_cost": {"wood": 340}, "upkeep_per_second": {"coal": 1}, "output_per_second": {"gold": 2}, "cost": {"wood": 340}, "production": {"gold": 2}, "storage_capacity": DEFAULT_STORAGE_CAPACITY},
-	{"id": "task_square", "name": "任务广场", "category": "系统", "required_workers": 0, "build_cost": {}, "upkeep_per_second": {}, "output_per_second": {}, "cost": {}, "production": {}, "housing_capacity": 8, "system": true, "storage_capacity": DEFAULT_STORAGE_CAPACITY},
+	{"id": "task_square", "name": "任务广场", "category": "系统", "required_workers": 0, "build_cost": {}, "upkeep_per_second": {}, "output_per_second": {}, "cost": {}, "production": {}, "housing_capacity": 10, "system": true, "storage_capacity": DEFAULT_STORAGE_CAPACITY},
 ]
 
 var _resources: Dictionary = INITIAL_RESOURCES.duplicate()
@@ -105,11 +105,11 @@ func import_state(state: Dictionary) -> Dictionary:
 ## 纯校验：返回 {ok, reason}，不修改任何状态。
 func validate_affordability(cost: Dictionary) -> Dictionary:
 	for resource in cost:
-		var balance: int = _resources[resource]
+		var balance: int = int(_resources.get(resource, 0))
 		if cost[resource] > balance:
 			return {
 				"ok": false,
-				"reason": "%s不足：需要 %d，当前 %d" % [RESOURCE_NAMES[resource], cost[resource], balance],
+				"reason": "%s不足：需要 %d，当前 %d" % [RESOURCE_NAMES.get(resource, resource), cost[resource], balance],
 			}
 	return {"ok": true, "reason": ""}
 
@@ -119,7 +119,7 @@ func charge(cost: Dictionary) -> bool:
 	if not validate_affordability(cost)["ok"]:
 		return false
 	for resource in cost:
-		_resources[resource] -= cost[resource]
+		_resources[resource] = int(_resources.get(resource, 0)) - cost[resource]
 	resources_changed.emit(get_snapshot())
 	return true
 
@@ -127,7 +127,7 @@ func charge(cost: Dictionary) -> bool:
 ## 返还入账（删除退款等正向变动）：直接累加并发布一次资源变化信号。
 func refund(amounts: Dictionary) -> void:
 	for resource in amounts:
-		_resources[resource] += amounts[resource]
+		_resources[resource] = int(_resources.get(resource, 0)) + amounts[resource]
 	resources_changed.emit(get_snapshot())
 
 
@@ -160,15 +160,15 @@ func place_building(placement_id: int, definition_index: int) -> Dictionary:
 	if not _is_catalog_index_valid(definition_index) or _buildings.has(placement_id):
 		return {"ok": false, "reason": "建筑登记失败"}
 	var cost: Dictionary = BUILDING_CATALOG[definition_index]["cost"]
-	var affordability := validate_affordability(cost)
-	if not affordability["ok"]:
-		return affordability
-	for resource in cost:
-		_resources[resource] -= cost[resource]
-		_buildings[placement_id] = {"definition_index": definition_index, "level": 1, "assigned_workers": 0, "input_inventory": {}, "storage_inventory": {}}
-	resources_changed.emit(get_snapshot())
+	_buildings[placement_id] = {"definition_index": definition_index, "level": 1, "assigned_workers": 0, "input_inventory": {}, "storage_inventory": {}, "is_constructing": true}
 	housing_changed.emit(get_housing_capacity())
 	return {"ok": true, "cost": cost.duplicate(), "building": get_building_snapshot(placement_id)}
+
+
+func complete_construction(placement_id: int) -> void:
+	if _buildings.has(placement_id):
+		_buildings[placement_id]["is_constructing"] = false
+		housing_changed.emit(get_housing_capacity())
 
 
 ## 仅用于主场景在后续持久化事务失败时撤销刚完成的放置；全额恢复原始成本。
@@ -317,11 +317,12 @@ func get_housing_capacity() -> int:
 	return capacity
 
 
-func set_assigned_workers(placement_id: int, assigned_workers: int) -> void:
+func set_assigned_workers(placement_id: int, assigned_workers: int, present_workers: int = 0) -> void:
 	if not _buildings.has(placement_id):
 		return
 	var building: Dictionary = _buildings[placement_id]
 	building["assigned_workers"] = maxi(assigned_workers, 0)
+	building["present_workers"] = maxi(present_workers, 0)
 	_buildings[placement_id] = building
 
 
@@ -393,7 +394,9 @@ func _building_snapshot(building: Dictionary) -> Dictionary:
 		"category": entry["category"],
 		"required_workers": entry["required_workers"],
 		"assigned_workers": int(building.get("assigned_workers", 0)),
+		"present_workers": int(building.get("present_workers", 0)),
 		"is_operational": _is_operational(building),
+		"is_constructing": building.get("is_constructing", false),
 		"build_cost": entry["build_cost"].duplicate(),
 		"upkeep_per_second": _upkeep_for(building),
 		"output_per_second": _production_for(building),
@@ -494,8 +497,10 @@ func _selected_recipe_for(building: Dictionary) -> Dictionary:
 
 
 func _is_operational(building: Dictionary) -> bool:
+	if building.get("is_constructing", false):
+		return false
 	var entry: Dictionary = BUILDING_CATALOG[building["definition_index"]]
-	if int(building.get("assigned_workers", 0)) < int(entry["required_workers"]):
+	if int(building.get("present_workers", 0)) < int(entry["required_workers"]):
 		return false
 	if _is_kitchen(building):
 		return int(building.get("input_inventory", {}).get("crop", 0)) >= _kitchen_crop_per_tick(building)
@@ -521,6 +526,8 @@ func _operation_reason(building: Dictionary) -> String:
 	var entry: Dictionary = BUILDING_CATALOG[building["definition_index"]]
 	if int(building.get("assigned_workers", 0)) < int(entry["required_workers"]):
 		return "缺少工人"
+	if int(building.get("present_workers", 0)) < int(entry["required_workers"]):
+		return "工人前往中"
 	if _is_kitchen(building) and int(building.get("input_inventory", {}).get("crop", 0)) < _kitchen_crop_per_tick(building):
 		return "缺少农作物"
 	if not validate_affordability(_upkeep_for(building))["ok"]:
@@ -534,7 +541,7 @@ func _is_system_building(building: Dictionary) -> bool:
 
 
 func _refund_for(building: Dictionary) -> Dictionary:
-	if building.get("starter", false):
+	if building.get("starter", false) or building.get("is_constructing", false):
 		return {}
 	var entry: Dictionary = BUILDING_CATALOG[building["definition_index"]]
 	var refund := {}

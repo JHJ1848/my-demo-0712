@@ -47,8 +47,7 @@ const BOTTOM_DEFAULT_SCALE := 1.55
 const RESOURCE_CORE_FONT_SIZE := 22
 const RESOURCE_SECONDARY_FONT_SIZE := 20
 const RESOURCE_CORE_ICON_SIZE := Vector2(51.0, 51.0)
-const RESOURCE_SECONDARY_ICON_SIZE := Vector2(45.0, 45.0)
-const RESOURCE_ZERO_MODULATE := Color(0.55, 0.55, 0.55, 0.85)
+const RESOURCE_SECONDARY_ICON_SIZE := Vector2(51.0, 51.0)
 const RESOURCE_BAR_CONFIG := {
 	"gold": {"name": "金币", "icon": "resource-icon-gold.png"},
 	"wood": {"name": "木材", "icon": "resource-icon-wood.png"},
@@ -67,6 +66,9 @@ const RESOURCE_BAR_CONFIG := {
 var _minimap: MinimapControl
 var _inspection_panel: InspectionPanel
 var _resource_bars: Dictionary = {}
+var _delta_history: Array[Dictionary] = []
+var _delta_sum: Dictionary = {}
+var _delta_head: int = 0
 var _menu_surface: Control
 var _minimap_surface: Control
 var _shortcut_button: Button
@@ -82,6 +84,8 @@ var _top_resource_board: Control
 var _layout_editor
 var _construction_info: PanelContainer
 var _construction_info_content: VBoxContainer
+var _build_card_tooltip: PanelContainer
+var _build_card_tooltip_content: VBoxContainer
 var _build_tabs: Control
 var _selected_build_tab: Button
 var _construction_geometry_ready := false
@@ -106,6 +110,7 @@ func _ready() -> void:
 	_add_build_tabs()
 	_add_inspection_panel()
 	_add_construction_info()
+	_add_build_card_tooltip()
 	call_deferred("_finish_layout_root_setup")
 	get_viewport().size_changed.connect(_refresh_compact_visibility)
 
@@ -138,7 +143,7 @@ func _compose_fixed_shell() -> void:
 	# === [自定义调整: 内边距 (Padding)] ===
 	# 最后一个 Vector4i(16, 20, 16, 20) 决定了内容区域距离九宫格背景板的 左、上、右、下 边距。
 	# 若背景板变大而内容不需要变大，可以增加这里的数值。
-	var resource_surface := _ninepatch_surface("TopResourceBoard", "panel_detail.png", TownUiTheme.TOP_RESOURCE_SIZE, Vector4i(36, 40, 36, 40), Vector4i(30, 35, 30, 20))
+	var resource_surface := _ninepatch_surface("TopResourceBoard", "panel_detail.png", TownUiTheme.TOP_RESOURCE_SIZE, Vector4i(36, 40, 36, 40), Vector4i(24, 28, 24, 20))
 	_top_resource_board = resource_surface
 	add_child(resource_surface)
 	resource_surface.set_meta("content", resource_surface.get_node("Content"))
@@ -222,8 +227,8 @@ func _add_resource_strip() -> void:
 	strip.columns = TownUiTheme.TOP_RESOURCE_COLUMNS
 	# === [自定义调整: 内部间距] ===
 	# 控制各个资源项之间的水平(h_separation)和垂直(v_separation)间距
-	strip.add_theme_constant_override("h_separation", 10)
-	strip.add_theme_constant_override("v_separation", 0)
+	strip.add_theme_constant_override("h_separation", 4)
+	strip.add_theme_constant_override("v_separation", -2)
 	content.add_child(strip)
 	for resource in RESOURCE_BAR_ORDER:
 		var value_bar := ResourceValueBarScript.new()
@@ -232,8 +237,8 @@ func _add_resource_strip() -> void:
 		value_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var is_core := CORE_RESOURCE_ORDER.has(resource)
 		# === [自定义调整: 单个资源项大小] ===
-		# 100.0 是每个资源项(图标+文字)的宽度。52.0是统一高度，确保所有网格大小绝对一致。
-		value_bar.custom_minimum_size = Vector2(100.0, 52.0)
+		# 95.0 是每个资源项(图标+文字)的宽度。52.0是统一高度，确保所有网格大小绝对一致。
+		value_bar.custom_minimum_size = Vector2(95.0, 52.0)
 		value_bar.icon_size = RESOURCE_CORE_ICON_SIZE if is_core else RESOURCE_SECONDARY_ICON_SIZE
 		value_bar.add_theme_constant_override("separation", 6)
 		value_bar.set_resource(RESOURCE_BAR_CONFIG[resource]["name"], "0", _resource_icon(resource), "", null)
@@ -244,7 +249,7 @@ func _add_resource_strip() -> void:
 			value_bar.set_font_size(RESOURCE_SECONDARY_FONT_SIZE)
 		# 初始快照到达前仅数值按零值灰显，图标保持全彩。
 		value_bar.modulate = Color.WHITE
-		value_bar.set_amount_color(RESOURCE_ZERO_MODULATE)
+		value_bar.set_amount_color(TownUiTheme.TEXT_PRIMARY)
 		_resource_bars[resource] = value_bar
 		strip.add_child(value_bar)
 
@@ -272,6 +277,7 @@ func bind_economy(economy) -> void:
 	_economy = economy
 	economy.resources_changed.connect(_on_economy_resources_changed)
 	economy.housing_changed.connect(_on_housing_changed)
+	economy.production_ticked.connect(_on_production_ticked)
 	_on_economy_resources_changed(economy.get_snapshot())
 	_refresh_resident_amount()
 
@@ -294,10 +300,31 @@ func _on_economy_resources_changed(snapshot: Dictionary) -> void:
 		var bar: ResourceValueBar = _resource_bars[resource]
 		var amount: int = snapshot[resource]
 		bar.set_amount(_format_amount(amount))
-		# 零库存数值灰显，让有效资源从面板上跳出来，图标保持常亮。
 		bar.modulate = Color.WHITE
-		bar.set_amount_color(TownUiTheme.TEXT_PRIMARY if amount > 0 else RESOURCE_ZERO_MODULATE)
+		bar.set_amount_color(TownUiTheme.TEXT_PRIMARY)
 	_refresh_resident_amount()
+
+
+func _on_production_ticked(delta: Dictionary, _snapshot: Dictionary) -> void:
+	if _delta_history.size() < 5:
+		_delta_history.append(delta)
+		for key in delta:
+			_delta_sum[key] = int(_delta_sum.get(key, 0)) + int(delta[key])
+	else:
+		var old_delta: Dictionary = _delta_history[_delta_head]
+		for key in old_delta:
+			_delta_sum[key] = int(_delta_sum.get(key, 0)) - int(old_delta[key])
+		_delta_history[_delta_head] = delta
+		for key in delta:
+			_delta_sum[key] = int(_delta_sum.get(key, 0)) + int(delta[key])
+		_delta_head = (_delta_head + 1) % 5
+	
+	var divisor := float(_delta_history.size())
+	for resource in RESOURCE_BAR_ORDER:
+		if _resource_bars.has(resource):
+			var bar: ResourceValueBar = _resource_bars[resource]
+			var avg_delta: float = float(_delta_sum.get(resource, 0)) / divisor
+			bar.set_delta(avg_delta)
 
 
 func _on_housing_changed(_capacity: int) -> void:
@@ -386,7 +413,7 @@ func _add_shortcut_menu() -> void:
 	grid.add_theme_constant_override("h_separation", TownUiTheme.GAP_SMALL)
 	grid.add_theme_constant_override("v_separation", TownUiTheme.GAP_SMALL)
 	menu.get_node("Content").add_child(grid)
-	for action in [["仓库", "inventory"], ["商店", "shop"], ["科技", "technology"], ["重新开始", "restart"], ["设置", "settings"]]:
+	for action in [["仓库", "inventory"], ["商店", "shop"], ["科技", "technology"], ["重新开始", "restart"], ["保存游戏", "save_game"], ["设置", "settings"]]:
 		var action_button := Button.new()
 		action_button.text = action[0]
 		action_button.custom_minimum_size = TownUiTheme.ACTION_SIZE
@@ -513,7 +540,13 @@ func _toggle_menu() -> void:
 	var is_open := not _menu_surface.visible
 	_menu_surface.visible = is_open
 	_minimap_surface.visible = not is_open
-	$BottomPanel.visible = not is_open
+	set_construction_tray_visible(not is_open)
+
+
+## Backdrop is reparented beside BottomPanel, so both nodes share tray visibility explicitly.
+func set_construction_tray_visible(is_visible: bool) -> void:
+	($BottomPanel as Control).visible = is_visible
+	($Backdrop as Control).visible = is_visible
 
 
 func _add_build_tabs() -> void:
@@ -864,6 +897,81 @@ func _make_resource_icon(res_key: String) -> TextureRect:
 	icon.tooltip_text = res_name
 	icon.mouse_filter = Control.MOUSE_FILTER_PASS
 	return icon
+
+
+## 建造卡悬浮提示：自制面板替代系统 tooltip —— 系统版有默认延迟且只支持纯文本，
+## 自制版 hover 即显、可排布资源 ICON，并锚定在卡片上方以避开自定义光标遮挡。
+const BUILD_TOOLTIP_GAP := 8.0
+
+func _add_build_card_tooltip() -> void:
+	_build_card_tooltip = PanelContainer.new()
+	_build_card_tooltip.name = "BuildCardTooltip"
+	_build_card_tooltip.visible = false
+	_build_card_tooltip.z_index = 30
+	# 整块面板不响应鼠标，避免遮住卡片导致 hover 抖动。
+	_build_card_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_card_tooltip.add_theme_stylebox_override("panel", TownUiTheme.card_panel())
+	add_child(_build_card_tooltip)
+	var margin := MarginContainer.new()
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_theme_constant_override("margin_left", 8)
+	margin.add_theme_constant_override("margin_top", 6)
+	margin.add_theme_constant_override("margin_right", 8)
+	margin.add_theme_constant_override("margin_bottom", 6)
+	_build_card_tooltip.add_child(margin)
+	_build_card_tooltip_content = VBoxContainer.new()
+	_build_card_tooltip_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(_build_card_tooltip_content)
+
+
+## 展示建造卡提示：建筑名 + 建造材料（资源 ICON + 数量），定位于卡片正上方居中。
+func show_build_card_tooltip(definition: Dictionary, anchor: Control) -> void:
+	for child in _build_card_tooltip_content.get_children():
+		child.free()
+	var title := Label.new()
+	title.text = str(definition.get("name", "建筑"))
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	TownUiTheme.apply_label(title, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_TITLE, HORIZONTAL_ALIGNMENT_LEFT)
+	_build_card_tooltip_content.add_child(title)
+	var cost_row := HBoxContainer.new()
+	cost_row.add_theme_constant_override("separation", 4)
+	cost_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_card_tooltip_content.add_child(cost_row)
+	var cost_dict: Dictionary = definition.get("cost", {})
+	if cost_dict.is_empty():
+		var free_label := Label.new()
+		free_label.text = "免费"
+		free_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		TownUiTheme.apply_label(free_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
+		cost_row.add_child(free_label)
+	else:
+		for res_key in cost_dict:
+			var icon := _make_resource_icon(str(res_key))
+			icon.custom_minimum_size = Vector2(22.0, 22.0)
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cost_row.add_child(icon)
+			var amount_label := Label.new()
+			amount_label.text = str(int(cost_dict[res_key]))
+			amount_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			TownUiTheme.apply_label(amount_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
+			cost_row.add_child(amount_label)
+	# 卡片与提示同属 HUD 画布层，get_global_rect 即画布坐标，可直接定位。
+	_build_card_tooltip.reset_size()
+	var tip_size := _build_card_tooltip.get_combined_minimum_size()
+	var anchor_rect := anchor.get_global_rect()
+	var viewport_size := get_viewport().get_visible_rect().size
+	var pos := Vector2(
+		anchor_rect.get_center().x - tip_size.x * 0.5,
+		anchor_rect.position.y - tip_size.y - BUILD_TOOLTIP_GAP,
+	)
+	pos.x = clampf(pos.x, 4.0, viewport_size.x - tip_size.x - 4.0)
+	pos.y = maxf(pos.y, 4.0)
+	_build_card_tooltip.position = pos
+	_build_card_tooltip.visible = true
+
+
+func hide_build_card_tooltip() -> void:
+	_build_card_tooltip.visible = false
 
 
 ## Construction state is projected by main; this board never participates in input hit testing.

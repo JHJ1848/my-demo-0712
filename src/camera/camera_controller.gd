@@ -1,5 +1,7 @@
 extends Camera2D
 
+const MousePointerManagerClass = preload("res://src/ui/mouse_pointer_manager.gd")
+
 @export_category("Pan")
 @export_range(0.0, 4.0, 0.05) var drag_speed: float = 1.0
 @export_range(100.0, 3000.0, 10.0) var keyboard_pan_speed := 980.0
@@ -24,6 +26,10 @@ var _map_rect := Rect2(Vector2(32.0, 72.0), Vector2(1344.0, 864.0))
 var _input_blocked := false
 var _dragging := false
 var _drag_button := MOUSE_BUTTON_NONE
+
+
+func is_dragging() -> bool:
+	return _dragging
 var _last_mouse_position := Vector2.ZERO
 var _pan_velocity := Vector2.ZERO
 var _pan_hold_time := 0.0
@@ -163,6 +169,8 @@ func is_cell_in_bounds(cell: Vector2i) -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	# Control-handled events stop before this callback, so HUD gestures stay isolated.
 	if _input_blocked:
+		if _dragging:
+			MousePointerManagerClass.set_drag_active(false)
 		_dragging = false
 		return
 
@@ -175,11 +183,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_dragging = mouse_event.pressed
 			_drag_button = mouse_event.button_index
 			_last_mouse_position = mouse_event.position
+			MousePointerManagerClass.set_drag_active(true)
 			get_viewport().set_input_as_handled()
 			return
 		if _dragging and not mouse_event.pressed and mouse_event.button_index == _drag_button:
 			_dragging = false
 			_drag_button = MOUSE_BUTTON_NONE
+			MousePointerManagerClass.set_drag_active(false)
 			get_viewport().set_input_as_handled()
 			return
 
@@ -209,8 +219,6 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	if _input_blocked:
-		return
 	_update_smooth_zoom(delta)
 	var pan_direction := _keyboard_pan_direction()
 	# Holding the key accumulates hold time; speed scales linearly from 1x up to the

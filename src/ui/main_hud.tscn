@@ -90,12 +90,12 @@ anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
 offset_left = -537.5
-offset_top = -152.0
+offset_top = -182.0
 offset_right = 537.5
 offset_bottom = 0.0
 grow_horizontal = 2
 grow_vertical = 0
-custom_minimum_size = Vector2(1075, 152)
+custom_minimum_size = Vector2(1075, 182)
 clip_contents = true
 mouse_filter = 1
 

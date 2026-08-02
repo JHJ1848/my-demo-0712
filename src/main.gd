@@ -7,10 +7,21 @@ const RoadNetworkClass = preload("res://src/world/road_network.gd")
 const RoadTrafficTrackerClass = preload("res://src/world/road_traffic_tracker.gd")
 const WorkerManagerClass = preload("res://src/world/worker_manager.gd")
 const WorksiteStatusPlateClass = preload("res://src/world/worksite_status_plate.gd")
+const GatherMarkStatusIconClass = preload("res://src/world/gather_mark_status_icon.gd")
 const RegistryClass = preload("res://src/world/world_element_registry.gd")
+const ResourceNodeServiceClass = preload("res://src/world/resource_node_service.gd")
+const AutoGatherCoordinatorClass = preload("res://src/world/auto_gather_coordinator.gd")
 const MapItemClickFeedbackClass = preload("res://src/world/map_item_click_feedback.gd")
 const TownUiTheme = preload("res://src/ui/ui_theme.gd")
+const WorkerRecruitmentDialogClass = preload("res://src/ui/worker_recruitment_dialog.gd")
+const WorkerNamePool = preload("res://src/economy/worker_name_pool.gd")
+const MousePointerManagerClass = preload("res://src/ui/mouse_pointer_manager.gd")
 const TOWN_SQUARE_TEXTURE := preload("res://assets/processed/main/building/town-square.png")
+const CURSOR_DEFAULT_TEXTURE := preload("res://assets/ui/cursor_default.png")
+const CURSOR_CLICK_TEXTURE := preload("res://assets/ui/cursor_click.png")
+const CURSOR_GRAB_TEXTURE := preload("res://assets/ui/cursor_grab.png")
+const CURSOR_POINTER_HOTSPOT := Vector2(7.0, 2.0)
+const CURSOR_GRAB_HOTSPOT := Vector2(29.0, 30.0)
 const BUILDING_ASSET_PATHS := [
 	ASSET_ROOT + "/building/item-001.png", ASSET_ROOT + "/building/item-002.png",
 	ASSET_ROOT + "/building/item-003.png", ASSET_ROOT + "/building/item-004.png",
@@ -23,21 +34,26 @@ const BUILDING_ASSET_PATHS := [
 const METERS_PER_CELL := 1.0
 const RENDER_PIXELS_PER_METER := BuildGridClass.DEFAULT_CELL_SIZE
 const ROLE_HEIGHT_METERS := 2.6
+const ROLE_VISUAL_SCALE := 2.0 # 角色视觉放大倍率，独立于逻辑身高
 const DECORATION_CROWN_METERS := 4.5
 const SCENARIO_ID := "main"
 const DEFAULT_SAVE_PATH := "user://main-scenario-world.json"
+const RESOURCE_STOCK_SAVE_DEBOUNCE_SECONDS := 1.0
 const DECORATION_DENSITY_SQM := 400.0
 const BASE_CLEAR_HALF_EXTENT := 12
-const FRUIT_CROP_PER_TREE := 20
-const GENERIC_RESOURCE_PER_NODE := 20
+const FRUIT_CROP_PER_TREE := 200
+const GENERIC_RESOURCE_PER_NODE := 1000
+const TREE_RESOURCE_CAPACITY := 1000
+const STONE_RESOURCE_CAPACITY := 1000
+const FOOD_RESOURCE_CAPACITY := 200
 ## 库存自动采集的滞回阈值：跌破下限自动标记资源点，补回到上限取消标记。
 const AUTO_GATHER_LOW_STOCK := 30
 const AUTO_GATHER_HIGH_STOCK := 120
 const DECORATION_KINDS := ["tree", "stone", "grass"]
-const STONE_RESOURCE_KEYS := ["iron_ore", "copper_ore", "coal"]
+const STONE_RESOURCE_KEYS := ["stone"]
 const DECORATION_HARVEST_YIELDS := {
 	"tree": {"wood": 20},
-	"stone": {"coal": 10},
+	"stone": {"stone": 10},
 	"grass": {"wood": 1},
 }
 const DECORATION_ASSETS := {
@@ -71,6 +87,9 @@ const CATEGORY_PATHS := {
 	"decoration": ASSET_ROOT + "/decoration",
 	"road": ASSET_ROOT + "/road",
 	"role": ASSET_ROOT + "/role",
+	"role_walk_front": ASSET_ROOT + "/role_anim/front",
+	"role_walk_back": ASSET_ROOT + "/role_anim/back",
+	"role_idle": ASSET_ROOT + "/role_anim/idle",
 }
 
 @onready var background: Sprite2D = $World/Background
@@ -90,7 +109,9 @@ var _economy: EconomyClass
 var _road_network: RoadNetworkClass
 var _road_traffic_tracker: RoadTrafficTrackerClass
 var _worker_manager: WorkerManagerClass
+var _recruitment_dialog: WorkerRecruitmentDialogClass
 var _worksite_status_plates: Dictionary = {} # placement id -> world-space production status plate
+var _gather_mark_icons: Dictionary = {} # decoration registry id -> rotating gather-mark status icon
 var _town_square_elapsed := 0.0
 var _town_square_placement_id := -1
 
@@ -101,6 +122,9 @@ var _selected_index := 0
 var _active_build_category := "基础"
 var _map_rect := Rect2()
 var _preview_enabled := false
+## 施工图集投影调整参数（可在 Inspector / 脚本顶部修改，或在运行时按 [ ] 调整偏置、按 - = 调整拉伸比）：
+@export var anim_y_offset: float = 70 ## 施工贴图纵轴偏置（像素）
+@export var anim_y_stretch: float = 0.8 ## 施工贴图纵轴拉伸比（scale.y 乘数）
 var _card_buttons: Array[Button] = [] # 与 _building_definitions 同序，用于购买力置灰刷新
 var _placed_buildings: Dictionary = {} # placement id -> Sprite2D
 # setter：选中变化即刷新唯一的检视面板（无选中/建筑已不存在时清空）。
@@ -118,21 +142,26 @@ var _moving_size := Vector2i.ONE
 var _moving_metadata: Dictionary = {}
 var _moving_sprite: Sprite2D
 var _registry
+var _resource_nodes: ResourceNodeService
+var _auto_gather: AutoGatherCoordinator
 var _registered_role_count := 0 # 已登记到注册表的 role_<index> 条目数量，用于回收多余 id
 var _town_square_save_id := "" # 开局广场在注册表中的稳定 id，用于从存档恢复归属
 var _save_timer: Timer # 脏检查节流：经济 tick 只标脏，由它统一落盘
+var _resource_stock_save_timer: Timer # 连续部分采集合并为一次注册表落盘
 var _pressed_worker_id := ""
 var _pressed_worker_sprite: Sprite2D
 var _worker_press_elapsed := 0.0
+var _worker_press_screen_pos := Vector2.ZERO
 var _dragging_worker_id := ""
+var _worker_grabbed := false # true=提起模式(松开不放,再点放置) false=快速拖动(松开即放)
 var _pressed_building_id := -1
 var _pressed_building_sprite: Sprite2D
 var _building_press_elapsed := 0.0
+var _building_press_screen_pos := Vector2.ZERO
 var _dragging_building := false
+var _building_grabbed := false
 var _hovered_world_sprite: Sprite2D
 var _selected_resource_element_id := ""
-## 库存自动采集在标中的资源类型（滞回状态，随 signals 增减）。
-var _auto_gather_keys: Dictionary = {}
 
 @export var save_path := DEFAULT_SAVE_PATH
 @export var generation_seed := 0
@@ -146,13 +175,41 @@ const PLAYER_BUILDING_COUNT := 12
 const TOWN_SQUARE_BUILDING_INDEX := 12
 const TOWN_SQUARE_ORIGIN := Vector2i(-5, -5)
 const TOWN_SQUARE_FOOTPRINT := Vector2i(10, 10)
-const TOWN_SQUARE_WORKER_CELLS: Array[Vector2i] = [Vector2i(5, 1), Vector2i(5, 2), Vector2i(5, 3), Vector2i(4, 5), Vector2i(3, 5)]
-const WORKER_DRAG_HOLD_SECONDS := 0.35
+const GRID_DEPTH_HALF_STEP_Z_STRIDE := 2
+const GRID_DEPTH_STATIC_TIE_BREAK := 0
+const GRID_DEPTH_WORKER_TIE_BREAK := 1
+## Twice-depth preserves half-cell footprint centres; the base maps the legal range above ground/background layers.
+const WORLD_MIN_DEPTH_TWICE := -BuildGridClass.WORLD_COLUMNS * 2
+const WORLD_MAX_DEPTH_TWICE := (BuildGridClass.WORLD_COLUMNS - 2) * 2
+const WORLD_DEPTH_Z_BASE := -WORLD_MIN_DEPTH_TWICE * GRID_DEPTH_HALF_STEP_Z_STRIDE
+const WORLD_DEPTH_PREVIEW_Z_INDEX := WORLD_DEPTH_Z_BASE + WORLD_MAX_DEPTH_TWICE * GRID_DEPTH_HALF_STEP_Z_STRIDE + GRID_DEPTH_HALF_STEP_Z_STRIDE
+# Task Plaza-only visual adjustment; keep its generic horizontal scale and trim height slightly.
+const TASK_PLAZA_SCALE_MULTIPLIER := Vector2(1.07, 1.04)
+const TOWN_SQUARE_WORKER_CELLS: Array[Vector2i] = [
+	Vector2i(5, 1), Vector2i(5, 2), Vector2i(5, 3), Vector2i(4, 5), Vector2i(3, 5),
+	Vector2i(2, 5), Vector2i(1, 5), Vector2i(0, 5), Vector2i(5, 0), Vector2i(5, -1)
+]
+const WORKER_DRAG_HOLD_SECONDS := 1.0 # 长按判定时长（提起模式）
+const DRAG_MOVE_THRESHOLD_PIXELS := 12.0 # 按下后位移超过该值即判定为快速拖动
+
+@onready var ui_sound_effects: UiSoundEffects = $UiSoundEffects
+
+
+## 注册统一指针贴图；各热点均位于对应 PNG 内，拖拽形状供世界与运行时 UI 编辑器复用。
+func _setup_custom_cursors() -> void:
+	MousePointerManagerClass.setup_custom_cursors()
+
+
+## 点击态只替换光标外观，不消费事件；原有 UI 与游戏输入链继续处理同一左键事件。
+func _input(event: InputEvent) -> void:
+	var is_dragging: bool = not _dragging_worker_id.is_empty() or _dragging_building or (is_instance_valid(camera) and camera.is_dragging())
+	MousePointerManagerClass.handle_mouse_button_event(event, is_dragging)
 
 
 func _ready() -> void:
 	# 保持 1280x720 逻辑画布，仅限制用户拖拽窗口的最大物理尺寸。
 	get_window().max_size = Vector2i(2560, 1440)
+	_setup_custom_cursors()
 	_assets = _load_asset_library()
 	if not _validate_library():
 		return
@@ -167,6 +224,11 @@ func _ready() -> void:
 	_road_network = RoadNetworkClass.new(road_layer, grid)
 	_setup_worker_system()
 	_registry = RegistryClass.new()
+	_resource_nodes = ResourceNodeServiceClass.new()
+	_resource_nodes.configure(_registry, SCENARIO_ID)
+	_auto_gather = AutoGatherCoordinatorClass.new()
+	_auto_gather.configure(_resource_nodes, Callable(self, "_town_square_center_cell"), EconomyClass.RESOURCE_NAMES.keys(), AUTO_GATHER_LOW_STOCK, AUTO_GATHER_HIGH_STOCK)
+	_auto_gather.commands_ready.connect(_apply_auto_gather_commands)
 	# 数据驱动视图：注册表是唯一的持久化权威；有存档则整世界按记录重建，无存档才走新开局。
 	var restored_from_save := _load_or_generate_decorations()
 	if restored_from_save:
@@ -175,17 +237,17 @@ func _ready() -> void:
 			return
 	elif not _setup_town_square():
 		return
-	_setup_background()
-	_register_runtime_world_elements()
-	if not restored_from_save:
-		# 新开局：开局实体登记完成后补写经济/工位元数据槽并立即落盘。
+	else:
+		# 新开局：开局实体登记完成后补写经济/工位元数据槽并立即落盘，
+		# 保证存档从启动起就是完整世界，中途进程被杀也不会留下半份世界。
 		_mark_game_meta_dirty()
 		_save_world_if_dirty()
+	_setup_background()
+	_register_runtime_world_elements()
 	_setup_build_palette()
 	# HUD 的延迟装饰完成后，锁定固定底图上的透明点击层，避免第三方按钮样式再缩放六槽。
 	call_deferred("_lock_build_palette_geometry")
 	_economy.resources_changed.connect(_on_resources_changed)
-	_refresh_card_affordability(_economy.get_snapshot())
 	_exit_build_mode()
 	print("main scene: new item library loaded, background=%s buildings=%d roads=%d decorations=%d roles=%d" % [
 		background.texture.get_size(),
@@ -201,7 +263,33 @@ func _process(delta: float) -> void:
 	_update_worker_drag(delta)
 	_update_building_drag(delta)
 	_update_item_hover()
+
+	# 提起模式(松开后仍跟随)或快速拖动中：工人/建筑都跟随光标。
 	if not _dragging_worker_id.is_empty():
+		var mouse_pos := get_viewport().get_mouse_position()
+		_worker_manager.update_drag(_dragging_worker_id, camera.screen_to_world(mouse_pos))
+		
+		# 拖动悬浮在生产建筑上时高亮网格并给出工人情况 a/b
+		var hover_cell := grid.world_to_cell(camera.screen_to_world(mouse_pos))
+		var placement: Dictionary = grid.get_placement_at(hover_cell)
+		if not placement.is_empty():
+			var placement_id: int = int(placement.get("id", -1))
+			var building: Dictionary = _economy.get_building_snapshot(placement_id)
+			var required_workers: int = int(building.get("required_workers", 0))
+			var assigned_workers: int = int(building.get("assigned_workers", 0))
+			if required_workers > 0 and not building.get("is_constructing", false):
+				var has_slot: bool = assigned_workers < required_workers
+				grid.set_worksite_drag_highlight(placement["origin"], placement["size"], has_slot, true)
+				var b_name: String = str(building.get("name", "生产建筑"))
+				var status_str := "（有空位，松开可派遣）" if has_slot else "（岗位已满）"
+				hint_label.text = "拖动工人 → 目标建筑：%s · 工人岗位：%d/%d %s" % [b_name, assigned_workers, required_workers, status_str]
+				if has_slot:
+					hint_label.add_theme_color_override("font_color", Color("5eff94"))
+				else:
+					hint_label.add_theme_color_override("font_color", TownUiTheme.TEXT_DANGER)
+				return
+		grid.set_worksite_drag_highlight(Vector2i.ZERO, Vector2i.ZERO, false, false)
+		_reset_default_hint()
 		return
 	if not _preview_enabled:
 		return
@@ -209,7 +297,23 @@ func _process(delta: float) -> void:
 	var footprint: Vector2i = _moving_size if _moving_placement_id > 0 else _building_definitions[_selected_index]["size"]
 	var origin := _placement_origin_for_screen(mouse_position, footprint)
 	grid.set_preview(origin, footprint, true)
-	preview.position = _building_visible_bottom_anchor(preview.texture, origin, footprint, preview.scale)
+	if _moving_placement_id <= 0:
+		if preview.texture == ANIMATED_BUILDING_TEXTURE:
+			preview.hframes = 4
+			preview.vframes = 2
+			preview.scale = _anim_building_scale(preview.texture, footprint, 4, 2)
+			preview.centered = true
+			preview.offset = Vector2(0.0, -(preview.texture.get_height() / 2.0) * 0.5)
+		else:
+			preview.scale = _scale_for_width(preview.texture, _building_projection_width(footprint))
+			var _used := preview.texture.get_image().get_used_rect()
+			var _tb := float(preview.texture.get_height() - _used.end.y)
+			preview.offset = Vector2(0.0, -preview.texture.get_height() * 0.5 + _tb)
+	
+	if preview.texture == ANIMATED_BUILDING_TEXTURE:
+		preview.position = _anim_building_visible_bottom_anchor(preview.texture, origin, footprint, preview.scale, 4, 2)
+	else:
+		preview.position = _building_visible_bottom_anchor(preview.texture, origin, footprint, preview.scale)
 	_last_pointer_cell = grid.clamp_origin(grid.world_to_cell(camera.screen_to_world(mouse_position)), Vector2i.ONE)
 	_refresh_preview_construction_info()
 	_update_grid_status()
@@ -229,7 +333,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_B:
 			# Tray visibility is presentation-only; category selection and placement preview stay intact.
-			$HUD/BottomPanel.visible = not $HUD/BottomPanel.visible
+			hud.set_construction_tray_visible(not $HUD/BottomPanel.visible)
 			get_viewport().set_input_as_handled()
 			return
 		var category := _build_category_for_function_key(event.keycode)
@@ -242,8 +346,28 @@ func _unhandled_input(event: InputEvent) -> void:
 			_select_active_build_card(slot)
 			get_viewport().set_input_as_handled()
 			return
-		if event.keycode == KEY_Q and _preview_enabled:
-			_exit_build_mode()
+		if event.keycode == KEY_Q:
+			if _preview_enabled:
+				_exit_build_mode()
+			elif not _dragging_worker_id.is_empty():
+				_worker_manager.cancel_drag(_dragging_worker_id)
+				_clear_worker_press()
+				camera.set_input_blocked(false)
+			else:
+				var target_sprite: Sprite2D = _hovered_world_sprite
+				var pid := -1
+				if is_instance_valid(target_sprite) and target_sprite.has_meta("placement_id"):
+					pid = int(target_sprite.get_meta("placement_id", -1))
+				elif _selected_placed_id > 0:
+					pid = _selected_placed_id
+				
+				if pid > 0:
+					var placement: Dictionary = grid.get_placement(pid)
+					if not placement.is_empty():
+						var meta: Dictionary = placement.get("metadata", {})
+						var def_index: int = int(meta.get("definition_index", -1))
+						if def_index >= 0 and def_index < _building_choices.size():
+							_select_building(def_index)
 			get_viewport().set_input_as_handled()
 			return
 		if event.keycode == KEY_H and _preview_enabled:
@@ -251,13 +375,41 @@ func _unhandled_input(event: InputEvent) -> void:
 			preview.flip_h = not preview.flip_h
 			get_viewport().set_input_as_handled()
 			return
+		if event.keycode == KEY_BRACKETLEFT:
+			anim_y_offset -= 2.0
+			_refresh_anim_building_projections()
+			hint_label.text = "施工贴图微调 · 纵轴偏置 [ ]: %.1fpx · 纵轴拉伸 - =: %.2f" % [anim_y_offset, anim_y_stretch]
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_BRACKETRIGHT:
+			anim_y_offset += 2.0
+			_refresh_anim_building_projections()
+			hint_label.text = "施工贴图微调 · 纵轴偏置 [ ]: %.1fpx · 纵轴拉伸 - =: %.2f" % [anim_y_offset, anim_y_stretch]
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_MINUS:
+			anim_y_stretch = maxf(0.1, anim_y_stretch - 0.02)
+			_refresh_anim_building_projections()
+			hint_label.text = "施工贴图微调 · 纵轴偏置 [ ]: %.1fpx · 纵轴拉伸 - =: %.2f" % [anim_y_offset, anim_y_stretch]
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_EQUAL:
+			anim_y_stretch += 0.02
+			_refresh_anim_building_projections()
+			hint_label.text = "施工贴图微调 · 纵轴偏置 [ ]: %.1fpx · 纵轴拉伸 - =: %.2f" % [anim_y_offset, anim_y_stretch]
+			get_viewport().set_input_as_handled()
+			return
 		if event.keycode == KEY_ESCAPE:
 			_exit_build_mode()
 		elif event.keycode == KEY_DELETE and _selected_placed_id > 0:
 			_remove_placed_building(_selected_placed_id)
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		# ---- 松开 ----
 		if not event.pressed and not _dragging_worker_id.is_empty():
-			_finish_worker_drag(event.position)
+			if not _worker_grabbed:
+				# 快速拖动：松开即放置。
+				_finish_worker_drag(event.position)
+			# 提起模式：松开仅停在当前光标处，等下一次左键放置。
 			get_viewport().set_input_as_handled()
 			return
 		if not event.pressed and not _pressed_worker_id.is_empty():
@@ -265,35 +417,62 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if not event.pressed and _dragging_building:
-			_finish_building_drag(event.position)
+			if not _building_grabbed:
+				_finish_building_drag(event.position)
 			get_viewport().set_input_as_handled()
 			return
 		if not event.pressed and _pressed_building_id > 0:
 			_finish_building_short_press()
 			get_viewport().set_input_as_handled()
 			return
+		# ---- 按下 ----
 		if event.pressed and not _is_pointer_over_ui(event.position):
+			# 提起模式：再次左键 = 放置。
+			if not _dragging_worker_id.is_empty() and _worker_grabbed:
+				_finish_worker_drag(event.position)
+				get_viewport().set_input_as_handled()
+				return
+			if _dragging_building and _building_grabbed:
+				_finish_building_drag(event.position)
+				get_viewport().set_input_as_handled()
+				return
 			if not _preview_enabled:
+				# 屏幕精确拾取，优先级：角色 > 建筑 > 装饰 > 道路（同格时角色可拖动）。
+				var picked := _pick_item_at_screen(event.position)
+				var worker_id := _worker_id_from_sprite(picked)
+				if not worker_id.is_empty():
+					_pressed_worker_id = worker_id
+					_pressed_worker_sprite = picked
+					_worker_press_elapsed = 0.0
+					_worker_press_screen_pos = event.position
+					get_viewport().set_input_as_handled()
+					return
 				var building := _get_placed_building_at(grid.world_to_cell(camera.screen_to_world(event.position)))
 				if not building.is_empty():
+					if event.double_click:
+						_toggle_building_active_state(building["id"])
+						get_viewport().set_input_as_handled()
+						return
 					_pressed_building_id = building["id"]
 					_pressed_building_sprite = _placed_buildings.get(_pressed_building_id)
 					_building_press_elapsed = 0.0
+					_building_press_screen_pos = event.position
 					get_viewport().set_input_as_handled()
 					return
-				var display_sprite := _pick_grid_item_at(grid.world_to_cell(camera.screen_to_world(event.position)))
-				var worker_id := _worker_id_from_sprite(display_sprite)
-				if not worker_id.is_empty():
-					_pressed_worker_id = worker_id
-					_pressed_worker_sprite = display_sprite
-					_worker_press_elapsed = 0.0
-					get_viewport().set_input_as_handled()
+				if picked:
+					if event.double_click and picked.has_meta("display_kind") and picked.get_meta("display_kind") in ["tree", "stone", "grass"]:
+						var element_id: String = picked.get_meta("registry_id")
+						var element: Dictionary = _registry.get_element(element_id)
+						if not element.is_empty():
+							mark_auto_resource_collection(element_id)
+						get_viewport().set_input_as_handled()
+						return
+					# 装饰/道路：点击反馈 + 详情。
+					MapItemClickFeedbackClass.play(picked)
+					if picked.has_meta("registry_id"):
+						ui_sound_effects.play_entity_selection()
+					_inspect_at_screen_position(event.position)
 					return
-			var clicked_sprite := _pick_grid_item_at(grid.world_to_cell(camera.screen_to_world(event.position)))
-			if clicked_sprite and not _preview_enabled:
-				MapItemClickFeedbackClass.play(clicked_sprite)
-				_inspect_at_screen_position(event.position)
-				return
 			if _preview_enabled:
 				# Hold the camera still during a build click so edge-scroll cannot shift
 				# the target diamond between preview and placement confirmation.
@@ -306,6 +485,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			camera.set_input_blocked(false)
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		if _dragging_worker_id.is_empty() and not _dragging_building and not _is_pointer_over_ui(event.position):
+			if not _preview_enabled:
+				var picked := _pick_item_at_screen(event.position)
+				if picked and picked.has_meta("display_kind") and picked.get_meta("display_kind") in ["tree", "stone", "grass"]:
+					cancel_resource_collection(picked.get_meta("registry_id"))
+					get_viewport().set_input_as_handled()
+					return
 			_remove_at_screen_position(event.position)
 
 
@@ -328,26 +513,73 @@ func _update_worker_drag(delta: float) -> void:
 	if _pressed_worker_id.is_empty():
 		return
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		# 已抓起由 _unhandled_input 的松开分支处理；此处只兜底未抓起的短按。
 		if not _dragging_worker_id.is_empty():
-			_finish_worker_drag(get_viewport().get_mouse_position())
-		else:
-			_finish_worker_short_press()
+			return
+		_finish_worker_short_press()
 		return
 	if _dragging_worker_id.is_empty():
 		_worker_press_elapsed += delta
+		var mouse_position := get_viewport().get_mouse_position()
+		# 按住即拖动（无延迟）：位移超阈值立即抓起，标记为快速拖动。
+		if mouse_position.distance_to(_worker_press_screen_pos) > DRAG_MOVE_THRESHOLD_PIXELS:
+			if not _worker_manager.begin_drag(_pressed_worker_id):
+				_clear_worker_press()
+				return
+			_dragging_worker_id = _pressed_worker_id
+			_worker_grabbed = false
+			camera.set_input_blocked(true)
+			MousePointerManagerClass.set_drag_active(true)
+			ui_sound_effects.play_entity_drag_start()
+			return
+		# 长按不动：达到时长判定为提起模式（松开后仍跟随，再点放置）。
 		if _worker_press_elapsed < WORKER_DRAG_HOLD_SECONDS:
 			return
 		if not _worker_manager.begin_drag(_pressed_worker_id):
 			_clear_worker_press()
 			return
 		_dragging_worker_id = _pressed_worker_id
+		_worker_grabbed = true
 		camera.set_input_blocked(true)
-	_worker_manager.update_drag(_dragging_worker_id, camera.screen_to_world(get_viewport().get_mouse_position()))
+		MousePointerManagerClass.set_drag_active(true)
+		ui_sound_effects.play_entity_drag_start()
 
 
 func _finish_worker_drag(screen_position: Vector2) -> void:
+	grid.set_worksite_drag_highlight(Vector2i.ZERO, Vector2i.ZERO, false, false)
+	_reset_default_hint()
+	
 	var target_cell := grid.world_to_cell(camera.screen_to_world(screen_position))
-	_worker_manager.end_drag(_dragging_worker_id, target_cell)
+	var placement: Dictionary = grid.get_placement_at(target_cell)
+	if not placement.is_empty():
+		var placement_id: int = int(placement.get("id", -1))
+		var building: Dictionary = _economy.get_building_snapshot(placement_id)
+		var required_workers: int = int(building.get("required_workers", 0))
+		var assigned_workers: int = int(building.get("assigned_workers", 0))
+		if required_workers > 0 and not building.get("is_constructing", false):
+			if assigned_workers < required_workers:
+				if _worker_manager.assign_worker_to_worksite(_dragging_worker_id, placement_id):
+					ui_sound_effects.play_entity_drag_accepted()
+					_show_ui_feedback("已将工人派遣至 %s（岗位：%d/%d）" % [building.get("name", "建筑"), assigned_workers + 1, required_workers])
+					camera.set_input_blocked(false)
+					_clear_worker_press()
+					return
+			else:
+				_worker_manager.cancel_drag(_dragging_worker_id)
+				_show_ui_feedback("%s 岗位已满（%d/%d），无法派遣" % [building.get("name", "建筑"), assigned_workers, required_workers])
+				hint_label.add_theme_color_override("font_color", TownUiTheme.TEXT_DANGER)
+				if ui_sound_effects.has_method("play_entity_action_rejected"):
+					ui_sound_effects.play_entity_action_rejected()
+				else:
+					ui_sound_effects.play_entity_selection()
+				camera.set_input_blocked(false)
+				_clear_worker_press()
+				return
+
+	var drop_result := _worker_manager.end_drag(_dragging_worker_id, target_cell)
+	# Rejected drops restore the worker and remain silent.
+	if drop_result["ok"]:
+		ui_sound_effects.play_entity_drag_accepted()
 	camera.set_input_blocked(false)
 	_clear_worker_press()
 
@@ -356,38 +588,62 @@ func _finish_worker_short_press() -> void:
 	_selected_placed_id = -1
 	if is_instance_valid(_pressed_worker_sprite):
 		MapItemClickFeedbackClass.play(_pressed_worker_sprite)
+		ui_sound_effects.play_entity_selection()
 		hud.show_inspection(_worker_inspection_snapshot(_pressed_worker_id, _pressed_worker_sprite))
 	_clear_worker_press()
 
 
 func _clear_worker_press() -> void:
+	if is_instance_valid(grid):
+		grid.set_worksite_drag_highlight(Vector2i.ZERO, Vector2i.ZERO, false, false)
+	_reset_default_hint()
+	if not _dragging_worker_id.is_empty():
+		_worker_manager.cancel_drag(_dragging_worker_id)
 	_pressed_worker_id = ""
 	_pressed_worker_sprite = null
 	_worker_press_elapsed = 0.0
 	_dragging_worker_id = ""
+	_worker_grabbed = false
+	MousePointerManagerClass.set_drag_active(false)
 
 
 func _update_building_drag(delta: float) -> void:
 	if _pressed_building_id <= 0:
 		return
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-		if _dragging_building:
-			_finish_building_drag(get_viewport().get_mouse_position())
-		else:
+		if not _dragging_building:
 			_finish_building_short_press()
 		return
 	if _dragging_building:
 		return
 	_building_press_elapsed += delta
+	var mouse_position := get_viewport().get_mouse_position()
+	# 按住即拖动（无延迟）：位移超阈值立即进入移动模式，标记为快速拖动。
+	if mouse_position.distance_to(_building_press_screen_pos) > DRAG_MOVE_THRESHOLD_PIXELS:
+		if not _enter_building_move():
+			return
+		_building_grabbed = false
+		return
+	# 长按不动：达到时长判定为提起模式（松开后仍跟随，再点放置）。
 	if _building_press_elapsed < WORKER_DRAG_HOLD_SECONDS:
 		return
+	if not _enter_building_move():
+		return
+	_building_grabbed = true
+
+
+## 进入建筑移动模式（抓取跟随）。成功返回 true；失败已清理按压状态。
+func _enter_building_move() -> bool:
 	_selected_placed_id = _pressed_building_id
 	_begin_selected_building_move()
 	if _moving_placement_id != _pressed_building_id:
 		_clear_building_press()
-		return
+		return false
 	_dragging_building = true
 	camera.set_input_blocked(true)
+	MousePointerManagerClass.set_drag_active(true)
+	ui_sound_effects.play_entity_drag_start()
+	return true
 
 
 func _finish_building_drag(screen_position: Vector2) -> void:
@@ -400,6 +656,7 @@ func _finish_building_short_press() -> void:
 	_selected_placed_id = _pressed_building_id
 	if is_instance_valid(_pressed_building_sprite):
 		MapItemClickFeedbackClass.play(_pressed_building_sprite)
+		ui_sound_effects.play_entity_selection()
 	_clear_building_press()
 
 
@@ -408,6 +665,7 @@ func _clear_building_press() -> void:
 	_pressed_building_sprite = null
 	_building_press_elapsed = 0.0
 	_dragging_building = false
+	_building_grabbed = false
 
 
 func _worker_id_from_sprite(sprite: Sprite2D) -> String:
@@ -473,6 +731,7 @@ func _setup_background() -> void:
 func _setup_world_grid() -> void:
 	# Logical (0,0) is the village centre; coordinates expand equally in every direction.
 	grid.z_index = -3
+	preview.z_index = WORLD_DEPTH_PREVIEW_Z_INDEX
 	grid.world_origin = Vector2.ZERO
 	grid.configure(camera, BuildGridClass.DEFAULT_CELL_SIZE)
 	var world_bounds := grid.get_world_bounds()
@@ -492,23 +751,50 @@ func _setup_worker_system() -> void:
 	_worker_manager = WorkerManagerClass.new()
 	_worker_manager.name = "WorkerManager"
 	add_child(_worker_manager)
-	_worker_manager.configure(grid, _economy, _road_traffic_tracker, _road_network, self)
+	_worker_manager.configure(grid, _economy, _road_traffic_tracker, _road_network, self, Callable(self, "_town_square_center_cell"), Callable(self, "_worker_render_z_index"))
 	_economy.kitchen_supply_needed.connect(_worker_manager.request_kitchen_supply)
 	_worker_manager.assignments_changed.connect(_refresh_worksite_status_plates)
 	_worker_manager.worker_cells_changed.connect(_sync_role_cell_highlights)
-	# 脏检查节流：经济 tick 等高频变更只标脏，每 5 秒统一落盘一次。
+	_recruitment_dialog = WorkerRecruitmentDialogClass.new()
+	_recruitment_dialog.name = "WorkerRecruitmentDialog"
+	_recruitment_dialog.visible = false
+	hud.add_child(_recruitment_dialog)
+	_recruitment_dialog.recruitment_requested.connect(_on_recruitment_requested)
+	# 周期存档：高频变动（工人位置、经济 tick 等）只标脏，每 5 分钟统一全量落盘一次；
+	# 低频关键事务（放置/删除/升级/修路等）仍即时落盘。
 	_save_timer = Timer.new()
-	_save_timer.wait_time = 5.0
+	_save_timer.wait_time = 300.0
 	_save_timer.timeout.connect(_save_world_if_dirty)
 	add_child(_save_timer)
 	_save_timer.start()
+	_resource_stock_save_timer = Timer.new()
+	_resource_stock_save_timer.wait_time = RESOURCE_STOCK_SAVE_DEBOUNCE_SECONDS
+	_resource_stock_save_timer.one_shot = true
+	_resource_stock_save_timer.timeout.connect(_flush_pending_resource_stock)
+	add_child(_resource_stock_save_timer)
 
 
 ## 统一落盘入口：注册表脏标记是唯一的"需要写盘"判据。
 func _save_world_if_dirty() -> void:
 	if _registry == null:
 		return
+	_mark_game_meta_dirty()
 	_registry.save_if_dirty(save_path)
+
+
+## 部分采集只重启尾沿计时器；连续库存变化共用下一次注册表原子写。
+func _queue_resource_stock_save() -> void:
+	_resource_stock_save_timer.start()
+
+
+func _flush_pending_resource_stock() -> void:
+	if _registry != null:
+		_registry.save_if_dirty(save_path)
+
+
+## 场景正常卸载前提交尚未到期的库存脏数据，保证随后重载看到最终存量。
+func _exit_tree() -> void:
+	_flush_pending_resource_stock()
 
 
 ## 游戏状态（经济账本 + 建筑状态 + 工位/交通）作为元数据槽写入注册表文档，
@@ -533,11 +819,20 @@ func _persist_game_meta() -> Dictionary:
 		if save_id.is_empty():
 			continue
 		worksites[save_id] = worker_state["worksites"][id_key]
+	# 工人按稳定 worker_id 持久化：plaza_cell 是归属落点，cell 为周期存档时的实时位置；
+	# 任务状态跨会话不保留，恢复后统一归为空闲并落在最后存档的位置。
+	var workers: Dictionary = {}
+	for worker_id in _worker_manager.get_worker_ids():
+		var snapshot := _worker_manager.get_worker_snapshot(worker_id)
+		var plaza: Vector2i = snapshot["plaza_cell"]
+		var cell: Vector2i = snapshot["cell"]
+		workers[worker_id] = {"plaza_cell": [plaza.x, plaza.y], "cell": [cell.x, cell.y], "display_name": str(snapshot.get("display_name", ""))}
 	var metadata := {
 		"resources": economy_state["resources"],
 		"tick_count": economy_state["tick_count"],
 		"buildings": buildings,
 		"worksites": worksites,
+		"workers": workers,
 		"traffic": worker_state["traffic"],
 		"town_square_save_id": _town_square_save_id,
 	}
@@ -563,6 +858,48 @@ func _building_save_id(placement_id: int) -> String:
 	return ""
 
 
+func _toggle_building_active_state(placement_id: int) -> void:
+	var placement := grid.get_placement(placement_id)
+	if placement.is_empty():
+		return
+	if placement_id == _town_square_placement_id:
+		_show_ui_feedback("主广场不支持闲置")
+		return
+		
+	var metadata: Dictionary = placement.get("metadata", {})
+	var definition_index := int(metadata.get("definition_index", -1))
+	if definition_index < 0:
+		return
+	var catalog: Dictionary = EconomyClass.BUILDING_CATALOG[definition_index]
+	if int(catalog.get("required_workers", 0)) <= 0:
+		_show_ui_feedback("该建筑不需要工人，无需调整状态")
+		return
+		
+	var is_paused := bool(metadata.get("is_paused", false))
+	is_paused = not is_paused
+	
+	placement["metadata"]["is_paused"] = is_paused
+	var save_id := _building_save_id(placement_id)
+	if not save_id.is_empty():
+		_registry.update(save_id, {"metadata": placement["metadata"]})
+	_mark_game_meta_dirty()
+	
+	if is_paused:
+		_worker_manager.remove_worksite(placement_id)
+		_show_ui_feedback("已闲置该建筑，自动清空工人")
+	else:
+		var entry_cell: Vector2i = placement["origin"] + placement["size"]
+		if _worker_manager.is_walkable_cell(entry_cell):
+			_worker_manager.add_worksite(placement_id, entry_cell, int(catalog["required_workers"]))
+			_show_ui_feedback("已将建筑重新加入招募队列")
+		else:
+			_show_ui_feedback("入口被阻塞，无法恢复工作")
+			placement["metadata"]["is_paused"] = true
+			
+	if _selected_placed_id == placement_id:
+		hud.show_inspection(_building_inspection_snapshot(placement))
+
+
 ## 经济与工位状态变化后的统一持久化钩子：由调用点在一次完整事务成功后触发。
 func _mark_game_meta_dirty() -> void:
 	_persist_game_meta()
@@ -570,7 +907,7 @@ func _mark_game_meta_dirty() -> void:
 
 ## The opening square uses only required catalog assets: no placeholder may replace them.
 func _setup_town_square() -> bool:
-	if _assets["role"].size() < TOWN_SQUARE_WORKER_CELLS.size():
+	if _assets["role"].is_empty():
 		push_error("main scene: town-square assets are incomplete")
 		return false
 	var definition: Dictionary = EconomyClass.BUILDING_CATALOG[TOWN_SQUARE_BUILDING_INDEX]
@@ -604,11 +941,53 @@ func _setup_town_square() -> bool:
 	return true
 
 
+func _is_cell_inside_town_square(cell: Vector2i) -> bool:
+	var placement := get_town_square_placement()
+	var origin := TOWN_SQUARE_ORIGIN
+	var size := TOWN_SQUARE_FOOTPRINT
+	if not placement.is_empty():
+		origin = placement.get("origin", TOWN_SQUARE_ORIGIN)
+		size = placement.get("size", TOWN_SQUARE_FOOTPRINT)
+	return cell.x >= origin.x and cell.x < origin.x + size.x and cell.y >= origin.y and cell.y < origin.y + size.y
+
+
+func _get_town_square_worker_spawn_cell(index: int = 0) -> Vector2i:
+	var placement := get_town_square_placement()
+	var origin := TOWN_SQUARE_ORIGIN
+	var size := TOWN_SQUARE_FOOTPRINT
+	if not placement.is_empty():
+		origin = placement.get("origin", TOWN_SQUARE_ORIGIN)
+		size = placement.get("size", TOWN_SQUARE_FOOTPRINT)
+
+	var base_cell: Vector2i = TOWN_SQUARE_WORKER_CELLS[index % TOWN_SQUARE_WORKER_CELLS.size()]
+	var candidate_cell := origin + (base_cell - TOWN_SQUARE_ORIGIN)
+
+	if not _is_cell_inside_town_square(candidate_cell) and (not is_instance_valid(_worker_manager) or _worker_manager.is_walkable_cell(candidate_cell)):
+		return candidate_cell
+
+	for cell in TOWN_SQUARE_WORKER_CELLS:
+		var c := origin + (cell - TOWN_SQUARE_ORIGIN)
+		if not _is_cell_inside_town_square(c) and (not is_instance_valid(_worker_manager) or _worker_manager.is_walkable_cell(c)):
+			return c
+
+	if is_instance_valid(_worker_manager):
+		return _worker_manager.get_construction_entry_cell(origin, size)
+	return origin + Vector2i(size.x, size.y)
+
+
 ## 生成一名工人精灵并登记到 WorkerManager；开局与存档恢复共用同一入口。
-func _spawn_worker(worker_id: String, texture_index: int, cell: Vector2i) -> void:
-	var worker_sprite := _add_role(_assets["role"][texture_index % _assets["role"].size()], grid.footprint_anchor(cell, Vector2i.ONE))
+func _spawn_worker(worker_id: String, texture_index: int, cell: Vector2i, display_name: String = "") -> void:
+	if _is_cell_inside_town_square(cell):
+		cell = _get_town_square_worker_spawn_cell(texture_index)
+	var worker_sprite := _add_role(_assets["role"][texture_index % _assets["role"].size()], grid.cell_to_world_center(cell))
 	worker_sprite.set_meta("worker_id", worker_id)
-	_worker_manager.register_worker(worker_id, worker_sprite, cell)
+	worker_sprite.set_meta("walk_frames_front", _assets["role_walk_front"])
+	worker_sprite.set_meta("walk_frames_back", _assets["role_walk_back"])
+	worker_sprite.set_meta("idle_frames", _assets["role_idle"])
+	if display_name.is_empty():
+		display_name = WorkerNamePool.get_random_name()
+	_worker_manager.register_worker(worker_id, worker_sprite, cell, display_name)
+
 
 
 ## 存档驱动的世界恢复：数据是唯一权威，视觉节点全部按注册表记录重建。
@@ -648,9 +1027,19 @@ func _restore_from_registry() -> bool:
 		if texture == null:
 			push_error("main scene: restore building asset missing: %s" % element.get("asset_id", ""))
 			return false
-		var sprite := _add_building(texture, origin, footprint)
+		var is_constructing := bool(element.get("metadata", {}).get("is_constructing", false))
+		var sprite := _add_building(texture, origin, footprint, is_constructing)
 		sprite.set_meta("placement_id", placed_id)
 		_placed_buildings[placed_id] = sprite
+		if is_constructing:
+			var meta: Dictionary = grid.get_placement(placed_id).get("metadata", {})
+			meta["is_constructing"] = true
+			meta["build_cost"] = metadata.get("build_cost", definition.get("cost", {}).duplicate())
+			meta["delivered_materials"] = metadata.get("delivered_materials", {})
+			meta["materials_complete"] = metadata.get("materials_complete", false)
+			meta["construction_progress"] = float(metadata.get("construction_progress", 0.0))
+			meta["real_texture_path"] = str(element.get("asset_id", ""))
+			_worker_manager.add_construction_task(placed_id, origin, footprint, self)
 		if str(element["id"]) == _town_square_save_id:
 			_town_square_placement_id = placed_id
 		elif saved_buildings.has(str(element["id"])):
@@ -695,11 +1084,16 @@ func _restore_from_registry() -> bool:
 			continue
 		if worksites.has(str(placement_id)):
 			continue
+		if placement.get("metadata", {}).get("is_paused", false):
+			continue
 		var entry_cell: Vector2i = placement["origin"] + placement["size"]
 		if _worker_manager.is_walkable_cell(entry_cell):
 			_worker_manager.add_worksite(placement_id, entry_cell, int(catalog["required_workers"]))
 	# 5) 生产建筑补齐状态牌（与 _register_new_worksite 的视觉部分一致）。
 	for placement_id in _placed_buildings:
+		var placement: Dictionary = grid.get_placement(placement_id)
+		if placement.get("metadata", {}).get("is_constructing", false):
+			continue
 		var building := _economy.get_building_snapshot(placement_id)
 		if int(building.get("required_workers", 0)) <= 0 or (building.get("output_per_second", {}) as Dictionary).is_empty():
 			continue
@@ -708,13 +1102,22 @@ func _restore_from_registry() -> bool:
 		building_layer.add_child(plate)
 		plate.configure(sprite, _economy, placement_id)
 		_worksite_status_plates[placement_id] = plate
-	# 6) 工人：按稳定 worker_id 重建在各自 plaza_cell，任务状态归为空闲。
-	var worker_elements: Array = _registry.elements_by_kind("worker", SCENARIO_ID)
-	worker_elements.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a["id"]) < str(b["id"]))
+	# 6) 工人：优先读元数据槽的 workers 表；旧存档没有时按开局配置补齐 5 人。
+	var saved_workers: Dictionary = game_meta.get("workers", {})
+	if saved_workers.is_empty():
+		saved_workers = {}
+		for index in TOWN_SQUARE_WORKER_CELLS.size():
+			var plaza: Vector2i = TOWN_SQUARE_WORKER_CELLS[index]
+			saved_workers["worker-%d" % (index + 1)] = {"plaza_cell": [plaza.x, plaza.y]}
+	var worker_ids: Array = saved_workers.keys()
+	worker_ids.sort()
 	var texture_index := 0
-	for element in worker_elements:
-		var cell_data: Array = element["cell"]
-		_spawn_worker(str(element.get("metadata", {}).get("worker_id", element["id"].get_file())), texture_index, Vector2i(int(cell_data[0]), int(cell_data[1])))
+	for worker_id in worker_ids:
+		# 优先恢复到最后存档的实时位置；旧档没有 cell 字段时退回 plaza 落点。
+		var worker_data: Dictionary = saved_workers[worker_id]
+		var worker_cell: Array = worker_data.get("cell", worker_data["plaza_cell"])
+		var display_name: String = str(worker_data.get("display_name", ""))
+		_spawn_worker(str(worker_id), texture_index, Vector2i(int(worker_cell[0]), int(worker_cell[1])), display_name)
 		texture_index += 1
 	hud.bind_worker_manager(_worker_manager)
 	_sync_role_cell_highlights(_worker_manager.get_highlight_cells())
@@ -783,10 +1186,21 @@ func _register_building_element(arg1, arg2, arg3, arg4, arg5 = "") -> void:
 		save_id = "main.building.b%03d" % _next_building_save_index()
 		_mark_game_meta_dirty()
 		_save_world_if_dirty()
+	var placement: Dictionary = grid.get_placement(placement_id)
+	var meta: Dictionary = placement.get("metadata", {})
 	_register_world_element(save_id, "building", origin, grid.footprint_anchor(origin, footprint), {
 		"footprint": footprint,
 		"asset_id": BUILDING_ASSET_PATHS[definition_index] if definition_index >= 0 and definition_index < PLAYER_BUILDING_COUNT else "",
-		"metadata": {"name": building_name, "definition_index": definition_index, "placement_id": placement_id},
+		"metadata": {
+			"name": building_name,
+			"definition_index": definition_index,
+			"placement_id": placement_id,
+			"is_constructing": bool(meta.get("is_constructing", false)),
+			"build_cost": meta.get("build_cost", {}),
+			"delivered_materials": meta.get("delivered_materials", {}),
+			"materials_complete": meta.get("materials_complete", false),
+			"construction_progress": float(meta.get("construction_progress", 0.0)),
+		},
 	})
 
 
@@ -816,8 +1230,8 @@ func _next_building_save_index() -> int:
 	return highest + 1
 
 
-## 工人格变化 → 按索引对齐 role_<index> 小地图条目（transient，数量随 WorkerManager 变动）；
-## 同时把落盘的 worker 元素同步到当前格，保持存档里的位置最新。
+## 工人格变化 → 按索引对齐 role_<index> 小地图条目（transient，数量随 WorkerManager 变动）。
+## 工人的持久化记录走元数据槽 workers 表（plaza_cell），此处不再单独写 worker 元素。
 func _sync_worker_registry_cells(cells: Array) -> void:
 	for index in cells.size():
 		var cell: Vector2i = cells[index]
@@ -825,18 +1239,6 @@ func _sync_worker_registry_cells(cells: Array) -> void:
 	for index in range(cells.size(), _registered_role_count):
 		_registry.remove("role_%d" % index)
 	_registered_role_count = cells.size()
-	for element in _registry.elements_by_kind("worker", SCENARIO_ID):
-		_sync_persisted_worker_cell(str(element.get("metadata", {}).get("worker_id", "")))
-
-
-func _sync_persisted_worker_cell(worker_id: String) -> void:
-	var snapshot := _worker_manager.get_worker_snapshot(worker_id)
-	if snapshot.is_empty():
-		return
-	var cell: Vector2i = snapshot["cell"]
-	_register_world_element("main.worker.%s" % worker_id, "worker", cell, grid.cell_to_world_center(cell), {
-		"metadata": {"worker_id": worker_id},
-	})
 
 
 func _on_worker_road_built(cell: Vector2i) -> void:
@@ -903,6 +1305,9 @@ func _load_or_generate_decorations() -> bool:
 		_restore_decorations()
 		if _ensure_fruit_tree_states() or _ensure_resource_node_states():
 			_registry.save_if_dirty(save_path)
+		# Migration writes must finish before consumers query the incremental index.
+		_resource_nodes.rebuild_index()
+		_sync_gather_mark_icons()
 		return true
 	if load_result["loaded"]:
 		_registry.clear()
@@ -910,6 +1315,7 @@ func _load_or_generate_decorations() -> bool:
 	var save_result: Dictionary = _registry.save(save_path)
 	if not save_result["ok"]:
 		push_error("main scene: unable to save generated world: %s" % save_result["reason"])
+	_resource_nodes.rebuild_index()
 	return false
 
 
@@ -980,6 +1386,9 @@ func _generate_decorations() -> void:
 
 
 func _register_decoration(index: int, kind: String, asset_id: String, cell: Vector2i) -> void:
+	var resource_key := _resource_key_for_decoration("main.decoration.%03d" % (index + 1), kind)
+	var capacity := _get_default_resource_capacity(kind, resource_key, asset_id)
+	var is_food := (kind == "grass" or resource_key == "food" or asset_id.ends_with("item-005.png"))
 	var result: Dictionary = _registry.register({
 		"id": "main.decoration.%03d" % (index + 1),
 		"scenario": SCENARIO_ID,
@@ -991,9 +1400,9 @@ func _register_decoration(index: int, kind: String, asset_id: String, cell: Vect
 			"display_kind": kind,
 			"footprint": "none",
 			"generated": true,
-			"crop_remaining": FRUIT_CROP_PER_TREE if kind == "tree" else 0,
-			"resource_key": _resource_key_for_decoration("main.decoration.%03d" % (index + 1), kind),
-			"resource_remaining": GENERIC_RESOURCE_PER_NODE,
+			"crop_remaining": FOOD_RESOURCE_CAPACITY if (kind == "tree" or is_food) else 0,
+			"resource_key": resource_key,
+			"resource_remaining": capacity,
 			"gather_marked": false,
 		},
 	})
@@ -1014,11 +1423,48 @@ func _restore_decorations() -> void:
 
 
 func _add_registered_decoration(element_id: String, kind: String, asset_id: String, cell: Vector2i) -> void:
-	var sprite := _add_decoration(load(asset_id) as Texture2D, grid.footprint_anchor(cell, Vector2i.ONE))
+	var sprite := _add_decoration(load(asset_id) as Texture2D, grid.footprint_anchor(cell, Vector2i.ONE), cell)
 	sprite.set_meta("registry_id", element_id)
 	sprite.set_meta("display_kind", kind)
 	sprite.set_meta("grid_cell", cell)
 	sprite.set_meta("inspection", _decoration_inspection_snapshot(element_id, sprite.texture, cell))
+
+
+## 资源点采集标记状态图标：锚定在装饰精灵正上方，与生产建筑状态牌同一世界层级。
+func _sync_gather_mark_icon(element_id: String, sprite: Sprite2D, marked: bool) -> void:
+	var existing: GatherMarkStatusIcon = _gather_mark_icons.get(element_id)
+	if not marked:
+		if is_instance_valid(existing):
+			existing.queue_free()
+		_gather_mark_icons.erase(element_id)
+		return
+	if is_instance_valid(existing):
+		return
+	# 多个资源点同时被标记时同名节点会被自动改名，name 仅作类型标识用，需在 add_child 后设置。
+	var icon := GatherMarkStatusIconClass.new()
+	icon.position = sprite.position + Vector2(0.0, -sprite.texture.get_height() * sprite.scale.y - 50.0)
+	# force_readable_name=true 保持设置的原始 name，避免自动追加序号。
+	decoration_layer.add_child(icon, true)
+	icon.z_index = sprite.z_index + GRID_DEPTH_HALF_STEP_Z_STRIDE
+	icon.name = "GatherMarkIcon"
+	_gather_mark_icons[element_id] = icon
+
+
+func _sync_gather_mark_icons() -> void:
+	var marked_ids := {}
+	for element_id in _resource_nodes.marked_ids():
+		marked_ids[element_id] = true
+	for child in decoration_layer.get_children():
+		if child is Sprite2D and child.has_meta("registry_id"):
+			var element_id := str(child.get_meta("registry_id"))
+			_sync_gather_mark_icon(element_id, child, marked_ids.has(element_id))
+	# 清理已移除装饰残留的图标。
+	for element_id in _gather_mark_icons.keys():
+		if not marked_ids.has(element_id):
+			var icon: GatherMarkStatusIcon = _gather_mark_icons[element_id]
+			if is_instance_valid(icon):
+				icon.queue_free()
+			_gather_mark_icons.erase(element_id)
 
 
 ## Tree crop is a persisted world resource. Existing saves acquire the first harvest
@@ -1027,11 +1473,13 @@ func _ensure_fruit_tree_states() -> bool:
 	var changed := false
 	for element in get_decoration_snapshot():
 		var metadata: Dictionary = element.get("metadata", {})
-		if metadata.get("display_kind", "") != "tree" or metadata.has("crop_remaining"):
+		if metadata.get("display_kind", "") != "tree":
 			continue
-		metadata["crop_remaining"] = FRUIT_CROP_PER_TREE
-		_registry.update(element["id"], {"metadata": metadata})
-		changed = true
+		var old_crop: int = int(metadata.get("crop_remaining", -1))
+		if old_crop < 0 or old_crop == 20:
+			metadata["crop_remaining"] = FRUIT_CROP_PER_TREE
+			_registry.update(element["id"], {"metadata": metadata})
+			changed = true
 	return changed
 
 
@@ -1045,19 +1493,57 @@ func _ensure_resource_node_states() -> bool:
 		if resource_key.is_empty():
 			continue
 		var element_changed := false
-		if not metadata.has("resource_key"):
+		if metadata.get("resource_key", "") != resource_key:
 			metadata["resource_key"] = resource_key
 			element_changed = true
-		if not metadata.has("resource_remaining"):
-			metadata["resource_remaining"] = GENERIC_RESOURCE_PER_NODE
+		var asset_id := str(element.get("asset_id", ""))
+		var target_capacity := _get_default_resource_capacity(kind, resource_key, asset_id)
+		var old_rem: int = int(metadata.get("resource_remaining", -1))
+		if old_rem < 0 or old_rem == 20:
+			metadata["resource_remaining"] = target_capacity
 			element_changed = true
 		if not metadata.has("gather_marked"):
 			metadata["gather_marked"] = false
+			element_changed = true
+		# 兼容旧存档：清理"已标记但已耗尽"的残留标记（旧版采集不清标记所致）。
+		if metadata.get("gather_marked", false) and int(metadata.get("resource_remaining", 0)) <= 0:
+			metadata["gather_marked"] = false
+			metadata["gather_mark_auto"] = false
 			element_changed = true
 		if element_changed:
 			_registry.update(element["id"], {"metadata": metadata})
 			changed = true
 	return changed
+
+
+func _get_default_resource_capacity(kind: String, resource_key: String, asset_id: String = "") -> int:
+	if resource_key == "food" or kind == "grass" or asset_id.ends_with("item-005.png"):
+		return FOOD_RESOURCE_CAPACITY
+	if kind == "tree" or resource_key == "wood":
+		return TREE_RESOURCE_CAPACITY
+	if kind == "stone" or STONE_RESOURCE_KEYS.has(resource_key):
+		return STONE_RESOURCE_CAPACITY
+	return 1000
+
+
+func _remove_decoration_element(element_id: String) -> bool:
+	var removal: Dictionary = _registry.remove(element_id)
+	if not removal["ok"]:
+		return false
+	_registry.save_if_dirty(save_path)
+	_remove_resource_visual(element_id)
+	return true
+
+
+## Depleted generic resources have already been removed and persisted before visual teardown.
+func _remove_resource_visual(element_id: String) -> void:
+	for child in decoration_layer.get_children():
+		if child is Sprite2D and str(child.get_meta("registry_id", "")) == element_id:
+			child.queue_free()
+	_sync_gather_mark_icon(element_id, null, false)
+	if element_id == _selected_resource_element_id:
+		_selected_resource_element_id = ""
+		hud.clear_inspection()
 
 
 func _resource_key_for_decoration(element_id: String, kind: String) -> String:
@@ -1074,172 +1560,242 @@ func _resource_key_for_decoration(element_id: String, kind: String) -> String:
 
 ## Discrete worker task lookup. The worker manager calls this only when a mark is made or a task ends.
 func find_nearest_marked_resource(origin: Vector2i, excluded_resource_ids: Dictionary = {}) -> Dictionary:
-	var nearest := {}
-	var nearest_distance := 1 << 30
-	for element in get_decoration_snapshot():
-		var metadata: Dictionary = element.get("metadata", {})
-		if excluded_resource_ids.has(element["id"]) or not metadata.get("gather_marked", false) or int(metadata.get("resource_remaining", 0)) <= 0:
-			continue
-		var resource_key := str(metadata.get("resource_key", ""))
-		if not EconomyClass.RESOURCE_NAMES.has(resource_key):
-			continue
-		var cell_data: Array = element["cell"]
-		var cell := Vector2i(int(cell_data[0]), int(cell_data[1]))
-		var distance := absi(cell.x - origin.x) + absi(cell.y - origin.y)
-		if distance < nearest_distance or (distance == nearest_distance and (nearest.is_empty() or str(element["id"]) < str(nearest["id"]))):
-			nearest = {"id": element["id"], "cell": cell, "resource_key": resource_key}
-			nearest_distance = distance
-	return nearest
+	return _resource_nodes.find_nearest_marked(origin, excluded_resource_ids)
 
 
-## Generic source stock is independent from fruit crop stock and must persist before cargo changes hands.
+## WorkerManager 任务调度器查询：已标记资源点 id 列表，供 gather 任务入队与失效清理。
+func marked_ids() -> Array[String]:
+	return _resource_nodes.marked_ids()
+
+
+## WorkerManager 任务调度器查询：资源点快照，供 gather 任务派发定位。
+## 命名为 get_resource_node：旧名 get_node 会遮蔽 Node 原生方法，Godot 4.7 直接解析报错。
+func get_resource_node(node_id: String) -> Dictionary:
+	return _resource_nodes.get_node(node_id)
+
+
+## Generic source stock stays authoritative in the dirty registry; partial changes debounce, depletion commits now.
 func harvest_marked_resource(element_id: String, capacity: int) -> Dictionary:
-	for element in get_decoration_snapshot():
-		if element["id"] != element_id:
-			continue
-		var original_metadata: Dictionary = element.get("metadata", {}).duplicate()
-		var metadata := original_metadata.duplicate()
-		var resource_key := str(metadata.get("resource_key", ""))
-		var remaining := int(metadata.get("resource_remaining", 0))
-		if not metadata.get("gather_marked", false) or remaining <= 0 or capacity <= 0 or not EconomyClass.RESOURCE_NAMES.has(resource_key):
+	var element: Dictionary = _registry.get_element(element_id)
+	if element.is_empty():
+		return {"ok": false, "amount": 0}
+	var original_metadata: Dictionary = element.get("metadata", {}).duplicate()
+	var resource_key := str(original_metadata.get("resource_key", ""))
+	var remaining := int(original_metadata.get("resource_remaining", 0))
+	if not original_metadata.get("gather_marked", false) or remaining <= 0 or capacity <= 0 or not EconomyClass.RESOURCE_NAMES.has(resource_key):
+		return {"ok": false, "amount": 0}
+	var amount := mini(remaining, capacity)
+	if amount >= remaining:
+		# Depletion is a single remove-and-save transaction; no second registry write follows.
+		var removal: Dictionary = _registry.remove(element_id)
+		if not removal["ok"] or not _registry.save_if_dirty(save_path)["ok"]:
+			if removal.get("ok", false):
+				_registry.register(element)
 			return {"ok": false, "amount": 0}
-		var amount := mini(remaining, capacity)
-		metadata["resource_remaining"] = remaining - amount
-		var update: Dictionary = _registry.update(element_id, {"metadata": metadata})
-		if not update["ok"] or not _registry.save_if_dirty(save_path)["ok"]:
-			_registry.update(element_id, {"metadata": original_metadata})
-			return {"ok": false, "amount": 0}
-		if element_id == _selected_resource_element_id:
-			_refresh_selected_resource_inspection()
-		return {"ok": true, "amount": amount, "resource_key": resource_key, "remaining": remaining - amount}
-	return {"ok": false, "amount": 0}
+		_worker_manager.cancel_marked_resource_task(element_id)
+		_remove_resource_visual(element_id)
+		_auto_gather.queue_resource(resource_key)
+		return {"ok": true, "amount": amount, "resource_key": resource_key, "remaining": 0}
+	var metadata := original_metadata.duplicate()
+	metadata["resource_remaining"] = remaining - amount
+	if not _registry.update(element_id, {"metadata": metadata})["ok"]:
+		return {"ok": false, "amount": 0}
+	_queue_resource_stock_save()
+	if element_id == _selected_resource_element_id:
+		_refresh_selected_resource_inspection()
+	return {"ok": true, "amount": amount, "resource_key": resource_key, "remaining": remaining - amount}
 
 
 func toggle_resource_collection(element_id: String) -> bool:
-	return _set_gather_mark(element_id, true, true)
-
-
-## 库存低于下限 → 自动标记该类型的未认领资源点；回到上限 → 取消自动标记并中止对应采集。
-## 手动标记（auto=false）不受上限取消影响。带源标志的写入共用同一事务与持久化。
-func _apply_auto_gather(snapshot: Dictionary) -> void:
-	var marks_changed := false
-	for resource_key in EconomyClass.RESOURCE_NAMES:
-		var stock := int(snapshot.get(resource_key, 0))
-		if _auto_gather_keys.get(resource_key, false):
-			if stock >= AUTO_GATHER_HIGH_STOCK:
-				_auto_gather_keys.erase(resource_key)
-				marks_changed = _unmark_auto_gathered(resource_key) or marks_changed
-		elif stock < AUTO_GATHER_LOW_STOCK:
-			_auto_gather_keys[resource_key] = true
-			marks_changed = _mark_available_resources(resource_key) or marks_changed
-	if marks_changed:
-		_registry.save_if_dirty(save_path)
-		_worker_manager.assign_marked_resource_tasks()
-
-
-func _mark_available_resources(resource_key: String) -> bool:
-	var changed := false
-	for element in get_decoration_snapshot():
-		var metadata: Dictionary = element.get("metadata", {})
-		if str(metadata.get("resource_key", "")) != resource_key or int(metadata.get("resource_remaining", 0)) <= 0:
-			continue
-		changed = _set_gather_mark(str(element["id"]), true, false) or changed
-	return changed
-
-
-func _unmark_auto_gathered(resource_key: String) -> bool:
-	var changed := false
-	for element in get_decoration_snapshot():
-		var metadata: Dictionary = element.get("metadata", {})
-		if str(metadata.get("resource_key", "")) != resource_key or not metadata.get("gather_marked", false) or not metadata.get("gather_mark_auto", false):
-			continue
-		if _set_gather_mark(str(element["id"]), false, false):
-			_worker_manager.cancel_marked_resource_task(str(element["id"]))
-			changed = true
-	return changed
-
-
-## 写入 gather_marked/gather_mark_auto 并落注册表；未真正改动时返回 false 且不触发持久化。
-func _set_gather_mark(element_id: String, marked: bool, manual: bool) -> bool:
-	for element in get_decoration_snapshot():
-		if element["id"] != element_id:
-			continue
-		var metadata: Dictionary = element.get("metadata", {}).duplicate()
-		if not EconomyClass.RESOURCE_NAMES.has(str(metadata.get("resource_key", ""))) or int(metadata.get("resource_remaining", 0)) <= 0:
-			return false
-		var auto := bool(metadata.get("gather_mark_auto", false))
-		if marked:
-			if metadata.get("gather_marked", false):
-				# 已标记不覆盖既有来源：手动标记优先，避免被自动标记降级。
-				return false
-			metadata["gather_marked"] = true
-			metadata["gather_mark_auto"] = not manual
-		else:
-			if not metadata.get("gather_marked", false):
-				return false
-			metadata["gather_marked"] = false
-			metadata["gather_mark_auto"] = false
-		var update: Dictionary = _registry.update(element_id, {"metadata": metadata})
-		if not update["ok"]:
-			return false
+	if _persist_gather_mark_change(element_id, true, true):
+		_worker_manager.mark_dispatch_pending()
+		_sync_gather_mark_icons()
+		if element_id == _selected_resource_element_id:
+			_refresh_selected_resource_inspection()
 		return true
 	return false
 
 
+func mark_auto_resource_collection(element_id: String) -> bool:
+	if _persist_gather_mark_change(element_id, true, false):
+		_worker_manager.mark_dispatch_pending()
+		_sync_gather_mark_icons()
+		if element_id == _selected_resource_element_id:
+			_refresh_selected_resource_inspection()
+		return true
+	return false
+
+
+## 取消资源点采集标记：手动/自动标记均可取消，已认领的工人任务同步中止。
+func cancel_resource_collection(element_id: String) -> bool:
+	if not _persist_gather_mark_change(element_id, false, true):
+		return false
+	# Worker state changes only after the registry write commits.
+	_worker_manager.cancel_marked_resource_task(element_id)
+	_sync_gather_mark_icons()
+	if element_id == _selected_resource_element_id:
+		_refresh_selected_resource_inspection()
+	return true
+
+
+func _apply_auto_gather(snapshot: Dictionary) -> void:
+	_auto_gather.apply_snapshot(snapshot)
+
+
+func _town_square_center_cell() -> Vector2i:
+	var placement := get_town_square_placement()
+	if not placement.is_empty():
+		var origin: Vector2i = placement["origin"]
+		var size: Vector2i = placement["size"]
+		if is_instance_valid(_worker_manager):
+			return _worker_manager.get_construction_entry_cell(origin, size)
+		return origin + Vector2i(size.x / 2, size.y / 2)
+	return Vector2i.ZERO
+
+
+## Isometric ground depth is projected Y: increasing x + y is closer to the camera.
+## Static footprints use their exact grid centre in twice-depth units, so even footprints have no truncation bias.
+## Workers use their actual or live drag target cell and win only an exact static-depth tie.
+func _worker_render_z_index(cell: Vector2i) -> int:
+	return _grid_depth_z_index(cell, GRID_DEPTH_WORKER_TIE_BREAK)
+
+
+func _grid_depth_z_index(cell: Vector2i, tie_break: int) -> int:
+	return _depth_z_index(_cell_depth_twice(cell), tie_break)
+
+
+func _cell_depth_twice(cell: Vector2i) -> int:
+	return (cell.x + cell.y) * 2
+
+
+func _footprint_depth_twice(origin: Vector2i, footprint: Vector2i) -> int:
+	return (origin.x + origin.y) * 2 + footprint.x - 1 + footprint.y - 1
+
+
+func _depth_z_index(depth_twice: int, tie_break: int) -> int:
+	return WORLD_DEPTH_Z_BASE + depth_twice * GRID_DEPTH_HALF_STEP_Z_STRIDE + tie_break
+
+
+func _footprint_render_z_index(origin: Vector2i, footprint: Vector2i) -> int:
+	return _depth_z_index(_footprint_depth_twice(origin, footprint), GRID_DEPTH_STATIC_TIE_BREAK)
+
+
+func _apply_static_render_depth(sprite: Sprite2D, origin: Vector2i, footprint: Vector2i) -> void:
+	sprite.z_index = _footprint_render_z_index(origin, footprint)
+
+
+## 写入 gather_marked/gather_mark_auto 并落注册表；未真正改动时返回 false 且不触发持久化。
+func _set_gather_mark(element_id: String, marked: bool, manual: bool) -> bool:
+	var element: Dictionary = _registry.get_element(element_id)
+	if element.is_empty():
+		return false
+	var metadata: Dictionary = element.get("metadata", {}).duplicate()
+	if not EconomyClass.RESOURCE_NAMES.has(str(metadata.get("resource_key", ""))):
+		return false
+	if marked:
+		if int(metadata.get("resource_remaining", 0)) <= 0 or metadata.get("gather_marked", false):
+			return false
+		metadata["gather_marked"] = true
+		metadata["gather_mark_auto"] = not manual
+	else:
+		if not metadata.get("gather_marked", false):
+			return false
+		metadata["gather_marked"] = false
+		metadata["gather_mark_auto"] = false
+	return _registry.update(element_id, {"metadata": metadata})["ok"]
+
+
+## Direct actions restore their original metadata if persistence fails.
+func _persist_gather_mark_change(element_id: String, marked: bool, manual: bool) -> bool:
+	var element: Dictionary = _registry.get_element(element_id)
+	if element.is_empty():
+		return false
+	var original_metadata: Dictionary = element.get("metadata", {}).duplicate()
+	if not _set_gather_mark(element_id, marked, manual):
+		return false
+	if _registry.save_if_dirty(save_path)["ok"]:
+		return true
+	_registry.update(element_id, {"metadata": original_metadata})
+	return false
+
+
+## Coordinator commands mutate memory first, then persist one registry document.
+func _apply_auto_gather_commands(commands: Array) -> void:
+	var changed: Array[Dictionary] = []
+	for command in commands:
+		var element_id := str(command.get("id", ""))
+		var element: Dictionary = _registry.get_element(element_id)
+		if element.is_empty():
+			continue
+		var original_metadata: Dictionary = element.get("metadata", {}).duplicate()
+		var metadata := original_metadata.duplicate()
+		var operation := str(command.get("op", ""))
+		if operation == "mark" and not metadata.get("gather_marked", false) and int(metadata.get("resource_remaining", 0)) > 0:
+			metadata["gather_marked"] = true
+			metadata["gather_mark_auto"] = true
+		elif operation == "unmark" and metadata.get("gather_marked", false) and metadata.get("gather_mark_auto", false):
+			metadata["gather_marked"] = false
+			metadata["gather_mark_auto"] = false
+		else:
+			continue
+		if not _registry.update(element_id, {"metadata": metadata})["ok"]:
+			for entry in changed:
+				_registry.update(entry["id"], {"metadata": entry["metadata"]})
+			return
+		changed.append({"id": element_id, "metadata": original_metadata, "unmarked": operation == "unmark"})
+	if changed.is_empty():
+		return
+	if not _registry.save_if_dirty(save_path)["ok"]:
+		for entry in changed:
+			_registry.update(entry["id"], {"metadata": entry["metadata"]})
+		return
+	for entry in changed:
+		if entry["unmarked"]:
+			_worker_manager.cancel_marked_resource_task(entry["id"])
+	_sync_gather_mark_icons()
+	_refresh_selected_resource_inspection()
+	_worker_manager.mark_dispatch_pending()
+
+
 ## WorkerManager asks only on a discrete kitchen-shortage tick, never during frame updates.
 func find_nearest_fruit_tree(origin: Vector2i, max_distance: int, excluded_tree_ids: Dictionary = {}) -> Dictionary:
-	var nearest := {}
-	var nearest_distance := max_distance + 1
-	for element in get_decoration_snapshot():
-		var metadata: Dictionary = element.get("metadata", {})
-		if excluded_tree_ids.has(element["id"]) or metadata.get("display_kind", "") != "tree" or int(metadata.get("crop_remaining", 0)) <= 0:
-			continue
-		var cell_data: Array = element["cell"]
-		var cell := Vector2i(int(cell_data[0]), int(cell_data[1]))
-		var distance := absi(cell.x - origin.x) + absi(cell.y - origin.y)
-		if distance > max_distance:
-			continue
-		if distance < nearest_distance or (distance == nearest_distance and (nearest.is_empty() or str(element["id"]) < str(nearest["id"]))):
-			nearest = {"id": element["id"], "cell": cell, "remaining_crop": int(metadata["crop_remaining"])}
-			nearest_distance = distance
-	return nearest
+	return _resource_nodes.find_nearest_fruit_tree(origin, max_distance, excluded_tree_ids)
 
 
 func harvest_fruit_crop(element_id: String, capacity: int) -> Dictionary:
-	for element in get_decoration_snapshot():
-		if element["id"] != element_id:
-			continue
-		var metadata: Dictionary = element.get("metadata", {}).duplicate()
-		if metadata.get("display_kind", "") != "tree":
-			return {"ok": false, "amount": 0}
-		var remaining: int = int(metadata.get("crop_remaining", 0))
-		var amount := mini(remaining, capacity)
-		if amount <= 0:
-			return {"ok": false, "amount": 0}
-		metadata["crop_remaining"] = remaining - amount
-		var update: Dictionary = _registry.update(element_id, {"metadata": metadata})
-		if not update["ok"] or not _registry.save_if_dirty(save_path)["ok"]:
-			_registry.update(element_id, {"metadata": element.get("metadata", {})})
-			return {"ok": false, "amount": 0}
-		return {"ok": true, "amount": amount, "remaining_crop": remaining - amount}
-	return {"ok": false, "amount": 0}
+	var element: Dictionary = _registry.get_element(element_id)
+	if element.is_empty():
+		return {"ok": false, "amount": 0}
+	var original_metadata: Dictionary = element.get("metadata", {}).duplicate()
+	if original_metadata.get("display_kind", "") != "tree":
+		return {"ok": false, "amount": 0}
+	var remaining: int = int(original_metadata.get("crop_remaining", 0))
+	var amount := mini(remaining, capacity)
+	if amount <= 0:
+		return {"ok": false, "amount": 0}
+	var metadata := original_metadata.duplicate()
+	metadata["crop_remaining"] = remaining - amount
+	if not _registry.update(element_id, {"metadata": metadata})["ok"] or not _registry.save_if_dirty(save_path)["ok"]:
+		_registry.update(element_id, {"metadata": original_metadata})
+		return {"ok": false, "amount": 0}
+	if metadata["crop_remaining"] <= 0:
+		_remove_decoration_element(element_id)
+	return {"ok": true, "amount": amount, "remaining_crop": remaining - amount}
 
 
 func return_fruit_crop(element_id: String, amount: int) -> bool:
 	if amount <= 0:
 		return true
-	for element in get_decoration_snapshot():
-		if element["id"] != element_id:
-			continue
-		var original_metadata: Dictionary = element.get("metadata", {}).duplicate()
-		var metadata: Dictionary = original_metadata.duplicate()
-		metadata["crop_remaining"] = int(metadata.get("crop_remaining", 0)) + amount
-		var update: Dictionary = _registry.update(element_id, {"metadata": metadata})
-		if not update["ok"] or not _registry.save_if_dirty(save_path)["ok"]:
-			_registry.update(element_id, {"metadata": original_metadata})
-			return false
-		return true
-	return false
+	var element: Dictionary = _registry.get_element(element_id)
+	if element.is_empty():
+		return false
+	var original_metadata: Dictionary = element.get("metadata", {}).duplicate()
+	var metadata: Dictionary = original_metadata.duplicate()
+	metadata["crop_remaining"] = int(metadata.get("crop_remaining", 0)) + amount
+	if not _registry.update(element_id, {"metadata": metadata})["ok"] or not _registry.save_if_dirty(save_path)["ok"]:
+		_registry.update(element_id, {"metadata": original_metadata})
+		return false
+	return true
 
 
 func _clear_decorations_in_footprint(origin: Vector2i, footprint: Vector2i) -> Dictionary:
@@ -1311,13 +1867,18 @@ func _rebuild_build_palette(category: String) -> void:
 		var definition_index: int = definition["definition_index"]
 		var button := Button.new()
 		# 卡片槽位与 HUD 侧 BUILD_CARD_SIZE（104×96）一致，几何只由 hud_controller.configure_build_card 掌管。
-		button.custom_minimum_size = Vector2(104.0, 96.0)
+		button.custom_minimum_size = Vector2(120.0, 108.0)
 		button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		button.toggle_mode = true
 		button.flat = true
 		button.clip_contents = true
-		button.tooltip_text = "%s · 占地 %d×%dm（1格=1m）· 成本 %s" % [definition["name"], definition["size"].x, definition["size"].y, _format_cost(definition["cost"])]
+		# 悬浮提示走 HUD 自制面板（无延迟、ICON 成本、避开光标），不再用系统 tooltip。
+		button.mouse_entered.connect(hud.show_build_card_tooltip.bind(definition, button))
+		button.mouse_exited.connect(hud.hide_build_card_tooltip)
+		# 切换分类会释放旧卡片、按下进入放置模式，两种时机都必须收起提示。
+		button.tree_exited.connect(hud.hide_build_card_tooltip)
+		button.pressed.connect(hud.hide_build_card_tooltip)
 		_add_build_card_content(button, definition)
 		button.set_meta("definition_index", definition_index)
 		button.pressed.connect(_select_building.bind(definition_index))
@@ -1342,34 +1903,21 @@ func _add_build_card_content(button: Button, definition: Dictionary) -> void:
 	var content := MarginContainer.new()
 	content.set_anchors_preset(Control.PRESET_FULL_RECT)
 	content.add_theme_constant_override("margin_left", 3)
-	content.add_theme_constant_override("margin_top", 2)
+	content.add_theme_constant_override("margin_top", 3)
 	content.add_theme_constant_override("margin_right", 3)
-	content.add_theme_constant_override("margin_bottom", 2)
+	content.add_theme_constant_override("margin_bottom", 3)
 	content.clip_contents = true
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(content)
-	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 0)
-	stack.clip_contents = true
-	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content.add_child(stack)
-	var summary := Label.new()
-	summary.custom_minimum_size = Vector2(0.0, 14.0)
-	summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	summary.text = definition["name"]
-	TownUiTheme.apply_label(summary, TownUiTheme.FONT_CARD, TownUiTheme.TEXT_CARD, HORIZONTAL_ALIGNMENT_CENTER)
-	summary.clip_text = true
-	summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	summary.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stack.add_child(summary)
 	var image_center := CenterContainer.new()
+	image_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	image_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	image_center.clip_contents = true
 	image_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stack.add_child(image_center)
+	content.add_child(image_center)
 	var image := TextureRect.new()
 	image.texture = definition["texture"]
-	image.custom_minimum_size = Vector2(66.0, 42.0)
+	image.custom_minimum_size = Vector2(120.0, 108.0)
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1384,7 +1932,7 @@ func _set_build_card_pressed(button: Button, is_pressed: bool) -> void:
 
 func _lock_build_palette_geometry() -> void:
 	for button in _card_buttons:
-		button.custom_minimum_size = Vector2(104.0, 96.0)
+		button.custom_minimum_size = Vector2(120.0, 108.0)
 		button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 		button.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
 		button.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
@@ -1404,13 +1952,24 @@ func _select_building(index: int) -> void:
 		return
 	_selected_index = index
 	var definition: Dictionary = _building_definitions[_selected_index]
-	preview.texture = _building_choices[_selected_index]
-	preview.flip_h = false
-	preview.flip_v = false
-	var used_rect := preview.texture.get_image().get_used_rect()
-	var transparent_bottom := float(preview.texture.get_height() - used_rect.end.y)
-	preview.offset = Vector2(0.0, -preview.texture.get_height() * 0.5 + transparent_bottom)
-	preview.scale = _scale_for_width(preview.texture, _building_projection_width(definition["size"]))
+	if preview.texture == ANIMATED_BUILDING_TEXTURE:
+		preview.hframes = 4
+		preview.vframes = 2
+		preview.frame = 0
+		preview.centered = true
+		preview.scale = _anim_building_scale(preview.texture, definition["size"], 4, 2)
+		preview.offset = Vector2(0.0, -(preview.texture.get_height() / 2.0) * 0.5)
+	else:
+		preview.texture = _building_choices[index]
+		preview.hframes = 1
+		preview.vframes = 1
+		preview.frame = 0
+		preview.flip_h = false
+		preview.flip_v = false
+		var _used := preview.texture.get_image().get_used_rect()
+		var _tb := float(preview.texture.get_height() - _used.end.y)
+		preview.offset = Vector2(0.0, -preview.texture.get_height() * 0.5 + _tb)
+		preview.scale = _scale_for_width(preview.texture, _building_projection_width(definition["size"]))
 	preview.modulate = Color(1.0, 1.0, 1.0, 0.58)
 	preview.visible = true
 	_preview_enabled = true
@@ -1425,6 +1984,8 @@ func _exit_build_mode() -> void:
 		_restore_moving_building()
 	camera.set_input_blocked(false)
 	_preview_enabled = false
+	preview.hframes = 1
+	preview.vframes = 1
 	preview.flip_h = false
 	preview.flip_v = false
 	preview.visible = false
@@ -1443,18 +2004,32 @@ func _place_selected(screen_position: Vector2) -> void:
 	# 在注入点击（无前置 mouse move）或快速点击时会滞后一帧，导致建筑落到旧光标处。
 	var origin := _placement_origin_for_screen(screen_position, footprint)
 	grid.set_preview(origin, footprint, true)
-	preview.position = _building_visible_bottom_anchor(preview.texture, origin, footprint, preview.scale)
-	if not grid.is_preview_valid() or not grid.can_place(origin, footprint):
-		_reject_placement("当前位置不可放置 · 请避开边界或已占用格")
+	if preview.texture == ANIMATED_BUILDING_TEXTURE:
+		preview.hframes = 4
+		preview.vframes = 2
+		preview.scale = _anim_building_scale(preview.texture, footprint, 4, 2)
+		preview.centered = true
+		preview.offset = Vector2(0.0, -(preview.texture.get_height() / 2.0) * 0.5)
+		preview.position = _anim_building_visible_bottom_anchor(preview.texture, origin, footprint, preview.scale, 4, 2)
+	else:
+		preview.position = _building_visible_bottom_anchor(preview.texture, origin, footprint, preview.scale)
+	# 放宽校验：如果是建筑覆盖道路，允许放置
+	if not grid.is_preview_valid() or not grid.can_place(origin, footprint, true):
+		_reject_placement("当前位置不可放置 · 请避开边界或非道路占用格")
 		return
 	if _moving_placement_id > 0:
 		_complete_building_move(origin)
 		return
-	# 经济校验为纯函数：资源不足即拒绝放置，不产生任何状态变化。
-	var afford: Dictionary = _economy.validate_affordability(definition["cost"])
-	if not afford["ok"]:
-		_reject_placement(afford["reason"])
-		return
+		
+	# 强拆被建筑覆盖的道路
+	var removed_roads := 0
+	for y in footprint.y:
+		for x in footprint.x:
+			var cell := Vector2i(origin.x + x, origin.y + y)
+			if _road_network.has_road(cell):
+				_road_network.remove_road(cell)
+				removed_roads += 1
+				
 	var sprite := _add_building(definition["texture"], origin, footprint)
 	var placement_id := grid.place(origin, footprint, {
 		"definition_index": _selected_index,
@@ -1482,8 +2057,21 @@ func _place_selected(screen_position: Vector2) -> void:
 		return
 	sprite.set_meta("placement_id", placement_id)
 	_placed_buildings[placement_id] = sprite
+	var placement: Dictionary = grid.get_placement(placement_id)
+	if not placement.is_empty() and _selected_index != TOWN_SQUARE_BUILDING_INDEX:
+		var meta: Dictionary = placement.get("metadata", {})
+		meta["is_constructing"] = true
+		meta["construction_progress"] = 0.0
+		meta["definition_index"] = _selected_index
+		meta["real_texture_path"] = BUILDING_ASSET_PATHS[_selected_index]
+		var cost: Dictionary = definition.get("cost", {})
+		meta["build_cost"] = cost.duplicate()
+		meta["delivered_materials"] = {}
+		meta["materials_complete"] = cost.is_empty()
+		_worker_manager.add_construction_task(placement_id, origin, footprint, self)
 	_register_building_element(placement_id, origin, footprint, definition["name"])
-	_register_new_worksite(placement_id, origin, footprint, _selected_index)
+	if not placement.get("metadata", {}).get("is_constructing", false):
+		_register_new_worksite(placement_id, origin, footprint, _selected_index)
 	_selected_placed_id = placement_id
 	var harvested: Dictionary = clear_result["harvested"]
 	if not harvested.is_empty():
@@ -1493,7 +2081,13 @@ func _place_selected(screen_position: Vector2) -> void:
 	else:
 		hint_label.text = "%s 已放置（%d×%d）· 扣费 %s · 右键或 Delete 删除" % [definition["name"], footprint.x, footprint.y, _format_cost(definition["cost"])]
 		hud.append_log("%s 放置成功，%s" % [definition["name"], _format_cost_delta(definition["cost"], "-")])
+		
+	if removed_roads > 0:
+		hint_label.text += " · 覆盖并拆除 %d 格道路" % removed_roads
+		
 	hud.hide_construction_info()
+	# All placement rollback points are above; this is the accepted new-building commit.
+	ui_sound_effects.play_building_placed()
 
 
 ## 放置被拒反馈：复用底部 Hint 控件，红色闪现 1.6 秒；同时写一条操作日志。
@@ -1509,9 +2103,22 @@ func _clear_reject_flash() -> void:
 
 
 func _format_cost(cost: Dictionary) -> String:
+	if cost.is_empty():
+		return "无"
 	var parts: Array[String] = []
 	for resource in cost:
-		parts.append("%s %d" % [EconomyClass.RESOURCE_NAMES[resource], cost[resource]])
+		parts.append("%d" % [cost[resource]])
+	return " · ".join(parts)
+
+
+func _format_cost_progress(cost: Dictionary, delivered: Dictionary) -> String:
+	if cost.is_empty():
+		return "无"
+	var parts: Array[String] = []
+	for resource in cost:
+		var req: int = int(cost[resource])
+		var del: int = int(delivered.get(resource, 0))
+		parts.append("%d/%d" % [del, req])
 	return " · ".join(parts)
 
 
@@ -1536,18 +2143,9 @@ func _format_cost_delta(cost: Dictionary, sign: String) -> String:
 	return " ".join(parts)
 
 
-## 资源快照变化时刷新建筑卡：成本超过存量的卡片整体置灰，恢复后立即还原。
-## 可用性统一走 economy 的纯校验（单一数据源），快照参数仅作触发时机。
-func _refresh_card_affordability(_snapshot: Dictionary) -> void:
-	for button in _card_buttons:
-		var definition_index: int = int(button.get_meta("definition_index", -1))
-		var affordable: bool = _economy.validate_affordability(_building_definitions[definition_index]["cost"])["ok"]
-		button.modulate = Color.WHITE if affordable else Color(0.45, 0.45, 0.45, 0.75)
-
-
+## 资源快照变化不再驱动卡片置灰（已按需求移除该样式）；历史实现见 git 记录。
 func _on_resources_changed(snapshot: Dictionary) -> void:
 	_apply_auto_gather(snapshot)
-	_refresh_card_affordability(snapshot)
 	if _selected_placed_id > 0 and not _economy.get_building_snapshot(_selected_placed_id).is_empty():
 		_sync_building_detail()
 
@@ -1566,19 +2164,217 @@ func _add_item(parent: Node2D, texture: Texture2D, foot_position: Vector2, displ
 	return sprite
 
 
-func _add_building(texture: Texture2D, origin: Vector2i, footprint: Vector2i) -> Sprite2D:
-	var display_scale := _scale_for_width(texture, _building_projection_width(footprint))
-	return _add_item(building_layer, texture, _building_visible_bottom_anchor(texture, origin, footprint, display_scale), display_scale)
+const ANIMATED_BUILDING_TEXTURE = preload("res://assets/processed/main/building/building_anim.png")
+const AnimatedBuildingSprite = preload("res://src/world/animated_building_sprite.gd")
+var _cached_anim_transparent_bottom: float = -1.0
+
+func _anim_building_scale(texture: Texture2D, footprint: Vector2i, hframes: int = 4, vframes: int = 2) -> Vector2:
+	var frame_w := float(texture.get_width() / hframes)
+	var display_width := _building_projection_width(footprint)
+	var scale_x := display_width / maxf(frame_w, 1.0)
+	var scale_y := scale_x * anim_y_stretch
+	return Vector2(scale_x, scale_y)
 
 
-func _add_decoration(texture: Texture2D, foot_position: Vector2) -> Sprite2D:
+func _anim_building_visible_bottom_anchor(texture: Texture2D, origin: Vector2i, footprint: Vector2i, display_scale: Vector2, hframes: int = 4, vframes: int = 2) -> Vector2:
+	return grid.footprint_anchor(origin, footprint)
+
+
+func _refresh_anim_building_projections() -> void:
+	for placement_id in _placed_buildings:
+		var sprite: Sprite2D = _placed_buildings[placement_id]
+		if is_instance_valid(sprite) and (sprite is AnimatedBuildingSprite):
+			var placement: Dictionary = grid.get_placement(placement_id)
+			if not placement.is_empty():
+				var origin: Vector2i = placement["origin"]
+				var footprint: Vector2i = placement["footprint"]
+				var display_scale := _anim_building_scale(sprite.texture, footprint, sprite.hframes, sprite.vframes)
+				var foot_position := _anim_building_visible_bottom_anchor(sprite.texture, origin, footprint, display_scale, sprite.hframes, sprite.vframes)
+				sprite.scale = display_scale
+				sprite.position = foot_position
+				_apply_static_render_depth(sprite, origin, footprint)
+
+
+func _add_building(texture: Texture2D, origin: Vector2i, footprint: Vector2i, is_constructing: bool = true) -> Sprite2D:
+	if texture == TOWN_SQUARE_TEXTURE:
+		var display_scale := _scale_for_width(texture, _building_projection_width(footprint))
+		display_scale *= TASK_PLAZA_SCALE_MULTIPLIER
+		var sprite := _add_item(role_layer, texture, _building_visible_bottom_anchor(texture, origin, footprint, display_scale), display_scale)
+		_apply_static_render_depth(sprite, origin, footprint)
+		return sprite
+	if not is_constructing:
+		var display_scale := _scale_for_width(texture, _building_projection_width(footprint))
+		var sprite := _add_item(building_layer, texture, _building_visible_bottom_anchor(texture, origin, footprint, display_scale), display_scale)
+		_apply_static_render_depth(sprite, origin, footprint)
+		return sprite
+		
+	var use_texture := ANIMATED_BUILDING_TEXTURE
+	var hframes := 4
+	var vframes := 2
+	var display_scale := _anim_building_scale(use_texture, footprint, hframes, vframes)
+	var foot_position := _anim_building_visible_bottom_anchor(use_texture, origin, footprint, display_scale, hframes, vframes)
+	
+	var sprite := AnimatedBuildingSprite.new()
+	sprite.texture = use_texture
+	sprite.hframes = hframes
+	sprite.vframes = vframes
+	sprite.scale = display_scale
+	sprite.setup_alignment()
+	sprite.position = foot_position
+	_apply_static_render_depth(sprite, origin, footprint)
+	building_layer.add_child(sprite)
+	MapItemClickFeedbackClass.prepare(sprite)
+	return sprite
+
+
+func get_construction_status(placement_id: int) -> Dictionary:
+	var placement: Dictionary = grid.get_placement(placement_id)
+	if placement.is_empty():
+		return {}
+	var meta: Dictionary = placement.get("metadata", {})
+	if not meta.get("is_constructing", false):
+		return {}
+	var cost: Dictionary = meta.get("build_cost", {})
+	var delivered: Dictionary = meta.get("delivered_materials", {})
+	var materials_needed: Dictionary = {}
+	var complete := true
+	for key in cost:
+		var req: int = int(cost[key])
+		var del: int = int(delivered.get(key, 0))
+		if del < req:
+			materials_needed[key] = req - del
+			complete = false
+	meta["materials_complete"] = complete
+	
+	var total_req := 0
+	var total_del := 0
+	for key in cost:
+		total_req += int(cost[key])
+		total_del += mini(int(delivered.get(key, 0)), int(cost[key]))
+	var mat_ratio := 1.0 if total_req <= 0 else float(total_del) / float(total_req)
+
+	var sprite: Sprite2D = _placed_buildings.get(placement_id)
+	if is_instance_valid(sprite) and (sprite is AnimatedBuildingSprite):
+		var anim_sprite: AnimatedBuildingSprite = sprite as AnimatedBuildingSprite
+		if not complete:
+			anim_sprite.update_status_bar(true, mat_ratio, "收集建材 %d%%" % int(mat_ratio * 100.0))
+			anim_sprite.set_frame_by_ratio(mat_ratio * 0.5)
+		else:
+			anim_sprite.update_status_bar(false, anim_sprite.progress, "建造中 %d%%" % int(anim_sprite.progress * 100.0))
+			anim_sprite.set_frame_by_ratio(0.5 + anim_sprite.progress * 0.5)
+
+	return {
+		"is_constructing": true,
+		"materials_needed": materials_needed,
+		"materials_complete": complete,
+		"materials_ratio": mat_ratio,
+		"progress": meta.get("construction_progress", 0.0),
+	}
+
+
+func pickup_construction_material(placement_id: int, max_amount: int) -> Dictionary:
+	var status := get_construction_status(placement_id)
+	var needed: Dictionary = status.get("materials_needed", {})
+	if needed.is_empty():
+		return {}
+	var snapshot: Dictionary = _economy.get_snapshot()
+	for key in needed:
+		var need_amount: int = int(needed[key])
+		var avail_amount: int = int(snapshot.get(key, 0))
+		var pickup_amount := mini(mini(need_amount, max_amount), avail_amount)
+		if pickup_amount > 0:
+			if _economy.charge({key: pickup_amount}):
+				return {key: pickup_amount}
+	return {}
+
+
+func refund_construction_material(cargo: Dictionary) -> void:
+	for key in cargo:
+		var amount: int = int(cargo[key])
+		if amount > 0:
+			_economy.refund({key: amount})
+
+
+func deliver_construction_material(placement_id: int, cargo: Dictionary) -> void:
+	var placement: Dictionary = grid.get_placement(placement_id)
+	if placement.is_empty():
+		return
+	var meta: Dictionary = placement.get("metadata", {})
+	var delivered: Dictionary = meta.get("delivered_materials", {})
+	for key in cargo:
+		delivered[key] = int(delivered.get(key, 0)) + int(cargo[key])
+	meta["delivered_materials"] = delivered
+	get_construction_status(placement_id)
+	if placement_id == _selected_placed_id:
+		_sync_building_detail()
+
+
+func advance_building_construction(placement_id: int, delta: float) -> bool:
+	var sprite: Sprite2D = _placed_buildings.get(placement_id)
+	if not is_instance_valid(sprite) or not (sprite is AnimatedBuildingSprite):
+		return true
+	var status := get_construction_status(placement_id)
+	if not status.get("materials_complete", false):
+		return false
+	var anim_sprite: AnimatedBuildingSprite = sprite as AnimatedBuildingSprite
+	var finished: bool = anim_sprite.advance_construction(delta)
+	var placement: Dictionary = grid.get_placement(placement_id)
+	if not placement.is_empty():
+		var meta: Dictionary = placement.get("metadata", {})
+		meta["construction_progress"] = anim_sprite.progress
+		if placement_id == _selected_placed_id:
+			_sync_building_detail()
+	if finished:
+		_complete_building_construction(placement_id)
+		return true
+	return false
+
+
+func _complete_building_construction(placement_id: int) -> void:
+	var sprite: Sprite2D = _placed_buildings.get(placement_id)
+	var placement: Dictionary = grid.get_placement(placement_id)
+	if placement.is_empty():
+		return
+	var origin: Vector2i = placement["origin"]
+	var footprint: Vector2i = placement["size"]
+	var definition_index: int = int(placement.get("metadata", {}).get("definition_index", 0))
+	var real_texture_path: String = str(placement.get("metadata", {}).get("real_texture_path", BUILDING_ASSET_PATHS[mini(definition_index, BUILDING_ASSET_PATHS.size() - 1)]))
+	var real_texture: Texture2D = load(real_texture_path) as Texture2D
+	
+	var display_scale := _scale_for_width(real_texture, _building_projection_width(footprint))
+	var foot_position := _building_visible_bottom_anchor(real_texture, origin, footprint, display_scale)
+	var static_sprite := _add_item(building_layer, real_texture, foot_position, display_scale)
+	_apply_static_render_depth(static_sprite, origin, footprint)
+	static_sprite.set_meta("placement_id", placement_id)
+	
+	_placed_buildings[placement_id] = static_sprite
+	if is_instance_valid(sprite):
+		sprite.queue_free()
+		
+	var metadata: Dictionary = placement.get("metadata", {})
+	metadata["is_constructing"] = false
+	metadata["construction_progress"] = 1.0
+	var save_id := _building_save_id(placement_id)
+	if not save_id.is_empty():
+		_register_building_element(save_id, placement_id, origin, footprint, str(metadata.get("name", "建筑")))
+	_economy.complete_construction(placement_id)
+	_register_new_worksite(placement_id, origin, footprint, definition_index)
+	ui_sound_effects.play_construction_complete()
+	
+	hud.append_log("%s 建造完成！" % metadata.get("name", "建筑"))
+	if placement_id == _selected_placed_id:
+		_sync_building_detail()
+
+
+func _add_decoration(texture: Texture2D, foot_position: Vector2, cell: Vector2i) -> Sprite2D:
 	var sprite := _add_item(decoration_layer, texture, foot_position, _scale_for_width(texture, DECORATION_CROWN_METERS * RENDER_PIXELS_PER_METER / METERS_PER_CELL))
+	_apply_static_render_depth(sprite, cell, Vector2i.ONE)
 	sprite.set_meta("inspection", _display_inspection_snapshot(texture, "装饰", foot_position))
 	return sprite
 
 
 func _add_role(texture: Texture2D, foot_position: Vector2) -> Sprite2D:
-	var display_scale := _scale_for_height(texture, ROLE_HEIGHT_METERS * RENDER_PIXELS_PER_METER / METERS_PER_CELL)
+	var display_scale := _scale_for_height(texture, ROLE_HEIGHT_METERS * ROLE_VISUAL_SCALE * RENDER_PIXELS_PER_METER / METERS_PER_CELL)
 	var sprite := _add_item(role_layer, texture, foot_position, display_scale)
 	sprite.set_meta("inspection", _display_inspection_snapshot(texture, "角色", foot_position))
 	return sprite
@@ -1606,21 +2402,22 @@ func _scale_for_width(texture: Texture2D, display_width: float, use_texture_widt
 
 
 func _building_visible_bottom_anchor(texture: Texture2D, origin: Vector2i, footprint: Vector2i, display_scale: Vector2) -> Vector2:
-	# Keep the footprint authoritative while ignoring any transparent source-art padding below it.
-	var used_rect := texture.get_image().get_used_rect()
-	var transparent_bottom := texture.get_height() - used_rect.end.y
-	return grid.footprint_anchor(origin, footprint) + Vector2.DOWN * transparent_bottom * display_scale.y
+	return grid.footprint_anchor(origin, footprint)
+
+
+func _building_center_anchor(origin: Vector2i, footprint: Vector2i) -> Vector2:
+	var diamond_bottom := grid.footprint_anchor(origin, footprint)
+	return diamond_bottom - Vector2(0.0, float(footprint.x + footprint.y) * grid._half_height * 0.5)
 
 
 ## The construction HUD lives in canvas space, so project the sprite's visible top through Camera2D.
 func _preview_visible_top_screen_position() -> Vector2:
 	var texture_size := Vector2(preview.texture.get_size())
-	var used_rect := preview.texture.get_image().get_used_rect()
-	var texture_origin := -texture_size * 0.5 if preview.centered else Vector2.ZERO
-	var visible_top := texture_origin + preview.offset + Vector2(
-		float(used_rect.position.x) + float(used_rect.size.x) * 0.5,
-		float(used_rect.position.y),
-	)
+	if preview.texture == ANIMATED_BUILDING_TEXTURE:
+		texture_size.x /= preview.hframes
+		texture_size.y /= preview.vframes
+	var texture_origin := -texture_size * 0.5
+	var visible_top := texture_origin + preview.offset + Vector2(texture_size.x * 0.5, 0.0)
 	return camera.world_to_screen(preview.to_global(visible_top))
 
 
@@ -1628,8 +2425,7 @@ func _refresh_preview_construction_info() -> void:
 	var footprint: Vector2i = _moving_size if _moving_placement_id > 0 else _building_definitions[_selected_index]["size"]
 	var definition: Dictionary = _building_definitions[_selected_index]
 	hud.show_construction_info(
-		str(definition["name"]),
-		_format_cost(definition["cost"]),
+		definition,
 		footprint,
 		grid.is_preview_valid(),
 		_preview_visible_top_screen_position(),
@@ -1655,6 +2451,41 @@ func handle_ui_action(action: String, payload: Dictionary = {}) -> void:
 			_activate_ui_tab("贸易", payload)
 		"tab_decoration", "decoration", "decorations", "装饰":
 			_activate_ui_tab("装饰", payload)
+		"restart", "重新开始":
+			if FileAccess.file_exists(DEFAULT_SAVE_PATH):
+				DirAccess.remove_absolute(DEFAULT_SAVE_PATH)
+			get_tree().reload_current_scene()
+		"save_game", "保存游戏":
+			_save_world_if_dirty()
+			_show_ui_feedback("游戏已保存")
+		"inventory", "仓库":
+			var data := {"global": _economy.get_snapshot(), "character": {}, "buildings": {}}
+			var all_cargo := {}
+			for w_id in _worker_manager.get_worker_ids():
+				var w_snap: Dictionary = _worker_manager.get_worker_snapshot(w_id)
+				var cargo: Dictionary = w_snap.get("cargo", {})
+				for k in cargo:
+					all_cargo[k] = int(all_cargo.get(k, 0)) + int(cargo[k])
+			data["character"] = all_cargo
+			var state: Dictionary = _economy.export_state()
+			var b_dict: Dictionary = state.get("buildings", {})
+			for b_id in b_dict:
+				var b: Dictionary = b_dict[b_id]
+				var entry: Dictionary = _economy.get_catalog_entry(b["definition_index"])
+				var b_name: String = entry.get("name", "未知建筑")
+				var storage: Dictionary = b.get("storage_inventory", {})
+				var input_inv: Dictionary = b.get("input_inventory", {})
+				if storage.is_empty() and input_inv.is_empty():
+					continue
+				if not data["buildings"].has(b_name):
+					data["buildings"][b_name] = {}
+				for k in storage:
+					data["buildings"][b_name][k] = int(data["buildings"][b_name].get(k, 0)) + int(storage[k])
+				for k in input_inv:
+					data["buildings"][b_name][k] = int(data["buildings"][b_name].get(k, 0)) + int(input_inv[k])
+			hud.show_warehouse(data)
+		"recruit_worker", "recruit", "招聘", "招聘工人":
+			_open_recruitment_dialog()
 		"detail_upgrade", "upgrade", "升级":
 			_upgrade_selected_building()
 		"detail_move", "move", "移动":
@@ -1672,6 +2503,14 @@ func handle_ui_action(action: String, payload: Dictionary = {}) -> void:
 			else:
 				_refresh_selected_resource_inspection()
 				_show_ui_feedback("资源点已标记，空闲工人将前往采集")
+		"detail_cancel_collect", "cancel_collect", "取消采集":
+			if _selected_resource_element_id.is_empty() or not cancel_resource_collection(_selected_resource_element_id):
+				_show_ui_feedback("请先选择已标记的资源点")
+			else:
+				_refresh_selected_resource_inspection()
+				_show_ui_feedback("已取消采集标记")
+		"toggle_auto_gather":
+			_auto_gather.set_enabled(bool(payload.get("enabled", true)))
 		"map_center", "map_home", "地图中心":
 			_focus_camera_cell(Vector2i.ZERO)
 		"map_focus", "map_goto", "地图定位":
@@ -1685,6 +2524,42 @@ func handle_ui_action(action: String, payload: Dictionary = {}) -> void:
 ## Compatibility alias for HUD implementations that use the longer callback name.
 func handle_hud_action(action: String, payload: Dictionary = {}) -> void:
 	handle_ui_action(action, payload)
+
+
+func _open_recruitment_dialog() -> void:
+	if _recruitment_dialog == null:
+		return
+	var gold: int = int(_economy.get_snapshot().get("gold", 0))
+	var current_workers: int = _worker_manager.get_worker_count()
+	var max_workers: int = _economy.get_housing_capacity()
+	var used_names: Array = []
+	for w_id in _worker_manager.get_worker_ids():
+		var snap := _worker_manager.get_worker_snapshot(w_id)
+		var name_str := str(snap.get("display_name", ""))
+		if not name_str.is_empty():
+			used_names.append(name_str)
+	_recruitment_dialog.open_dialog(gold, current_workers, max_workers, used_names)
+
+
+func _on_recruitment_requested(candidate: Dictionary) -> void:
+	var cost: int = int(candidate.get("cost", 50))
+	var current_workers: int = _worker_manager.get_worker_count()
+	var max_workers: int = _economy.get_housing_capacity()
+	if current_workers >= max_workers:
+		_show_ui_feedback("招聘失败：已达工人上限 (%d/%d)" % [current_workers, max_workers])
+		return
+	if not _economy.charge({"gold": cost}):
+		_show_ui_feedback("招聘失败：金币不足 (需要 %d 金币)" % cost)
+		return
+	var worker_name: String = str(candidate.get("name", "工人"))
+	var new_index := current_workers
+	var plaza_cell := _get_town_square_worker_spawn_cell(new_index)
+	var worker_id := "worker-%d-%d" % [Time.get_ticks_msec(), new_index + 1]
+	_spawn_worker(worker_id, new_index, plaza_cell, worker_name)
+	_show_ui_feedback("成功招聘工人 [%s]！" % worker_name)
+	_mark_game_meta_dirty()
+	if is_instance_valid(_recruitment_dialog):
+		_recruitment_dialog.update_data(int(_economy.get_snapshot().get("gold", 0)), _worker_manager.get_worker_count(), _economy.get_housing_capacity())
 
 
 func _activate_ui_tab(tab_name: String, payload: Dictionary) -> void:
@@ -1805,27 +2680,39 @@ func _begin_selected_building_move() -> void:
 	_placed_buildings.erase(_moving_placement_id)
 	_selected_placed_id = -1
 	hud.clear_inspection()
-	_moving_sprite.visible = false
+	_moving_sprite.modulate.a = 0.5
 	var definition_index := clampi(int(_moving_metadata.get("definition_index", _selected_index)), 0, _building_choices.size() - 1)
 	_selected_index = definition_index
 	preview.texture = _moving_sprite.texture
-	preview.flip_h = false
-	preview.flip_v = false
-	var used_rect := preview.texture.get_image().get_used_rect()
-	var transparent_bottom := float(preview.texture.get_height() - used_rect.end.y)
-	preview.offset = Vector2(0.0, -preview.texture.get_height() * 0.5 + transparent_bottom)
-	preview.scale = _scale_for_width(preview.texture, _building_projection_width(_moving_size))
+	preview.hframes = _moving_sprite.hframes
+	preview.vframes = _moving_sprite.vframes
+	preview.frame = _moving_sprite.frame
+	preview.scale = _moving_sprite.scale
+	preview.offset = _moving_sprite.offset
+	preview.flip_h = _moving_sprite.flip_h
+	preview.flip_v = _moving_sprite.flip_v
+	preview.modulate.a = 0.5
 	preview.visible = true
 	_preview_enabled = true
 	grid.set_preview(_moving_origin, _moving_size, true)
 	preview.position = _building_visible_bottom_anchor(preview.texture, _moving_origin, _moving_size, preview.scale)
-	_show_ui_feedback("移动模式 · 左键确认新位置 · Esc 取消并还原")
+	_show_ui_feedback("移动模式 · 左键确认新位置 · 按下Q 取消移动")
 
 
 func _complete_building_move(origin: Vector2i) -> void:
-	if not grid.can_place(origin, _moving_size):
-		_show_ui_feedback("该位置不可移动，请避开占用格")
+	if not grid.can_place(origin, _moving_size, true):
+		_show_ui_feedback("该位置不可移动，请避开除道路外的占用格")
 		return
+		
+	# 强拆被建筑覆盖的道路
+	var removed_roads := 0
+	for y in _moving_size.y:
+		for x in _moving_size.x:
+			var cell := Vector2i(origin.x + x, origin.y + y)
+			if _road_network.has_road(cell):
+				_road_network.remove_road(cell)
+				removed_roads += 1
+				
 	var new_id := grid.place(origin, _moving_size, _moving_metadata)
 	if new_id < 0:
 		_show_ui_feedback("移动失败，原建筑仍可取消还原")
@@ -1835,7 +2722,12 @@ func _complete_building_move(origin: Vector2i) -> void:
 		grid.remove_at(origin)
 		_show_ui_feedback("移动失败，原建筑仍可取消还原")
 		return
-	_moving_sprite.position = _building_visible_bottom_anchor(_moving_sprite.texture, origin, _moving_size, _moving_sprite.scale)
+	if _moving_sprite is AnimatedBuildingSprite:
+		_moving_sprite.position = _anim_building_visible_bottom_anchor(_moving_sprite.texture, origin, _moving_size, _moving_sprite.scale, 4, 2)
+	else:
+		_moving_sprite.position = _building_visible_bottom_anchor(_moving_sprite.texture, origin, _moving_size, _moving_sprite.scale)
+	_apply_static_render_depth(_moving_sprite, origin, _moving_size)
+	_moving_sprite.modulate.a = 1.0
 	_moving_sprite.visible = true
 	_moving_sprite.set_meta("placement_id", new_id)
 	_placed_buildings[new_id] = _moving_sprite
@@ -1850,8 +2742,11 @@ func _complete_building_move(origin: Vector2i) -> void:
 	_moving_metadata.clear()
 	_mark_game_meta_dirty()
 	_save_world_if_dirty()
+	# Movement feedback follows the successful grid and economy transaction.
+	ui_sound_effects.play_entity_drag_accepted()
 	hint_label.text = "建筑已移动 · 新占地已锁定 · 右键或 Delete 删除"
 	hud.hide_construction_info()
+	_exit_build_mode()
 
 
 func _restore_moving_building() -> void:
@@ -1867,6 +2762,8 @@ func _restore_moving_building() -> void:
 		push_error("main scene: failed to restore building economy state")
 		return
 	_moving_sprite.position = _building_visible_bottom_anchor(_moving_sprite.texture, _moving_origin, _moving_size, _moving_sprite.scale)
+	_apply_static_render_depth(_moving_sprite, _moving_origin, _moving_size)
+	_moving_sprite.modulate.a = 1.0
 	_moving_sprite.visible = true
 	_moving_sprite.set_meta("placement_id", restored_id)
 	_placed_buildings[restored_id] = _moving_sprite
@@ -1879,8 +2776,12 @@ func _restore_moving_building() -> void:
 	_moving_placement_id = -1
 	_moving_sprite = null
 	_moving_metadata.clear()
+	_exit_build_mode()
 	_mark_game_meta_dirty()
 	_save_world_if_dirty()
+	_clear_building_press()
+	if is_instance_valid(MousePointerManagerClass):
+		MousePointerManagerClass.set_drag_active(false)
 	hint_label.text = "已取消移动，建筑已还原"
 
 
@@ -1901,8 +2802,25 @@ func _payload_to_cell(payload: Dictionary) -> Vector2i:
 	return Vector2i(int(payload.get("x", 0)), int(payload.get("y", 0)))
 
 
+func _reset_default_hint() -> void:
+	if not is_instance_valid(hint_label):
+		return
+	hint_label.remove_theme_color_override("font_color")
+	if _preview_enabled:
+		hint_label.text = "建造模式 · 左键放置 · H 镜像预览 · Q/Esc 取消"
+	else:
+		hint_label.text = "浏览模式 · 1格=1m · 中心原点 (0,0) · 点击下方建筑进入建造"
+
+
 func _show_ui_feedback(message: String) -> void:
+	if not is_instance_valid(hint_label):
+		return
 	hint_label.text = message
+	var timer := get_tree().create_timer(2.5)
+	timer.timeout.connect(func():
+		if is_instance_valid(hint_label) and hint_label.text == message:
+			_reset_default_hint()
+	)
 
 
 func _remove_at_screen_position(screen_position: Vector2) -> void:
@@ -1919,6 +2837,13 @@ func _remove_at_screen_position(screen_position: Vector2) -> void:
 	if not removal_result["ok"]:
 		_show_ui_feedback(removal_result["reason"])
 		return
+	var is_constructing: bool = placement.get("metadata", {}).get("is_constructing", false)
+	var delivered: Dictionary = placement.get("metadata", {}).get("delivered_materials", {})
+	if is_constructing and not delivered.is_empty():
+		_economy.refund(delivered)
+		for k in delivered:
+			removal_result["refund"][k] = int(removal_result["refund"].get(k, 0)) + int(delivered[k])
+	
 	_remove_worksite(placement_id)
 	grid.remove_at(cell)
 	var sprite: Sprite2D = _placed_buildings.get(placement_id)
@@ -1933,8 +2858,14 @@ func _remove_at_screen_position(screen_position: Vector2) -> void:
 		hud.clear_inspection()
 	_mark_game_meta_dirty()
 	_save_world_if_dirty()
-	hud.append_log("%s 已删除，返还 %s" % [placement.get("metadata", {}).get("name", "建筑"), _format_cost_delta(removal_result["refund"], "+")])
-	hint_label.text = "已删除 %s · 返还 50%% 成本 · 占地已释放" % placement.get("metadata", {}).get("name", "建筑")
+	
+	var b_name: String = str(placement.get("metadata", {}).get("name", "建筑"))
+	if is_constructing:
+		hud.append_log("%s(未完工)已取消，返还 %s" % [b_name, _format_cost_delta(removal_result["refund"], "+")])
+		hint_label.text = "已取消 %s 建造 · 返还已投入材料 · 占地已释放" % b_name
+	else:
+		hud.append_log("%s 已删除，返还 %s" % [b_name, _format_cost_delta(removal_result["refund"], "+")])
+		hint_label.text = "已删除 %s · 返还 50%% 成本 · 占地已释放" % b_name
 
 
 func _remove_placed_building(placement_id: int) -> void:
@@ -1950,6 +2881,13 @@ func _remove_placed_building(placement_id: int) -> void:
 	if not removal_result["ok"]:
 		_show_ui_feedback(removal_result["reason"])
 		return
+	var is_constructing: bool = placement.get("metadata", {}).get("is_constructing", false)
+	var delivered: Dictionary = placement.get("metadata", {}).get("delivered_materials", {})
+	if is_constructing and not delivered.is_empty():
+		_economy.refund(delivered)
+		for k in delivered:
+			removal_result["refund"][k] = int(removal_result["refund"].get(k, 0)) + int(delivered[k])
+
 	_remove_worksite(placement_id)
 	var origin: Vector2i = placement["origin"]
 	var removed := grid.remove_at(origin)
@@ -1964,8 +2902,14 @@ func _remove_placed_building(placement_id: int) -> void:
 	hud.clear_inspection()
 	_mark_game_meta_dirty()
 	_save_world_if_dirty()
-	hud.append_log("%s 已删除，返还 %s" % [removed.get("metadata", {}).get("name", "建筑"), _format_cost_delta(removal_result["refund"], "+")])
-	hint_label.text = "已删除 %s · 返还 50%% 成本 · 占地已释放" % removed.get("metadata", {}).get("name", "建筑")
+	
+	var b_name: String = str(removed.get("metadata", {}).get("name", "建筑"))
+	if is_constructing:
+		hud.append_log("%s(未完工)已取消，返还 %s" % [b_name, _format_cost_delta(removal_result["refund"], "+")])
+		hint_label.text = "已取消 %s 建造 · 返还已投入材料 · 占地已释放" % b_name
+	else:
+		hud.append_log("%s 已删除，返还 %s" % [b_name, _format_cost_delta(removal_result["refund"], "+")])
+		hint_label.text = "已删除 %s · 返还 50%% 成本 · 占地已释放" % b_name
 
 
 func _get_placed_building_at(cell: Vector2i) -> Dictionary:
@@ -1989,7 +2933,7 @@ func _inspect_at_screen_position(screen_position: Vector2) -> void:
 		_selected_resource_element_id = ""
 		_selected_placed_id = placement["id"]
 		return
-	var sprite := _pick_grid_item_at(cell)
+	var sprite := _pick_item_at_screen(screen_position)
 	if sprite:
 		_selected_placed_id = -1
 		var worker_id := _worker_id_from_sprite(sprite)
@@ -1999,9 +2943,12 @@ func _inspect_at_screen_position(screen_position: Vector2) -> void:
 		elif sprite.has_meta("registry_id"):
 			_selected_resource_element_id = str(sprite.get_meta("registry_id"))
 			hud.show_inspection(_decoration_inspection_snapshot(_selected_resource_element_id, sprite.texture, sprite.get_meta("grid_cell")))
-		else:
+		elif sprite.has_meta("inspection"):
 			_selected_resource_element_id = ""
 			hud.show_inspection(sprite.get_meta("inspection"))
+		elif _road_network.get_road_cell(sprite) is Vector2i:
+			# 道路没有详情快照：仅保留点击反馈，不开详情面板。
+			pass
 		return
 	_selected_placed_id = -1
 	_selected_resource_element_id = ""
@@ -2019,9 +2966,8 @@ func _refresh_selected_resource_inspection() -> void:
 
 
 func _decoration_inspection_snapshot(element_id: String, texture: Texture2D, cell: Vector2i) -> Dictionary:
-	for element in get_decoration_snapshot():
-		if element["id"] != element_id:
-			continue
+	var element: Dictionary = _registry.get_element(element_id)
+	if not element.is_empty():
 		var metadata: Dictionary = element.get("metadata", {})
 		var remaining := int(metadata.get("resource_remaining", 0))
 		var resource_key := str(metadata.get("resource_key", ""))
@@ -2035,18 +2981,18 @@ func _decoration_inspection_snapshot(element_id: String, texture: Texture2D, cel
 			"texture": texture,
 			"rows": _compact_rows([
 				["资源", resource_name],
-				["存量", str(remaining)],
+				["存储", str(remaining)],
 				["状态", mark_status],
 				["位置", "%d, %d" % [cell.x, cell.y]],
 			]),
-			"actions": [{"label": "已标记" if marked else "采集", "action": "采集", "enabled": not marked and remaining > 0, "tooltip": "空闲工人自动采集"}],
+			"actions": [{"label": "取消标记" if marked else "采集", "action": "取消采集" if marked else "采集", "enabled": marked or remaining > 0, "tooltip": "取消后工人停止前往该资源点" if marked else "空闲工人自动采集"}],
 		}
 	return _display_inspection_snapshot(texture, "装饰", grid.cell_to_world_center(cell))
 
 ## 角色详情在点击时读取 WorkerManager 的载荷，避免把运输中的库存固化在精灵元数据。
 func _worker_inspection_snapshot(worker_id: String, sprite: Sprite2D) -> Dictionary:
 	var worker := _worker_manager.get_worker_snapshot(worker_id)
-	var cell := grid.world_to_cell(sprite.global_position)
+	var cell: Vector2i = worker["cell"]
 	return {
 		"name": "工人 %s" % worker_id.trim_prefix("worker-"),
 		"category": "角色",
@@ -2064,12 +3010,24 @@ func _building_inspection_snapshot(placement: Dictionary) -> Dictionary:
 	var metadata: Dictionary = placement.get("metadata", {})
 	var sprite: Sprite2D = _placed_buildings.get(placement_id)
 	var building := _economy.get_building_snapshot(placement_id)
+
+	var definition_index: int = int(metadata.get("definition_index", 0))
+	var real_texture_path: String = str(metadata.get("real_texture_path", BUILDING_ASSET_PATHS[mini(definition_index, BUILDING_ASSET_PATHS.size() - 1)]))
+	var icon_texture: Texture2D = null
+	if not real_texture_path.is_empty() and ResourceLoader.exists(real_texture_path):
+		icon_texture = load(real_texture_path) as Texture2D
+	elif is_instance_valid(sprite):
+		icon_texture = sprite.texture
+
 	var level: int = building.get("level", 1)
 	var is_town_square := placement_id == _town_square_placement_id
-	var can_upgrade := not is_town_square and level < EconomyClass.MAX_BUILDING_LEVEL
+	var is_constructing: bool = metadata.get("is_constructing", false)
+	var can_upgrade := not is_town_square and not is_constructing and level < EconomyClass.MAX_BUILDING_LEVEL
 	var upgrade_text := "已达最高等级 %d" % EconomyClass.MAX_BUILDING_LEVEL
 	if is_town_square:
 		upgrade_text = "主广场不可升级"
+	elif is_constructing:
+		upgrade_text = "建造中..."
 	elif can_upgrade:
 		upgrade_text = _format_cost(building.get("upgrade_cost", {}))
 	var required_workers: int = building.get("required_workers", 0)
@@ -2078,29 +3036,73 @@ func _building_inspection_snapshot(placement: Dictionary) -> Dictionary:
 	var upkeep: Dictionary = building.get("upkeep_per_second", {})
 	var output: Dictionary = building.get("output_per_second", {})
 	var status := "运行中"
-	if assigned_workers < required_workers:
+	if is_constructing:
+		var cost: Dictionary = metadata.get("build_cost", {})
+		var delivered: Dictionary = metadata.get("delivered_materials", {})
+		var materials_complete: bool = metadata.get("materials_complete", false)
+		if not materials_complete:
+			var mat_strs: Array[String] = []
+			for key in cost:
+				var req: int = int(cost[key])
+				var del: int = int(delivered.get(key, 0))
+				mat_strs.append("%d/%d" % [del, req])
+			status = "收集建材 (%s)" % ", ".join(mat_strs)
+		else:
+			var prog := float(metadata.get("construction_progress", 0.0))
+			status = "建造中 (%d%%)" % int(prog * 100.0)
+
+		return {
+			"name": metadata.get("name", "建筑") + " (在建)",
+			"category": "建造中",
+			"texture": icon_texture,
+			"build_cost": cost,
+			"rows": _compact_rows([
+				["运行状态", status],
+				["建造消耗", _format_cost_progress(cost, delivered)],
+			]),
+			"actions": [
+				{
+					"label": "删除",
+					"action": "remove",
+					"id": placement_id,
+					"disabled": false,
+					"tooltip": "删除未完工的建筑",
+				}
+			]
+		}
+	
+	var is_paused := bool(metadata.get("is_paused", false))
+	var present_workers := int(building.get("present_workers", 0))
+	if is_paused:
+		status = "已闲置"
+	elif assigned_workers < required_workers:
 		status = "缺工"
+	elif present_workers < required_workers:
+		status = "前往中"
 	elif not _economy.validate_affordability(upkeep)["ok"]:
 		status = "维护不足"
+
+	var build_cost_dict: Dictionary = building.get("build_cost", metadata.get("cost", {}))
 	return {
 		"name": metadata.get("name", "建筑"),
 		"category": "建筑",
-		"texture": sprite.texture if is_instance_valid(sprite) else null,
+		"texture": icon_texture,
+		"build_cost": build_cost_dict,
 		# "无"值与禁用态不占贴纸：面板只渲染玩家需要决策的行。
 		"rows": _compact_rows([
-		["等级", str(building.get("level", 1))],
-		["建造消耗", _format_per_second(building.get("build_cost", metadata.get("cost", {})))],
-		["工人", worker_text],
-		["每秒消耗", _format_per_second(upkeep)],
-		["每秒产出", _format_per_second(output)],
-		["运行状态", status],
-		["升级", upgrade_text if can_upgrade else ""],
+			["等级", str(building.get("level", 1))],
+			["建造消耗", _format_per_second(building.get("build_cost", metadata.get("cost", {})))],
+			["工人", worker_text],
+			["每秒消耗", _format_per_second(upkeep)],
+			["每秒产出", _format_per_second(output)],
+			["运行状态", status],
+			["升级", upgrade_text if can_upgrade else ""],
 			["占地", "%d×%dm" % [placement["size"].x, placement["size"].y]],
 		]),
 		"storage": _storage_grid_payload(building.get("storage_capacity", 0), building.get("storage_inventory", {})),
 		"actions": [
-			{"label": "升级", "action": "升级", "enabled": can_upgrade, "tooltip": upgrade_text},
-			{"label": "移动", "action": "移动", "enabled": not is_town_square, "tooltip": "主广场不可移动" if is_town_square else "移动建筑"},
+			{"label": "招聘" if is_town_square else "升级", "action": "recruit_worker" if is_town_square else "升级", "enabled": true if is_town_square else can_upgrade, "tooltip": "花费50金币招聘新工人" if is_town_square else upgrade_text},
+			{"label": "移动", "action": "移动", "enabled": not is_town_square and not is_constructing, "tooltip": "主广场不可移动" if is_town_square else "移动建筑"},
 			{"label": "删除", "action": "删除", "enabled": not is_town_square, "tooltip": "主广场不可删除" if is_town_square else "删除建筑"},
 		],
 	}
@@ -2123,19 +3125,31 @@ func _compact_rows(rows: Array) -> Array:
 	return kept
 
 
-## 资源点展示名：优先装饰元数据自定义名，其次按资源类型给通用名，最后退回贴图文件名。
+## 资源点展示名：优先装饰元数据自定义名，其次按具体贴图/规范名称展示。
 func _resource_node_name(element_id: String, metadata: Dictionary) -> String:
 	var custom := str(metadata.get("display_name", ""))
 	if not custom.is_empty():
 		return custom
-	var resource_name := str(EconomyClass.RESOURCE_NAMES.get(str(metadata.get("resource_key", "")), ""))
+	var resource_key := str(metadata.get("resource_key", ""))
+	var resource_name := str(EconomyClass.RESOURCE_NAMES.get(resource_key, ""))
+	var asset_id := str(metadata.get("asset_id", ""))
 	match str(metadata.get("display_kind", "")):
 		"tree":
+			if asset_id.ends_with("item-001.png"):
+				return "树桩"
+			elif asset_id.ends_with("item-002.png"):
+				return "松树"
+			elif asset_id.ends_with("item-003.png"):
+				return "杨树"
+			elif asset_id.ends_with("item-004.png"):
+				return "常青树"
+			elif asset_id.ends_with("item-005.png") or resource_key == "food" or metadata.has("crop_remaining"):
+				return "果树"
 			return "%s树" % resource_name if not resource_name.is_empty() else "树木"
 		"stone":
-			return "%s矿" % resource_name if not resource_name.is_empty() else "岩石"
+			return "岩石"
 		"grass":
-			return "草丛"
+			return "灌木"
 	return element_id.get_file()
 
 
@@ -2167,6 +3181,36 @@ func _pick_grid_item_at(cell: Vector2i) -> Sprite2D:
 	return null
 
 
+## 屏幕坐标精确拾取：角色最优先，再装饰，最后按格子退到建筑/道路。
+## 角色/装饰按精灵可见区域逐像素命中（底中心锚点），避免“脚站在下顶点”导致的格偏移。
+func _pick_item_at_screen(screen_position: Vector2) -> Sprite2D:
+	var world_position: Vector2 = camera.screen_to_world(screen_position)
+	for layer in [role_layer, decoration_layer]:
+		for child in layer.get_children():
+			var sprite := child as Sprite2D
+			if _sprite_hit_at(sprite, world_position):
+				return sprite
+	return _pick_grid_item_at(grid.world_to_cell(world_position))
+
+
+## 判定屏幕点是否落在精灵可见像素上（含 offset/scale/flip，跳过透明区）。
+func _sprite_hit_at(sprite: Sprite2D, world_position: Vector2) -> bool:
+	if not is_instance_valid(sprite) or not sprite.visible or sprite.texture == null:
+		return false
+	var local := sprite.to_local(world_position)
+	if sprite.centered:
+		local += Vector2(sprite.texture.get_size()) * 0.5
+	local -= sprite.offset
+	var tex_size := Vector2(sprite.texture.get_size())
+	if local.x < 0.0 or local.y < 0.0 or local.x >= tex_size.x or local.y >= tex_size.y:
+		return false
+	if sprite.flip_h:
+		local.x = tex_size.x - 1.0 - local.x
+	if sprite.flip_v:
+		local.y = tex_size.y - 1.0 - local.y
+	return sprite.texture.get_image().get_pixelv(Vector2i(local)).a > 0.1
+
+
 func _grid_cells_for_item(sprite: Sprite2D) -> Array[Vector2i]:
 	var placement_id: int = int(sprite.get_meta("placement_id", -1))
 	if placement_id > 0:
@@ -2185,7 +3229,7 @@ func _grid_cells_for_item(sprite: Sprite2D) -> Array[Vector2i]:
 	if road_cell is Vector2i:
 		return [road_cell]
 	if not _worker_id_from_sprite(sprite).is_empty():
-		return [grid.world_to_cell(sprite.global_position)]
+		return [_worker_manager.get_worker_snapshot(_worker_id_from_sprite(sprite))["cell"]]
 	return []
 
 
@@ -2194,7 +3238,7 @@ func _update_item_hover() -> void:
 		_set_hovered_world_item(null)
 		return
 	var cell := grid.world_to_cell(camera.screen_to_world(get_viewport().get_mouse_position()))
-	_set_hovered_world_item(_pick_grid_item_at(cell))
+	_set_hovered_world_item(_pick_item_at_screen(get_viewport().get_mouse_position()))
 
 
 func _set_hovered_world_item(sprite: Sprite2D) -> void:
@@ -2206,6 +3250,11 @@ func _set_hovered_world_item(sprite: Sprite2D) -> void:
 	grid.set_item_hover_highlight_cells(_grid_cells_for_item(sprite) if is_instance_valid(sprite) else [])
 	if is_instance_valid(_hovered_world_sprite):
 		MapItemClickFeedbackClass.set_hovered(_hovered_world_sprite, true)
+		if not camera.is_dragging():
+			MousePointerManagerClass.set_cursor_shape(Input.CURSOR_POINTING_HAND)
+	else:
+		if not camera.is_dragging():
+			MousePointerManagerClass.set_cursor_shape(Input.CURSOR_ARROW)
 
 
 func is_valid_decoration_cell(cell: Vector2i) -> bool:

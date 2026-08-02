@@ -1,6 +1,7 @@
 extends Node2D
 
 const TownUiTheme = preload("res://src/ui/ui_theme.gd")
+const BuildingSpriteAnchor = preload("res://src/world/animated_building_sprite.gd")
 
 ## World-space, read-only production status: selected details or an autonomous state icon.
 const RESOURCE_ORDER := ["crop", "food", "wood", "coal", "gold"]
@@ -35,7 +36,8 @@ func configure(building_sprite: Sprite2D, economy, placement_id: int) -> void:
 	_building_sprite = building_sprite
 	_economy = economy
 	_placement_id = placement_id
-	z_index = 12
+	z_index = 4000
+	z_as_relative = false
 	refresh()
 
 
@@ -55,7 +57,10 @@ func refresh() -> void:
 	if snapshot_key != _snapshot_key:
 		_snapshot_key = snapshot_key
 		_rebuild_content(snapshot)
-	position = _building_sprite.position + Vector2(0.0, -_building_sprite.texture.get_height() * _building_sprite.scale.y - 50.0)
+	# 与建造进度条同一锚点：状态牌底边停在建筑可见顶边上方 GAP 处（世界坐标）。
+	var overlay_height := STATUS_FRAME_TEXTURE.get_height() if _selected else STATUS_OPERATING_TEXTURE.get_height()
+	var top_world := _building_sprite.position.y + BuildingSpriteAnchor.visible_top_local_y(_building_sprite) * _building_sprite.scale.y
+	position = Vector2(_building_sprite.position.x, top_world - BuildingSpriteAnchor.STATUS_TOP_GAP - overlay_height * 0.5)
 
 
 func get_resource_icon_count() -> int:

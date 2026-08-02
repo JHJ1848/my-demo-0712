@@ -1,0 +1,2 @@
+# GDScript 统一 LF 行尾（smoke 校验脚本依赖 \n 子串匹配）。
+*.gd text eol=lf

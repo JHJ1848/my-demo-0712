@@ -1,40 +1,71 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene format=3 uid="uid://cv6lxdwsdv0r5"]
 
-[ext_resource type="Script" path="res://src/main.gd" id="1_main"]
-[ext_resource type="Script" path="res://src/camera/camera_controller.gd" id="2_camera"]
-[ext_resource type="Script" path="res://src/world/build_grid.gd" id="3_grid"]
+[ext_resource type="Script" uid="uid://dojyxqr2dx4wm" path="res://src/main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://camtopn54g34x" path="res://src/camera/camera_controller.gd" id="2_camera"]
+[ext_resource type="Script" uid="uid://b840ga74aepad" path="res://src/world/build_grid.gd" id="3_grid"]
 [ext_resource type="PackedScene" path="res://src/ui/main_hud.tscn" id="4_hud"]
+[ext_resource type="AudioStream" uid="uid://g5rcqc8kpeqe" path="res://assets/audio/bgm/early-light-at-the-forge.mp3" id="5_bgm"]
+[ext_resource type="Script" path="res://src/audio/background_music.gd" id="6_bgm_script"]
+[ext_resource type="Script" path="res://src/audio/ui_sound_effects.gd" id="7_ui_sfx_script"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ui/selection/entity-select.ogg" id="8_entity_select_sfx"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ui/drag-start/entity-drag-start.ogg" id="9_entity_drag_start_sfx"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ui/drag-accepted/entity-drag-accepted.ogg" id="10_entity_drag_accepted_sfx"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ui/construction/building-commit.ogg" id="11_building_commit_sfx"]
 
-[node name="Main" type="Node2D"]
+[node name="Main" type="Node2D" unique_id=596607358]
 script = ExtResource("1_main")
 
-[node name="World" type="Node2D" parent="."]
+[node name="World" type="Node2D" parent="." unique_id=1640113849]
+y_sort_enabled = true
 
-[node name="Background" type="Sprite2D" parent="World"]
+[node name="Background" type="Sprite2D" parent="World" unique_id=1385041661]
 z_index = -20
 
-[node name="BuildGrid" type="Node2D" parent="World"]
-z_index = 6
+[node name="BuildGrid" type="Node2D" parent="World" unique_id=194368616]
+z_index = -5
 script = ExtResource("3_grid")
 
-[node name="Roads" type="Node2D" parent="World"]
-z_index = -2
+[node name="Roads" type="Node2D" parent="World" unique_id=2019923735]
+z_index = -10
 y_sort_enabled = true
 
-[node name="Buildings" type="Node2D" parent="World"]
+[node name="Decorations" type="Node2D" parent="World" unique_id=1850482131]
 y_sort_enabled = true
 
-[node name="Decorations" type="Node2D" parent="World"]
+[node name="Buildings" type="Node2D" parent="World" unique_id=1482955574]
 y_sort_enabled = true
 
-[node name="Roles" type="Node2D" parent="World"]
-z_index = 2
+[node name="Roles" type="Node2D" parent="World" unique_id=1800488137]
 y_sort_enabled = true
 
-[node name="PlacementPreview" type="Sprite2D" parent="World"]
-z_index = 8
+[node name="PlacementPreview" type="Sprite2D" parent="World" unique_id=1041791761]
+z_index = 110
 
-[node name="Camera2D" type="Camera2D" parent="."]
+[node name="Camera2D" type="Camera2D" parent="." unique_id=1778927153]
 script = ExtResource("2_camera")
 
-[node name="HUD" parent="." instance=ExtResource("4_hud")]
+[node name="BackgroundMusic" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("5_bgm")
+volume_db = -16.0
+script = ExtResource("6_bgm_script")
+
+[node name="UiSoundEffects" type="Node" parent="."]
+script = ExtResource("7_ui_sfx_script")
+
+[node name="EntitySelection" type="AudioStreamPlayer" parent="UiSoundEffects"]
+stream = ExtResource("8_entity_select_sfx")
+volume_db = -20.0
+
+[node name="EntityDragStart" type="AudioStreamPlayer" parent="UiSoundEffects"]
+stream = ExtResource("9_entity_drag_start_sfx")
+volume_db = -22.0
+
+[node name="EntityDragAccepted" type="AudioStreamPlayer" parent="UiSoundEffects"]
+stream = ExtResource("10_entity_drag_accepted_sfx")
+volume_db = -22.0
+
+[node name="BuildingCommit" type="AudioStreamPlayer" parent="UiSoundEffects"]
+stream = ExtResource("11_building_commit_sfx")
+volume_db = -20.0
+
+[node name="HUD" parent="." unique_id=1652845156 instance=ExtResource("4_hud")]

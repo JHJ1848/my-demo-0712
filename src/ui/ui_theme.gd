@@ -3,8 +3,8 @@ extends RefCounted
 
 ## One visual token source for the fixed HUD shell.
 const SAFE_MARGIN := 16
-const GAP_SMALL := 6
-const GAP_MEDIUM := 10
+const GAP_SMALL := 4
+const GAP_MEDIUM := 6
 const GAP_LARGE := 18
 const FONT_TITLE := 21
 const FONT_BODY := 14
@@ -15,17 +15,18 @@ const FONT_CARD := 9
 const FONT_TAB := 10
 const PALETTE_HEIGHT := 156.0
 const STATUS_PANEL_SIZE := Vector2(326, 65)
-const TOP_RESOURCE_SIZE := Vector2(751, 109)
-const TOP_RESOURCE_COLUMNS := 6
+const TOP_RESOURCE_SIZE := Vector2(242, 350)
+const TOP_RESOURCE_COLUMNS := 2
 const MINIMAP_SIZE := Vector2(452, 223)
 const DETAIL_SIZE := Vector2(382, 442)
-const SHORTCUT_SIZE := Vector2(115, 115)
+const SHORTCUT_SIZE := Vector2(64, 64)
 const ACTION_SIZE := Vector2(111, 107)
 const HINT_SIZE := Vector2(247, 42)
 const TEXT_PRIMARY := Color("f5d990")
 const TEXT_TITLE := Color("fff0bc")
 const TEXT_CARD := Color("f2dfac")
 const TEXT_ACCENT := Color("ffe7a0")
+const TEXT_SUCCESS := Color("5eff94")
 const TEXT_DANGER := Color("ff7a6e")
 const OUTLINE_COLOR := Color("17212b")
 const OUTLINE_SIZE := 1
@@ -54,6 +55,7 @@ static func apply_button_theme(button: Button) -> void:
 	button.add_theme_stylebox_override("hover", button_hover())
 	button.add_theme_stylebox_override("pressed", button_pressed())
 	button.add_theme_stylebox_override("focus", button_hover())
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 
 static func transparent_panel() -> StyleBoxFlat:
@@ -97,3 +99,41 @@ static func _panel(fill: Color, border: Color, radius: int) -> StyleBoxFlat:
 	style.content_margin_right = 8
 	style.content_margin_bottom = 5
 	return style
+
+
+static func apply_scroll_theme(scroll: ScrollContainer) -> void:
+	var bar := scroll.get_v_scroll_bar()
+	bar.custom_minimum_size = Vector2(12, 0)
+	
+	if ResourceLoader.exists("res://assets/ui/processed/scrollbar_bg_v.png"):
+		var bg := StyleBoxTexture.new()
+		bg.texture = load("res://assets/ui/processed/scrollbar_bg_v.png") as Texture2D
+		bg.texture_margin_top = 10
+		bg.texture_margin_bottom = 10
+		for style_name in ["scroll", "scroll_focus"]:
+			bar.add_theme_stylebox_override(style_name, bg)
+	else:
+		var bg := StyleBoxFlat.new()
+		bg.bg_color = Color("1a120b80")
+		bg.set_corner_radius_all(4)
+		for style_name in ["scroll", "scroll_focus"]:
+			bar.add_theme_stylebox_override(style_name, bg)
+
+	if ResourceLoader.exists("res://assets/processed/ui/components/slider_vertical.png"):
+		var grabber := StyleBoxTexture.new()
+		grabber.texture = load("res://assets/processed/ui/components/slider_vertical.png") as Texture2D
+		grabber.texture_margin_top = 4
+		grabber.texture_margin_bottom = 4
+		for style_name in ["grabber", "grabber_highlight", "grabber_pressed"]:
+			bar.add_theme_stylebox_override(style_name, grabber)
+		
+	var h_bar := scroll.get_h_scroll_bar()
+	h_bar.custom_minimum_size = Vector2(0, 12)
+	
+	if ResourceLoader.exists("res://assets/processed/ui/components/slider_horizontal.png"):
+		var h_grabber := StyleBoxTexture.new()
+		h_grabber.texture = load("res://assets/processed/ui/components/slider_horizontal.png") as Texture2D
+		h_grabber.texture_margin_left = 4
+		h_grabber.texture_margin_right = 4
+		for style_name in ["grabber", "grabber_highlight", "grabber_pressed"]:
+			h_bar.add_theme_stylebox_override(style_name, h_grabber)

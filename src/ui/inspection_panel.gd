@@ -13,30 +13,30 @@ const PANEL_SIZE := Vector2(382.0, 442.0)
 const TOP_SAFE_HEIGHT := 72.0
 const BOTTOM_SAFE_HEIGHT := 156.0
 const LEFT_SAFE_MARGIN := 16.0
-const CONTENT_LEFT := 30
-const CONTENT_TOP := 56
-const CONTENT_RIGHT := 30
-const CONTENT_BOTTOM := 50
-const DETAIL_SECTION_HEIGHT := 216.0
-const DETAIL_ROW_WIDTH := 112.0
-const DETAIL_LONG_ROW_WIDTH := 224.0
-const DETAIL_ROW_HEIGHT := 34.0
-const DETAIL_ICON_SIZE := 12.0
+const CONTENT_LEFT := 38.0
+const CONTENT_TOP := 64.0
+const CONTENT_RIGHT := 38.0
+const CONTENT_BOTTOM := 56.0
+const DETAIL_SECTION_HEIGHT := 190.0
+const DETAIL_ROW_WIDTH := 101.0
+const DETAIL_LONG_ROW_WIDTH := 204.0
+const DETAIL_ROW_HEIGHT := 36.0
+const DETAIL_ICON_SIZE := 28.0
 const DETAIL_KEY_WIDTH := 26.0
 const DETAIL_LONG_KEY_WIDTH := 56.0
-const DETAIL_ROW_GAP := 4
+const DETAIL_ROW_GAP := 2
 ## 贴纸素材四周有约 8px 羊皮纸撕边（短/长贴纸实边为 x∈[8,105]/[8,217]），内容按实边内缩。
 const STICKER_PAD_LEFT := 9.0
 const STICKER_PAD_RIGHT := 8.0
 const STICKER_PAD_VERTICAL := 5.0
 ## 字号体系：名称为最大标题，类别/空态为小字辅助，数据行与按钮各统一一档。
-const DETAIL_NAME_FONT_SIZE := 22
+const DETAIL_NAME_FONT_SIZE := 20
 const DETAIL_META_FONT_SIZE := 12
-const DETAIL_ROW_FONT_SIZE := 13
+const DETAIL_ROW_FONT_SIZE := 19
 const DETAIL_BUTTON_FONT_SIZE := 14
 ## 贴纸按 keys 白名单渲染（main 的快照承载全部数据，面板只挑有决策价值的行）。
-const STICKER_SHORT_KEYS := ["等级", "建造消耗", "工人", "每秒消耗", "每秒产出", "运行状态", "资源", "存量", "状态"]
-const STICKER_LONG_KEYS := ["升级", "占地"]
+const STICKER_SHORT_KEYS := ["等级", "建造消耗", "工人", "每秒消耗", "每秒产出", "资源", "存量"]
+const STICKER_LONG_KEYS := ["升级", "占地", "运行状态", "状态"]
 const DETAIL_SHORT_ROW_TEXTURE := "res://assets/ui/processed/inspection_row_sticker_short.png"
 const DETAIL_LONG_ROW_TEXTURE := "res://assets/ui/processed/inspection_row_sticker_long.png"
 const GOLD_ICON_TEXTURE := "res://assets/ui/processed/icon_resource.png"
@@ -45,14 +45,14 @@ const STONE_ICON_TEXTURE := "res://assets/ui/processed/icon_resource_03.png"
 const ACTION_UPGRADE_TEXTURE := "res://assets/ui/processed/button_action_07.png"
 const ACTION_MOVE_TEXTURE := "res://assets/ui/processed/button_action_02.png"
 const ACTION_DELETE_TEXTURE := "res://assets/ui/processed/button_action_06.png"
-const ACTION_BUTTON_HEIGHT := 50.0
+const ACTION_BUTTON_HEIGHT := 42.0
 ## 统一存储网格：宽固定 5 格，容量决定总格数并向下换行；每格最多一件物品。
 const STORAGE_COLUMNS := 5
 const STORAGE_CELL_SIZE := 16.0
 const STORAGE_CELL_GAP := 2
 const STORAGE_VISIBLE_ROWS := 4
 ## 缩略图框与两列短贴纸（3×34+2×2）等高对齐。
-const THUMBNAIL_SIZE := 106.0
+const THUMBNAIL_SIZE := 96.0
 ## 存储空格降低存在感，与已占格形成空/满对比。
 const STORAGE_EMPTY_FILL := Color("#3c251440")
 const STORAGE_EMPTY_BORDER := Color("#9f6d3233")
@@ -66,7 +66,16 @@ var _texture_rect: TextureRect
 var _rows_box: HBoxContainer
 var _long_rows: VBoxContainer
 var _storage_box: VBoxContainer
-var _actions: HBoxContainer
+var _actions_box: VBoxContainer
+var _actions_row: HBoxContainer
+
+var _custom_tooltip: PanelContainer
+var _custom_tooltip_label: Label
+var _tooltip_controls: Array[Dictionary] = []
+
+var _toggle_button: Button
+var _is_expanded: bool = false
+var _drawer_tween: Tween
 
 
 func _ready() -> void:
@@ -74,12 +83,12 @@ func _ready() -> void:
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	# 以可用工作区中心作为锚点，固定原生尺寸避开顶部栏和底部建造栏。
 	set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	offset_left = LEFT_SAFE_MARGIN
-	offset_right = LEFT_SAFE_MARGIN + PANEL_SIZE.x
+	offset_left = -PANEL_SIZE.x + 14.0
+	offset_right = 14.0
 	offset_top = -PANEL_SIZE.y * 0.5 + (TOP_SAFE_HEIGHT - BOTTOM_SAFE_HEIGHT) * 0.5
 	offset_bottom = PANEL_SIZE.y * 0.5 + (TOP_SAFE_HEIGHT - BOTTOM_SAFE_HEIGHT) * 0.5
 	custom_minimum_size = PANEL_SIZE
-	clip_contents = true
+	clip_contents = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	get_viewport().size_changed.connect(_refresh_safe_visibility)
 
@@ -94,10 +103,10 @@ func _ready() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.clip_contents = true
-	margin.add_theme_constant_override("margin_left", CONTENT_LEFT)
-	margin.add_theme_constant_override("margin_top", CONTENT_TOP)
-	margin.add_theme_constant_override("margin_right", CONTENT_RIGHT)
-	margin.add_theme_constant_override("margin_bottom", CONTENT_BOTTOM)
+	margin.add_theme_constant_override("margin_left", int(CONTENT_LEFT))
+	margin.add_theme_constant_override("margin_top", int(CONTENT_TOP))
+	margin.add_theme_constant_override("margin_right", int(CONTENT_RIGHT))
+	margin.add_theme_constant_override("margin_bottom", int(CONTENT_BOTTOM))
 	add_child(margin)
 	_content = VBoxContainer.new()
 	_content.clip_contents = true
@@ -190,12 +199,133 @@ func _ready() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_details.add_child(spacer)
-	_actions = HBoxContainer.new()
-	_actions.clip_contents = true
-	_actions.add_theme_constant_override("separation", 4)
-	_details.add_child(_actions)
+	_actions_box = VBoxContainer.new()
+	_actions_box.clip_contents = true
+	_actions_box.add_theme_constant_override("separation", TownUiTheme.GAP_SMALL)
+	_details.add_child(_actions_box)
+
+	var actions_title := _make_label("操作", TownUiTheme.FONT_ICON, TownUiTheme.TEXT_TITLE)
+	_actions_box.add_child(actions_title)
+
+	_actions_row = HBoxContainer.new()
+	_actions_row.clip_contents = true
+	_actions_row.add_theme_constant_override("separation", TownUiTheme.GAP_SMALL)
+	_actions_box.add_child(_actions_row)
+
+	# 右侧抽屉收放拉手按钮
+	_toggle_button = Button.new()
+	_toggle_button.name = "DrawerToggle"
+	_toggle_button.text = "▶"
+	_toggle_button.tooltip_text = "收起/展开 详情面板"
+	_toggle_button.custom_minimum_size = Vector2(24.0, 50.0)
+	_toggle_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_toggle_button.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	_toggle_button.offset_left = -2.0
+	_toggle_button.offset_top = -30.0
+	_toggle_button.offset_right = 22.0
+	_toggle_button.offset_bottom = 30.0
+	_apply_toggle_style(_toggle_button)
+	_toggle_button.pressed.connect(_toggle_drawer)
+	add_child(_toggle_button)
+
+	_custom_tooltip = PanelContainer.new()
+	_custom_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_custom_tooltip.top_level = true
+	_custom_tooltip.visible = false
+	var tooltip_style = StyleBoxFlat.new()
+	tooltip_style.bg_color = Color("#211006e6")
+	tooltip_style.border_color = Color("#5d351f")
+	tooltip_style.set_border_width_all(1)
+	tooltip_style.set_content_margin_all(8)
+	tooltip_style.set_corner_radius_all(4)
+	_custom_tooltip.add_theme_stylebox_override("panel", tooltip_style)
+	_custom_tooltip_label = _make_label("", 13, Color("#f5d990"))
+	_custom_tooltip.add_child(_custom_tooltip_label)
+	add_child(_custom_tooltip)
+
 	_refresh_safe_visibility()
 	clear_inspection()
+
+func _process(_delta: float) -> void:
+	if not is_visible_in_tree():
+		if _custom_tooltip:
+			_custom_tooltip.visible = false
+		return
+
+	var mpos := get_viewport().get_mouse_position()
+	var hovered_text := ""
+
+	var i := 0
+	while i < _tooltip_controls.size():
+		var item: Dictionary = _tooltip_controls[i]
+		var wr: WeakRef = item["ref"]
+		var ctrl = wr.get_ref() as Control
+		if ctrl == null or not ctrl.is_inside_tree():
+			_tooltip_controls.remove_at(i)
+		else:
+			if ctrl.is_visible_in_tree() and ctrl.get_global_rect().has_point(mpos):
+				hovered_text = str(item["text"])
+			i += 1
+
+	if hovered_text != "":
+		if not _custom_tooltip.visible or _custom_tooltip_label.text != hovered_text:
+			_custom_tooltip_label.text = hovered_text
+			_custom_tooltip.size = Vector2.ZERO
+		_custom_tooltip.visible = true
+		
+		var screen_size := get_viewport_rect().size
+		var final_pos := mpos + Vector2(15.0, -_custom_tooltip.size.y - 15.0)
+		if final_pos.x + _custom_tooltip.size.x > screen_size.x:
+			final_pos.x = mpos.x - _custom_tooltip.size.x - 15.0
+		if final_pos.y < 0:
+			final_pos.y = mpos.y + 25.0
+		_custom_tooltip.global_position = final_pos
+	else:
+		if _custom_tooltip:
+			_custom_tooltip.visible = false
+
+func _bind_custom_tooltip(control: Control, text: String) -> void:
+	control.tooltip_text = ""
+	_tooltip_controls.append({"ref": weakref(control), "text": text})
+
+func _apply_toggle_style(btn: Button) -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#5d351fe6")
+	style.border_color = Color("#b07931")
+	style.set_border_width_all(2)
+	style.corner_radius_top_left = 0
+	style.corner_radius_top_right = 6
+	style.corner_radius_bottom_right = 6
+	style.corner_radius_bottom_left = 0
+	btn.add_theme_stylebox_override("normal", style)
+	var hover_style := style.duplicate() as StyleBoxFlat
+	hover_style.bg_color = Color("#8d5f2c")
+	hover_style.border_color = Color("#f0c664")
+	btn.add_theme_stylebox_override("hover", hover_style)
+	btn.add_theme_color_override("font_color", Color("#f2dfac"))
+	btn.add_theme_font_size_override("font_size", 12)
+
+
+func _toggle_drawer() -> void:
+	set_expanded(not _is_expanded, true)
+
+
+func set_expanded(expand: bool, animate: bool = true) -> void:
+	_is_expanded = expand
+	_toggle_button.text = "◀" if expand else "▶"
+	var target_left := LEFT_SAFE_MARGIN if expand else (-PANEL_SIZE.x + 28.0)
+	var target_right := (LEFT_SAFE_MARGIN + PANEL_SIZE.x) if expand else 28.0
+
+	if _drawer_tween and _drawer_tween.is_running():
+		_drawer_tween.kill()
+
+	if animate and is_inside_tree():
+		_drawer_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_drawer_tween.tween_property(self, "offset_left", target_left, 0.22)
+		_drawer_tween.tween_property(self, "offset_right", target_right, 0.22)
+	else:
+		offset_left = target_left
+		offset_right = target_right
 
 
 ## 渲染快照；每项数据都是贴在外层木板上的原生尺寸羊皮纸贴纸。
@@ -212,15 +342,15 @@ func show_inspection(snapshot: Dictionary) -> void:
 	var row_columns := [_make_row_column(), _make_row_column()]
 	for column: VBoxContainer in row_columns:
 		_rows_box.add_child(column)
-	# 行按白名单过滤：main 快照承载全部数据，面板只渲染有决策价值的贴纸。
 	var rows: Array = snapshot["rows"]
 	var production_options: Array = snapshot.get("production_options", [])
+	
 	var short_index := 0
 	for row: Array in rows:
 		if short_index >= 6:
 			break
 		var key := str(row[0])
-		if not STICKER_SHORT_KEYS.has(key):
+		if not STICKER_SHORT_KEYS.has(key) or key == "建造消耗":
 			continue
 		var row_column: VBoxContainer = row_columns[short_index % row_columns.size()]
 		if key == "每秒产出" and production_options.size() > 1:
@@ -230,20 +360,24 @@ func show_inspection(snapshot: Dictionary) -> void:
 		short_index += 1
 	# 升级与占地统一使用 224 宽长贴纸：中贴纸素材两侧有 20px 透明边，混用会导致左缘参差。
 	for row: Array in rows:
-		if STICKER_LONG_KEYS.has(str(row[0])):
+		if STICKER_LONG_KEYS.has(str(row[0])) and str(row[0]) != "升级":
 			_long_rows.add_child(_make_wide_sticker(str(row[0]), str(row[1])))
 	_update_storage(snapshot.get("storage", {}))
-	for child in _actions.get_children():
+	for child in _actions_row.get_children():
 		child.queue_free()
-	for action_info: Dictionary in snapshot.get("actions", []):
-		_actions.add_child(_make_action_button(action_info))
-	_actions.visible = not _actions.get_children().is_empty()
+	var actions: Array = snapshot.get("actions", [])
+	for action_info: Dictionary in actions:
+		_actions_row.add_child(_make_action_button(action_info))
+	_actions_box.visible = not actions.is_empty()
+	set_expanded(true, true)
 
 
 func clear_inspection() -> void:
 	_empty_label.visible = true
 	_details.visible = false
 	_texture_rect.texture = null
+	set_expanded(false, true)
+
 
 
 func _refresh_safe_visibility() -> void:
@@ -251,10 +385,12 @@ func _refresh_safe_visibility() -> void:
 	visible = get_viewport_rect().size.y >= TOP_SAFE_HEIGHT + BOTTOM_SAFE_HEIGHT + PANEL_SIZE.y
 
 
-func _make_label(text_value: String, size_value: int, color: Color, alignment := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+func _make_label(text_value: String, size_value: int, _color: Color, alignment := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var label := Label.new()
 	label.text = text_value
-	TownUiTheme.apply_label(label, size_value, color, alignment)
+	TownUiTheme.apply_label(label, size_value, TownUiTheme.TEXT_PRIMARY, alignment)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_constant_override("outline_size", 2)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
 
@@ -289,8 +425,10 @@ func _make_production_selector(options: Array, selected_id: String) -> OptionBut
 
 func _format_output(amounts: Dictionary) -> String:
 	var labels: Array[String] = []
+	var names := {"gold": "金币", "wood": "木材", "coal": "煤炭", "crop": "农作物", "food": "食物", "iron_ore": "铁矿", "copper_ore": "铜矿", "iron_ingot": "铁锭", "copper_ingot": "铜锭", "water": "水", "stone": "石材"}
 	for resource in amounts:
-		labels.append("%s %d/s" % [resource, int(amounts[resource])])
+		var res_name = names.get(resource, resource)
+		labels.append("%s %d/s" % [res_name, int(amounts[resource])])
 	return " ".join(labels)
 
 
@@ -305,23 +443,19 @@ func _make_detail_sticker(key: String, value: String, width: float, texture_path
 	var sticker := Control.new()
 	sticker.custom_minimum_size = Vector2(width, DETAIL_ROW_HEIGHT)
 	sticker.clip_contents = true
-	sticker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var backdrop := TextureRect.new()
-	backdrop.texture = load(texture_path) as Texture2D
-	backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	backdrop.stretch_mode = TextureRect.STRETCH_KEEP
-	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sticker.add_child(backdrop)
+	sticker.mouse_filter = Control.MOUSE_FILTER_STOP
+	_bind_custom_tooltip(sticker, _compact_key(key))
+	
 	var content := HBoxContainer.new()
 	content.set_anchors_preset(Control.PRESET_FULL_RECT)
-	content.add_theme_constant_override("separation", 2)
-	# 内容按贴纸撕边实测内缩，避免图标和文字压到不规则边缘。
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_theme_constant_override("separation", 6)
 	content.offset_left = STICKER_PAD_LEFT
 	content.offset_top = STICKER_PAD_VERTICAL
 	content.offset_right = -STICKER_PAD_RIGHT
 	content.offset_bottom = -STICKER_PAD_VERTICAL
 	sticker.add_child(content)
+	
 	var icon := TextureRect.new()
 	icon.texture = load(_detail_icon_path(key, value)) as Texture2D
 	icon.custom_minimum_size = Vector2(DETAIL_ICON_SIZE, DETAIL_ICON_SIZE)
@@ -329,17 +463,45 @@ func _make_detail_sticker(key: String, value: String, width: float, texture_path
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(icon)
-	var key_label := _make_label(_compact_key(key) if compact else key, DETAIL_ROW_FONT_SIZE, Color("#4a250e"))
-	# 压缩键固定 2 个汉字宽；长贴纸键统一 4 字宽，三行 value 左缘对齐。
-	key_label.custom_minimum_size = Vector2(DETAIL_KEY_WIDTH if compact else DETAIL_LONG_KEY_WIDTH, 0.0)
-	key_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	key_label.clip_text = true
-	content.add_child(key_label)
-	var value_label := _make_label(value, DETAIL_ROW_FONT_SIZE, Color("#211006"))
+	
+	var final_value := value
+	var value_color := Color("#211006")
+	var has_color_override := false
+	
+	var font_size := DETAIL_ROW_FONT_SIZE
+	
+	if key == "运行状态" or key == "状态":
+		if value == "运行":
+			final_value = "运转中"
+			value_color = Color("#59a041")
+			has_color_override = true
+		elif value == "前往中":
+			final_value = "工人前往中"
+			value_color = Color("#d28b3a")
+			has_color_override = true
+		elif value == "缺工" or value == "闲置":
+			final_value = "闲置中"
+			value_color = Color("#8a8a8a")
+			has_color_override = true
+	elif key == "每秒产出" or key == "每秒消耗":
+		if value == "无":
+			final_value = "0/s"
+		else:
+			var num := ""
+			for i in value.length():
+				if value[i].is_valid_int() or value[i] == ".":
+					num += value[i]
+			if num != "":
+				final_value = num + "/s"
+				
+	var value_label := _make_label(final_value, font_size, Color.WHITE)
 	value_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	value_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	value_label.clip_text = true
+	if has_color_override:
+		value_label.add_theme_color_override("font_color", value_color)
 	content.add_child(value_label)
+	
 	return sticker
 
 
@@ -418,15 +580,21 @@ func _compact_key(key: String) -> String:
 		"建造消耗":
 			return "建耗"
 		"每秒消耗":
-			return "秒耗"
+			return "消耗"
 		"每秒产出":
-			return "秒产"
+			return "产出"
 		"运行状态":
 			return "状态"
 	return key
 
 
 func _detail_icon_path(key: String, value: String) -> String:
+	if key == "工人" or key == "居民":
+		return "res://assets/ui/processed/resource-icon-residents.png"
+	if key == "等级":
+		return "res://assets/ui/processed/button_action_05.png"
+	if key == "运行状态":
+		return "res://assets/ui/processed/production-status-operating-v2.png"
 	if key.contains("占地"):
 			return STONE_ICON_TEXTURE
 	if key.contains("消耗") or key.contains("产出"):
@@ -442,7 +610,8 @@ func _make_action_button(action_info: Dictionary) -> Button:
 	var button := Button.new()
 	var action := str(action_info.get("action", ""))
 	button.name = "Action_%s" % action
-	button.tooltip_text = str(action_info.get("tooltip", ""))
+	if action_info.has("tooltip") and str(action_info["tooltip"]) != "":
+		_bind_custom_tooltip(button, str(action_info["tooltip"]))
 	button.disabled = not action_info.get("enabled", true)
 	button.custom_minimum_size = Vector2(0.0, ACTION_BUTTON_HEIGHT)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -451,35 +620,30 @@ func _make_action_button(action_info: Dictionary) -> Button:
 	button.add_theme_stylebox_override("pressed", _action_style(Color("#321b0de6"), Color("#d09742")))
 	button.add_theme_stylebox_override("disabled", _action_style(Color("#2b2b2bd9"), Color("#77736a")))
 	button.add_theme_stylebox_override("focus", _action_style(Color("#755029cc"), Color("#ffe29a")))
+
+	# Set margins for the button
+	for s in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var box: StyleBoxFlat = button.get_theme_stylebox(s)
+		box.content_margin_left = 4
+		box.content_margin_top = 4
+		box.content_margin_right = 4
+		box.content_margin_bottom = 4
+
+	button.text = str(action_info.get("label", ""))
+	button.icon = load(_action_texture_path(action)) as Texture2D
+	button.expand_icon = true
+	button.add_theme_constant_override("h_separation", 6)
+	
+	button.add_theme_font_size_override("font_size", TownUiTheme.FONT_ICON)
+	button.add_theme_color_override("font_color", TownUiTheme.TEXT_PRIMARY)
+	button.add_theme_color_override("font_hover_color", TownUiTheme.TEXT_ACCENT)
+	button.add_theme_color_override("font_pressed_color", TownUiTheme.TEXT_TITLE)
+	button.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.5))
+	button.add_theme_color_override("font_outline_color", Color.BLACK)
+	button.add_theme_constant_override("outline_size", 4)
+	
 	button.focus_mode = Control.FOCUS_ALL
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-
-	var art := TextureRect.new()
-	art.name = "Art"
-	art.texture = load(_action_texture_path(action)) as Texture2D
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	art.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	art.offset_left = 5
-	art.offset_top = 5
-	art.offset_right = 45
-	art.offset_bottom = -5
-	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	button.add_child(art)
-
-	var label := _make_label(str(action_info.get("label", "")), DETAIL_BUTTON_FONT_SIZE, Color("#fff0b0"), HORIZONTAL_ALIGNMENT_CENTER)
-	label.name = "Label"
-	label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	label.offset_left = 42
-	label.offset_right = -4
-	button.add_child(label)
-	_set_action_visual(button, false)
-	button.mouse_entered.connect(func() -> void: _set_action_visual(button, true))
-	button.mouse_exited.connect(func() -> void: _set_action_visual(button, false))
-	button.focus_entered.connect(func() -> void: _set_action_visual(button, true))
-	button.focus_exited.connect(func() -> void: _set_action_visual(button, false))
-	button.button_down.connect(func() -> void: _set_action_visual(button, true, true))
-	button.button_up.connect(func() -> void: _set_action_visual(button, button.is_hovered()))
 	button.pressed.connect(func() -> void:
 		if not button.disabled:
 			action_requested.emit(action)
@@ -496,21 +660,6 @@ func _action_texture_path(action: String) -> String:
 		"删除":
 			return ACTION_DELETE_TEXTURE
 	return ACTION_MOVE_TEXTURE
-
-
-func _set_action_visual(button: Button, highlighted: bool, pressed := false) -> void:
-	var art := button.get_node("Art") as TextureRect
-	var label := button.get_node("Label") as Label
-	if button.disabled:
-		art.modulate = Color("#55555299")
-		label.add_theme_color_override("font_color", Color("#aaa69d"))
-		return
-	if pressed:
-		art.modulate = Color("#b88d57")
-		label.add_theme_color_override("font_color", Color("#ffe09a"))
-		return
-	art.modulate = Color("#fff2c5") if highlighted else Color.WHITE
-	label.add_theme_color_override("font_color", Color("#fff5c2") if highlighted else Color("#fff0b0"))
 
 
 func _frame_style() -> StyleBoxFlat:

@@ -12,30 +12,33 @@ border_color = Color(0.64, 0.78, 0.84, 0.42)
 script = ExtResource("1_main")
 
 [node name="World" type="Node2D" parent="."]
+y_sort_enabled = true
 
 [node name="Background" type="Sprite2D" parent="World"]
 z_index = -20
 
 [node name="BuildGrid" type="Node2D" parent="World"]
-z_index = 6
+z_index = -5
 script = ExtResource("2_grid")
 
 [node name="Roads" type="Node2D" parent="World"]
-z_index = -2
-y_sort_enabled = true
-
-[node name="Buildings" type="Node2D" parent="World"]
+z_index = -10
 y_sort_enabled = true
 
 [node name="Decorations" type="Node2D" parent="World"]
+z_index = 0
+y_sort_enabled = true
+
+[node name="Buildings" type="Node2D" parent="World"]
+z_index = 0
 y_sort_enabled = true
 
 [node name="Roles" type="Node2D" parent="World"]
-z_index = 2
+z_index = 0
 y_sort_enabled = true
 
 [node name="PlacementPreview" type="Sprite2D" parent="World"]
-z_index = 8
+z_index = 110
 
 [node name="Camera2D" type="Camera2D" parent="."]
 position = Vector2(0, 0)

@@ -82,3 +82,14 @@ processed-library contract.
   Lossless、关闭 Mipmaps、`Fix Alpha Border=true`、`Premult Alpha=false`。这是透明边缘在
   Linear 过滤下的统一导入基线，不以 Premultiplied Alpha 作为常规修复手段。
 - 该设置不能抹除源图已写入的半透明白/灰像素；仍可见白点时应清理原始 RGBA 边缘，并保持透明像素 RGB 接近相邻主体颜色后再导出。
+
+## 工人待机动画资源 Phase 1 / 集成计划（2026-08-01）
+
+- **Phase 1 已完成/已验证（仅资源）：** 保留原始 `assets/role/worker-idle-sheet.png`，通过 `tools/pack_worker_idle.py` 生成有序的 8 帧 `assets/processed/main/role_anim/idle/001.png`–`008.png` 与 `idle-animation.json`。帧使用共享 `210×329` 画布、`bottom_center` 锚点 `[0.5, 1.0]`，输出 `77×120`，元数据记录 `fps=4`、循环和源/帧哈希；本阶段未改运行时脚本。
+- **Phase 2 已完成/已验证（运行时）：** `main` 将 8 帧挂到每名工人的 `idle_frames`，`WorkerManager` 仅在路由完成的待机路径播放；行走仍使用既有素材，反向朝向通过水平翻转复用，不新增另一套待机方向资源。当前帧的透明底边仍按脚点契约对齐。
+- **后续计划：** 若将待机资源纳入正式逻辑资产/manifest 维护，必须保持帧序、`fps`、共享底部中心锚点和来源记录；除非有新的验收依据，不再逐帧最小裁剪或改动既有行走画布。
+
+## UI 点击音效延期计划（2026-08-01）
+
+- **暂缓/未集成：** 已完成可免费使用的 CC0 点击音效候选调研，但本轮未下载音频、未新增运行时 SFX 播放逻辑，也未把候选当作已安装资源。
+- **后续计划：** 按语义事件归档到 `assets/audio/sfx/ui/{click,navigation,panel,placement,deploy,notification,feedback}`，同时保留来源/许可证与处理后音频清单；运行时通过统一 UI 音频层提供音量、静音和变体选择。等待后续明确选材后再接入。

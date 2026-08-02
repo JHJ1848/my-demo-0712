@@ -13,6 +13,7 @@ signal world_position_requested(world_position: Vector2)
 
 var _world_rect: Rect2 = Rect2(0.0, 0.0, 9600.0, 9600.0)
 var _camera_world_position: Vector2 = _world_rect.get_center()
+var _camera_zoom := Vector2.ONE
 var _zoom_button: Button
 var _registry # WorldElementRegistry：小地图只读消费，信号驱动重绘
 var _scenario_id := ""
@@ -39,6 +40,14 @@ func configure(world_rect: Rect2) -> void:
 func set_camera_world_position(world_position: Vector2) -> void:
 	_camera_world_position = _clamp_to_world(world_position)
 	queue_redraw()
+
+
+## Public HUD API: update this whenever the main camera zooms.
+func set_camera_zoom(z: Vector2) -> void:
+	if not z.is_equal_approx(_camera_zoom):
+		_camera_zoom = z
+		queue_redraw()
+
 
 
 ## Public HUD API: 绑定实时注册表；四个信号统一收敛为 queue_redraw（引擎按帧合并）。
@@ -163,9 +172,10 @@ func _element_map_point(element: Dictionary, map_rect: Rect2) -> Vector2:
 
 
 func _draw_camera_frame(map_rect: Rect2) -> void:
+	var current_visible_size = visible_world_size / _camera_zoom
 	var fraction: Vector2 = Vector2(
-		clampf(visible_world_size.x / _world_rect.size.x, 0.06, 1.0),
-		clampf(visible_world_size.y / _world_rect.size.y, 0.06, 1.0)
+		clampf(current_visible_size.x / _world_rect.size.x, 0.01, 1.0),
+		clampf(current_visible_size.y / _world_rect.size.y, 0.01, 1.0)
 	)
 	var frame_size: Vector2 = map_rect.size * fraction
 	var normalized_center: Vector2 = (_camera_world_position - _world_rect.position) / _world_rect.size

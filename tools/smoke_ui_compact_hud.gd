@@ -24,7 +24,7 @@ func _run() -> void:
 		editor.call("reset_to_defaults")
 		await process_frame
 	var tray := hud.get_node("BottomPanel") as Control
-	var tabs := tray.get_node("Backdrop/BuildTabs") as Control
+	var tabs := hud.get_node("Backdrop/BuildTabs") as Control
 	var cards := main.get("_card_buttons") as Array
 	var inspection := hud.get("_inspection_panel") as Control
 

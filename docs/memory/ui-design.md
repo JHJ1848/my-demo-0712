@@ -84,7 +84,7 @@ it does not replace source artwork or add asset records directly.
 
 ## InspectionPanel 视觉细化（2026-07-20）
 
-- 正式 `src/main.tscn` 的详情板保持 `382×442` 原生木框、`82×82` 预览、双列 `112×34` 紧凑贴纸，以及 `224×34 / 168×34` 宽贴纸。类别、名称、贴纸行文字分别为 `14 / 22 / 14px`；紧凑键区为 `28px`，防止类别和值在缩放后贴边。
+- 正式 `src/main.tscn` 的详情板保持 `382×442` 原生木框、`106×106` 预览、双列 `112×34` 紧凑贴纸，以及 `224×34` 宽贴纸。类别、名称、贴纸行、按钮文字分别为 `12 / 22 / 13 / 14px`；紧凑键区为 `26px`，防止类别和值在缩放后贴边。
 - 行动栏保留既有 `50px` 高背板、等比图标和资产映射：升级 `button_action_07.png`（`73×77`）、移动 `button_action_02.png`（`110×107`）、删除 `button_action_06.png`（`79×78`）。主广场禁用态使用原有深灰背板、灰化图标与灰字，不改变交互所有权。
 - 已验收证据：`artifacts/screenshots/inspection-pass3-enabled-1280x720.png`、`inspection-pass3-town-square-disabled-1280x720.png`、`inspection-pass3-enabled-hover-1280x720.png`、`inspection-pass3-enabled-focus-1280x720.png`，均为已测量的 `1280×720` PNG。禁用升级动作强制发出 `pressed` 后，`action_requested` 计数为 `0`。
 - 窄窗证据为 `artifacts/screenshots/inspection-pass3-town-square-disabled-narrow-window-1000x720.png`：运行窗口实际设为无边框 `1000×720`，但固定 `1980×1080` 逻辑画布按宽度等比输出，MCP 内容帧为 `1000×545`；面板仍可见且无裁剪。该限制不代表 `1000×720` 的逻辑布局验收。

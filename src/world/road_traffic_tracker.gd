@@ -1,7 +1,7 @@
 extends RefCounted
 
-const WINDOW_SECONDS := 20.0
-const MINIMUM_TRAFFIC := 3
+const WINDOW_SECONDS := 60.0
+const TARGET_TRAFFIC := 10
 
 var _worker_cells: Dictionary = {}
 var _arrivals: Dictionary = {}
@@ -15,12 +15,13 @@ func register_worker(worker_id: String, cell: Vector2i, elapsed: float) -> void:
 	_record_arrival(cell, elapsed)
 
 
-func record_arrival(worker_id: String, cell: Vector2i, elapsed: float, is_empty: bool) -> void:
+func record_arrival(worker_id: String, cell: Vector2i, elapsed: float, is_empty: bool) -> int:
 	_worker_cells[worker_id] = cell
 	_total_steps += 1
 	_record_arrival(cell, elapsed)
 	if is_empty and not _candidate_cells.has(cell):
 		_candidate_cells.append(cell)
+	return _traffic_in_window(cell, elapsed)
 
 
 ## Dragging repositions a worker without turning the manual drop into road traffic.
@@ -28,28 +29,7 @@ func set_worker_cell(worker_id: String, cell: Vector2i) -> void:
 	_worker_cells[worker_id] = cell
 
 
-func get_ready_candidate(elapsed: float) -> Dictionary:
-	for cell in _candidate_cells:
-		if _traffic_in_window(cell, elapsed) >= MINIMUM_TRAFFIC:
-			return {"ready": true, "cell": cell}
-	return {"ready": false}
 
-
-func claim_candidate(cell: Vector2i) -> void:
-	_candidate_cells.erase(cell)
-	_claimed_cells[cell] = true
-
-
-func release_candidate(cell: Vector2i) -> void:
-	if not _claimed_cells.erase(cell):
-		return
-	if not _candidate_cells.has(cell):
-		_candidate_cells.append(cell)
-
-
-func discard_candidate(cell: Vector2i) -> void:
-	_candidate_cells.erase(cell)
-	_claimed_cells.erase(cell)
 
 
 func get_snapshot() -> Dictionary:

@@ -37,6 +37,19 @@ topic record; topic records hold evidence and local decisions, not a second glob
 | `game-主场景` | [memory/main-scenario.md](memory/main-scenario.md) |
 | `game-矿区场景` | [memory/mine-scenario.md](memory/mine-scenario.md) |
 | `game-港口场景` | [memory/port-scenario.md](memory/port-scenario.md) |
+| `game-道路` | [memory/road-system.md](memory/road-system.md) |
+| `game-详情框` | [memory/ui-interaction.md](memory/ui-interaction.md) |
+| `game-ICON与资源集` | [memory/static-assets.md](memory/static-assets.md) |
+| `game-资源采集` | [memory/core-building-loop.md](memory/core-building-loop.md) |
+| `game-角色动画` | [memory/main-scenario.md](memory/main-scenario.md) |
+| `game-详情栏目` | [memory/ui-design.md](memory/ui-design.md) |
+| `game-建造栏` | [memory/ui-design.md](memory/ui-design.md) |
+| `game-资源栏` | [memory/ui-design.md](memory/ui-design.md) |
+| `game-存档机制与注册表` | [memory/main-scenario.md](memory/main-scenario.md) |
+| `game-MCP状态检查` | [memory/godot-mcp.md](memory/godot-mcp.md) |
+| `game-规则配置` | [rule/ui-style-assets.md](rule/ui-style-assets.md) |
+| `game-招聘中心` | [memory/recruitment-center.md](memory/recruitment-center.md) |
+| `game-任务队列` | [memory/task-scheduler.md](memory/task-scheduler.md) |
 | Product milestones | [memory/development-plan.md](memory/development-plan.md) |
 | Historical migration boundary | [memory/migration-record.md](memory/migration-record.md) |
 
@@ -53,3 +66,5 @@ second index.
   Godot-MCP acceptance sequence.
 - [Scenario boundaries](rule/scenario-boundaries.md): scenario ownership, mine/town art
   direction, spatial contracts, and integration limits.
+- [Skip heavy test verification](rule/skip-heavy-test-verification.md): guideline on avoiding
+  unnecessary automated test execution and preferring user preview instead.

@@ -46,7 +46,7 @@ func _run() -> void:
 	_expect(settings != null and settings.text == "设置", "right rail exposes a settings entry instead of backpack art")
 	var bottom := hud.find_child("BottomPanel", true, false) as Control
 	# 分类标签为竖排文字列：BuildTabs 面板内的 BuildTabRail 容纳五个带 Label 的按钮。
-	var tabs := bottom.find_child("BuildTabs", true, false) as Panel
+	var tabs := hud.find_child("BuildTabs", true, false) as Panel
 	var rail := tabs.get_node("BuildTabRail") as VBoxContainer
 	_expect(rail != null and rail.get_child_count() == 5, "construction module contains five tabs")
 	var expected_tabs := ["基础", "生产", "存储", "贸易", "装饰"]
@@ -57,7 +57,7 @@ func _run() -> void:
 		(rail.get_child(index) as Button).emit_signal("pressed")
 		await process_frame
 		_expect(main.get("_active_build_category") == expected_tabs[index], "%s tab switches the construction catalog" % expected_tabs[index])
-	var item_bar := main.get_node_or_null("HUD/BottomPanel/Margin/Content/ItemBarScroller/ItemBar") as HBoxContainer
+	var item_bar := main.get_node_or_null("HUD/BottomPanel/Margin/Content/ItemBarScrollerWrapper/ItemBarScroller/ItemBar") as HBoxContainer
 	if item_bar == null:
 		item_bar = main.get_node_or_null("HUD/BottomPanel/Margin/Content/ItemBar") as HBoxContainer
 	_expect(item_bar != null and item_bar.get_child_count() > 0, "active category has construction cards")
@@ -95,6 +95,35 @@ func _run() -> void:
 	settings.emit_signal("pressed")
 	await process_frame
 	_expect(bottom.visible, "construction module remains independent of shortcut overlay")
+	# 资源点采集标记状态图标：标记后出现、取消后移除。
+	var decoration_layer := main.get_node("World/Decorations") as Node2D
+	var target_sprite: Sprite2D
+	var target_element_id := ""
+	for child in decoration_layer.get_children():
+		if child is Sprite2D and child.has_meta("registry_id"):
+			target_sprite = child
+			target_element_id = str(child.get_meta("registry_id"))
+			break
+	_expect(target_sprite != null, "decoration layer exposes a selectable resource sprite")
+	if target_sprite != null:
+		_expect(main.toggle_resource_collection(target_element_id), "resource point accepts gather mark")
+		await process_frame
+		var icons: Dictionary = main.get("_gather_mark_icons")
+		_expect(icons.has(target_element_id), "gather mark status icon appears above marked resource")
+		var icon: Node2D = icons.get(target_element_id)
+		# 多个资源点同时标记时同名节点会被自动追加序号，改以运行时类型 + 层级判断。
+		_expect(icon != null and icon is GatherMarkStatusIcon and icon.z_index == 12, "status icon matches production plate layer")
+		# 通过内部接口取消标记，验证图标同步移除。
+		main.call("_set_gather_mark", target_element_id, false, false)
+		main.call("_sync_gather_mark_icons")
+		await process_frame
+		_expect(not (main.get("_gather_mark_icons") as Dictionary).has(target_element_id), "status icon removed after unmark")
+		# 玩家可手动取消采集标记，工人任务同步中止。
+		_expect(main.toggle_resource_collection(target_element_id), "resource point accepts re-mark for cancel test")
+		await process_frame
+		_expect(main.cancel_resource_collection(target_element_id), "cancel_resource_collection clears the mark")
+		await process_frame
+		_expect(not (main.get("_gather_mark_icons") as Dictionary).has(target_element_id), "status icon removed after player cancel")
 	_finish()
 
 

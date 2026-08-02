@@ -13608,6 +13608,2634 @@
       "white_outline_pixels_before": 1132,
       "white_outline_pixels_after": 74,
       "white_outline_pixels_removed": 1067
+    },
+    {
+      "id": "ui.icon.desktop_icon_001",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_001",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_001.png",
+      "crop_box": [
+        48,
+        45,
+        158,
+        159
+      ],
+      "output_size": [
+        110,
+        114
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_002",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_002",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_002.png",
+      "crop_box": [
+        346,
+        47,
+        469,
+        163
+      ],
+      "output_size": [
+        123,
+        116
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_003",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_003",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_003.png",
+      "crop_box": [
+        1237,
+        46,
+        1351,
+        160
+      ],
+      "output_size": [
+        114,
+        114
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_004",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_004",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_004.png",
+      "crop_box": [
+        953,
+        48,
+        1061,
+        157
+      ],
+      "output_size": [
+        108,
+        109
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_005",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_005",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_005.png",
+      "crop_box": [
+        192,
+        52,
+        317,
+        159
+      ],
+      "output_size": [
+        125,
+        107
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_006",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_006",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_006.png",
+      "crop_box": [
+        807,
+        54,
+        918,
+        157
+      ],
+      "output_size": [
+        111,
+        103
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_007",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_007",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_007.png",
+      "crop_box": [
+        1094,
+        54,
+        1201,
+        158
+      ],
+      "output_size": [
+        107,
+        104
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_008",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_008",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_008.png",
+      "crop_box": [
+        507,
+        59,
+        624,
+        157
+      ],
+      "output_size": [
+        117,
+        98
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_009",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_009",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_009.png",
+      "crop_box": [
+        1388,
+        58,
+        1506,
+        159
+      ],
+      "output_size": [
+        118,
+        101
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_010",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_010",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_010.png",
+      "crop_box": [
+        658,
+        63,
+        771,
+        159
+      ],
+      "output_size": [
+        113,
+        96
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_011",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_011",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_011.png",
+      "crop_box": [
+        343,
+        197,
+        471,
+        321
+      ],
+      "output_size": [
+        128,
+        124
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_012",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_012",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_012.png",
+      "crop_box": [
+        504,
+        198,
+        607,
+        326
+      ],
+      "output_size": [
+        103,
+        128
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_013",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_013",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_013.png",
+      "crop_box": [
+        213,
+        202,
+        288,
+        319
+      ],
+      "output_size": [
+        75,
+        117
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_014",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_014",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_014.png",
+      "crop_box": [
+        785,
+        203,
+        910,
+        327
+      ],
+      "output_size": [
+        125,
+        124
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_015",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_015",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_015.png",
+      "crop_box": [
+        1076,
+        206,
+        1214,
+        320
+      ],
+      "output_size": [
+        138,
+        114
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_016",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_016",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_016.png",
+      "crop_box": [
+        647,
+        208,
+        747,
+        320
+      ],
+      "output_size": [
+        100,
+        112
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_017",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_017",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_017.png",
+      "crop_box": [
+        1381,
+        208,
+        1503,
+        322
+      ],
+      "output_size": [
+        122,
+        114
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_018",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_018",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_018.png",
+      "crop_box": [
+        30,
+        213,
+        164,
+        309
+      ],
+      "output_size": [
+        134,
+        96
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_019",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_019",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_019.png",
+      "crop_box": [
+        945,
+        212,
+        1056,
+        321
+      ],
+      "output_size": [
+        111,
+        109
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_020",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_020",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_020.png",
+      "crop_box": [
+        1239,
+        226,
+        1353,
+        319
+      ],
+      "output_size": [
+        114,
+        93
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_021",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_021",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_021.png",
+      "crop_box": [
+        821,
+        356,
+        884,
+        499
+      ],
+      "output_size": [
+        63,
+        143
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_022",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_022",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_022.png",
+      "crop_box": [
+        36,
+        367,
+        152,
+        493
+      ],
+      "output_size": [
+        116,
+        126
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_023",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_023",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_023.png",
+      "crop_box": [
+        341,
+        366,
+        476,
+        494
+      ],
+      "output_size": [
+        135,
+        128
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_024",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_024",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_024.png",
+      "crop_box": [
+        186,
+        374,
+        309,
+        489
+      ],
+      "output_size": [
+        123,
+        115
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_025",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_025",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_025.png",
+      "crop_box": [
+        494,
+        377,
+        617,
+        499
+      ],
+      "output_size": [
+        123,
+        122
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_026",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_026",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_026.png",
+      "crop_box": [
+        642,
+        376,
+        766,
+        498
+      ],
+      "output_size": [
+        124,
+        122
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_027",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_027",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_027.png",
+      "crop_box": [
+        938,
+        380,
+        1058,
+        490
+      ],
+      "output_size": [
+        120,
+        110
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_028",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_028",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_028.png",
+      "crop_box": [
+        1086,
+        382,
+        1205,
+        490
+      ],
+      "output_size": [
+        119,
+        108
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_029",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_029",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_029.png",
+      "crop_box": [
+        1233,
+        382,
+        1355,
+        489
+      ],
+      "output_size": [
+        122,
+        107
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_030",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_030",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_030.png",
+      "crop_box": [
+        1389,
+        385,
+        1495,
+        479
+      ],
+      "output_size": [
+        106,
+        94
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_031",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_031",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_031.png",
+      "crop_box": [
+        1108,
+        529,
+        1191,
+        681
+      ],
+      "output_size": [
+        83,
+        152
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_032",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_032",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_032.png",
+      "crop_box": [
+        801,
+        539,
+        900,
+        675
+      ],
+      "output_size": [
+        99,
+        136
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_033",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_033",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_033.png",
+      "crop_box": [
+        180,
+        541,
+        295,
+        666
+      ],
+      "output_size": [
+        115,
+        125
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_034",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_034",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_034.png",
+      "crop_box": [
+        640,
+        540,
+        744,
+        676
+      ],
+      "output_size": [
+        104,
+        136
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_035",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_035",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_035.png",
+      "crop_box": [
+        938,
+        542,
+        1062,
+        677
+      ],
+      "output_size": [
+        124,
+        135
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_036",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_036",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_036.png",
+      "crop_box": [
+        1235,
+        545,
+        1341,
+        671
+      ],
+      "output_size": [
+        106,
+        126
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_037",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_037",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_037.png",
+      "crop_box": [
+        337,
+        547,
+        451,
+        670
+      ],
+      "output_size": [
+        114,
+        123
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_038",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_038",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_038.png",
+      "crop_box": [
+        480,
+        551,
+        622,
+        668
+      ],
+      "output_size": [
+        142,
+        117
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_039",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_039",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_039.png",
+      "crop_box": [
+        34,
+        552,
+        146,
+        663
+      ],
+      "output_size": [
+        112,
+        111
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_040",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_040",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_040.png",
+      "crop_box": [
+        1391,
+        553,
+        1508,
+        661
+      ],
+      "output_size": [
+        117,
+        108
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_041",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_041",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_041.png",
+      "crop_box": [
+        20,
+        704,
+        179,
+        872
+      ],
+      "output_size": [
+        159,
+        168
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_042",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_042",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_042.png",
+      "crop_box": [
+        375,
+        708,
+        540,
+        872
+      ],
+      "output_size": [
+        165,
+        164
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_043",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_043",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_043.png",
+      "crop_box": [
+        910,
+        709,
+        1056,
+        870
+      ],
+      "output_size": [
+        146,
+        161
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_044",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_044",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_044.png",
+      "crop_box": [
+        197,
+        713,
+        358,
+        864
+      ],
+      "output_size": [
+        161,
+        151
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_045",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_045",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_045.png",
+      "crop_box": [
+        558,
+        713,
+        724,
+        870
+      ],
+      "output_size": [
+        166,
+        157
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_046",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_046",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_046.png",
+      "crop_box": [
+        1245,
+        716,
+        1373,
+        867
+      ],
+      "output_size": [
+        128,
+        151
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_047",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_047",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_047.png",
+      "crop_box": [
+        740,
+        721,
+        893,
+        867
+      ],
+      "output_size": [
+        153,
+        146
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_048",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_048",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_048.png",
+      "crop_box": [
+        1073,
+        722,
+        1222,
+        864
+      ],
+      "output_size": [
+        149,
+        142
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_049",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_049",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_049.png",
+      "crop_box": [
+        1387,
+        730,
+        1517,
+        861
+      ],
+      "output_size": [
+        130,
+        131
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_050",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_050",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_050.png",
+      "crop_box": [
+        647,
+        899,
+        851,
+        1005
+      ],
+      "output_size": [
+        204,
+        106
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_051",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_051",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_051.png",
+      "crop_box": [
+        709,
+        936,
+        744,
+        954
+      ],
+      "output_size": [
+        35,
+        18
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_052",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_052",
+      "source": "ICON-01.png",
+      "output": "assets/processed/ui/icons/desktop_icon_052.png",
+      "crop_box": [
+        708,
+        955,
+        745,
+        977
+      ],
+      "output_size": [
+        37,
+        22
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_053",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_053",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_053.png",
+      "crop_box": [
+        37,
+        32,
+        153,
+        158
+      ],
+      "output_size": [
+        116,
+        126
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_054",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_054",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_054.png",
+      "crop_box": [
+        619,
+        33,
+        704,
+        155
+      ],
+      "output_size": [
+        85,
+        122
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_055",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_055",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_055.png",
+      "crop_box": [
+        323,
+        35,
+        438,
+        153
+      ],
+      "output_size": [
+        115,
+        118
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_056",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_056",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_056.png",
+      "crop_box": [
+        110,
+        37,
+        128,
+        62
+      ],
+      "output_size": [
+        18,
+        25
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_057",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_057",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_057.png",
+      "crop_box": [
+        902,
+        37,
+        997,
+        157
+      ],
+      "output_size": [
+        95,
+        120
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_058",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_058",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_058.png",
+      "crop_box": [
+        1047,
+        37,
+        1128,
+        156
+      ],
+      "output_size": [
+        81,
+        119
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_059",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_059",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_059.png",
+      "crop_box": [
+        475,
+        38,
+        579,
+        158
+      ],
+      "output_size": [
+        104,
+        120
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_060",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_060",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_060.png",
+      "crop_box": [
+        1326,
+        40,
+        1416,
+        153
+      ],
+      "output_size": [
+        90,
+        113
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_061",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_061",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_061.png",
+      "crop_box": [
+        192,
+        43,
+        296,
+        150
+      ],
+      "output_size": [
+        104,
+        107
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_062",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_062",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_062.png",
+      "crop_box": [
+        1170,
+        49,
+        1288,
+        149
+      ],
+      "output_size": [
+        118,
+        100
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_063",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_063",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_063.png",
+      "crop_box": [
+        212,
+        54,
+        251,
+        82
+      ],
+      "output_size": [
+        39,
+        28
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_064",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_064",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_064.png",
+      "crop_box": [
+        738,
+        56,
+        868,
+        148
+      ],
+      "output_size": [
+        130,
+        92
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_065",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_065",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_065.png",
+      "crop_box": [
+        1060,
+        64,
+        1099,
+        97
+      ],
+      "output_size": [
+        39,
+        33
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_066",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_066",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_066.png",
+      "crop_box": [
+        251,
+        106,
+        278,
+        126
+      ],
+      "output_size": [
+        27,
+        20
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_067",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_067",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_067.png",
+      "crop_box": [
+        43,
+        173,
+        130,
+        308
+      ],
+      "output_size": [
+        87,
+        135
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_068",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_068",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_068.png",
+      "crop_box": [
+        479,
+        178,
+        571,
+        296
+      ],
+      "output_size": [
+        92,
+        118
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_069",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_069",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_069.png",
+      "crop_box": [
+        612,
+        189,
+        723,
+        299
+      ],
+      "output_size": [
+        111,
+        110
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_070",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_070",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_070.png",
+      "crop_box": [
+        906,
+        189,
+        999,
+        296
+      ],
+      "output_size": [
+        93,
+        107
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_071",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_071",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_071.png",
+      "crop_box": [
+        1041,
+        188,
+        1136,
+        294
+      ],
+      "output_size": [
+        95,
+        106
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_072",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_072",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_072.png",
+      "crop_box": [
+        175,
+        190,
+        305,
+        297
+      ],
+      "output_size": [
+        130,
+        107
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_073",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_073",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_073.png",
+      "crop_box": [
+        1172,
+        192,
+        1247,
+        295
+      ],
+      "output_size": [
+        75,
+        103
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_074",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_074",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_074.png",
+      "crop_box": [
+        330,
+        196,
+        438,
+        288
+      ],
+      "output_size": [
+        108,
+        92
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_075",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_075",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_075.png",
+      "crop_box": [
+        759,
+        198,
+        863,
+        290
+      ],
+      "output_size": [
+        104,
+        92
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_076",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_076",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_076.png",
+      "crop_box": [
+        1354,
+        201,
+        1418,
+        286
+      ],
+      "output_size": [
+        64,
+        85
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_077",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_077",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_077.png",
+      "crop_box": [
+        1242,
+        205,
+        1277,
+        274
+      ],
+      "output_size": [
+        35,
+        69
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_078",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_078",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_078.png",
+      "crop_box": [
+        1321,
+        210,
+        1351,
+        269
+      ],
+      "output_size": [
+        30,
+        59
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_079",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_079",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_079.png",
+      "crop_box": [
+        469,
+        327,
+        576,
+        432
+      ],
+      "output_size": [
+        107,
+        105
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_080",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_080",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_080.png",
+      "crop_box": [
+        765,
+        327,
+        854,
+        431
+      ],
+      "output_size": [
+        89,
+        104
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_081",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_081",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_081.png",
+      "crop_box": [
+        39,
+        329,
+        147,
+        426
+      ],
+      "output_size": [
+        108,
+        97
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_082",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_082",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_082.png",
+      "crop_box": [
+        605,
+        329,
+        728,
+        433
+      ],
+      "output_size": [
+        123,
+        104
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_083",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_083",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_083.png",
+      "crop_box": [
+        896,
+        329,
+        1005,
+        429
+      ],
+      "output_size": [
+        109,
+        100
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_084",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_084",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_084.png",
+      "crop_box": [
+        1036,
+        329,
+        1149,
+        431
+      ],
+      "output_size": [
+        113,
+        102
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_085",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_085",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_085.png",
+      "crop_box": [
+        320,
+        332,
+        440,
+        431
+      ],
+      "output_size": [
+        120,
+        99
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_086",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_086",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_086.png",
+      "crop_box": [
+        58,
+        335,
+        88,
+        353
+      ],
+      "output_size": [
+        30,
+        18
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_087",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_087",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_087.png",
+      "crop_box": [
+        179,
+        335,
+        287,
+        422
+      ],
+      "output_size": [
+        108,
+        87
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_088",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_088",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_088.png",
+      "crop_box": [
+        1183,
+        337,
+        1284,
+        417
+      ],
+      "output_size": [
+        101,
+        80
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_089",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_089",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_089.png",
+      "crop_box": [
+        1313,
+        359,
+        1428,
+        430
+      ],
+      "output_size": [
+        115,
+        71
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_090",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_090",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_090.png",
+      "crop_box": [
+        767,
+        454,
+        845,
+        569
+      ],
+      "output_size": [
+        78,
+        115
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_091",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_091",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_091.png",
+      "crop_box": [
+        462,
+        457,
+        577,
+        567
+      ],
+      "output_size": [
+        115,
+        110
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_092",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_092",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_092.png",
+      "crop_box": [
+        1308,
+        457,
+        1415,
+        568
+      ],
+      "output_size": [
+        107,
+        111
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_093",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_093",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_093.png",
+      "crop_box": [
+        615,
+        459,
+        713,
+        567
+      ],
+      "output_size": [
+        98,
+        108
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_094",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_094",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_094.png",
+      "crop_box": [
+        174,
+        461,
+        287,
+        568
+      ],
+      "output_size": [
+        113,
+        107
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_095",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_095",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_095.png",
+      "crop_box": [
+        1038,
+        460,
+        1137,
+        566
+      ],
+      "output_size": [
+        99,
+        106
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_096",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_096",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_096.png",
+      "crop_box": [
+        1167,
+        462,
+        1270,
+        568
+      ],
+      "output_size": [
+        103,
+        106
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_097",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_097",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_097.png",
+      "crop_box": [
+        894,
+        464,
+        1004,
+        567
+      ],
+      "output_size": [
+        110,
+        103
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_098",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_098",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_098.png",
+      "crop_box": [
+        319,
+        469,
+        435,
+        569
+      ],
+      "output_size": [
+        116,
+        100
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_099",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_099",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_099.png",
+      "crop_box": [
+        1378,
+        477,
+        1394,
+        491
+      ],
+      "output_size": [
+        16,
+        14
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_100",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_100",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_100.png",
+      "crop_box": [
+        27,
+        494,
+        143,
+        560
+      ],
+      "output_size": [
+        116,
+        66
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_101",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_101",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_101.png",
+      "crop_box": [
+        701,
+        498,
+        714,
+        526
+      ],
+      "output_size": [
+        13,
+        28
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_102",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_102",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_102.png",
+      "crop_box": [
+        1040,
+        583,
+        1117,
+        698
+      ],
+      "output_size": [
+        77,
+        115
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_103",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_103",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_103.png",
+      "crop_box": [
+        597,
+        587,
+        703,
+        698
+      ],
+      "output_size": [
+        106,
+        111
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_104",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_104",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_104.png",
+      "crop_box": [
+        458,
+        589,
+        581,
+        698
+      ],
+      "output_size": [
+        123,
+        109
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_105",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_105",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_105.png",
+      "crop_box": [
+        36,
+        591,
+        152,
+        685
+      ],
+      "output_size": [
+        116,
+        94
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_106",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_106",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_106.png",
+      "crop_box": [
+        749,
+        591,
+        850,
+        698
+      ],
+      "output_size": [
+        101,
+        107
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_107",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_107",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_107.png",
+      "crop_box": [
+        1304,
+        591,
+        1418,
+        699
+      ],
+      "output_size": [
+        114,
+        108
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_108",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_108",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_108.png",
+      "crop_box": [
+        177,
+        593,
+        276,
+        696
+      ],
+      "output_size": [
+        99,
+        103
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_109",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_109",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_109.png",
+      "crop_box": [
+        1166,
+        592,
+        1273,
+        699
+      ],
+      "output_size": [
+        107,
+        107
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_110",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_110",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_110.png",
+      "crop_box": [
+        318,
+        596,
+        429,
+        687
+      ],
+      "output_size": [
+        111,
+        91
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_111",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_111",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_111.png",
+      "crop_box": [
+        890,
+        599,
+        999,
+        691
+      ],
+      "output_size": [
+        109,
+        92
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_112",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_112",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_112.png",
+      "crop_box": [
+        23,
+        708,
+        141,
+        830
+      ],
+      "output_size": [
+        118,
+        122
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_113",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_113",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_113.png",
+      "crop_box": [
+        1032,
+        710,
+        1136,
+        823
+      ],
+      "output_size": [
+        104,
+        113
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_114",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_114",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_114.png",
+      "crop_box": [
+        1180,
+        712,
+        1266,
+        822
+      ],
+      "output_size": [
+        86,
+        110
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_115",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_115",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_115.png",
+      "crop_box": [
+        172,
+        715,
+        287,
+        824
+      ],
+      "output_size": [
+        115,
+        109
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_116",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_116",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_116.png",
+      "crop_box": [
+        604,
+        715,
+        707,
+        823
+      ],
+      "output_size": [
+        103,
+        108
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_117",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_117",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_117.png",
+      "crop_box": [
+        751,
+        717,
+        838,
+        820
+      ],
+      "output_size": [
+        87,
+        103
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_118",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_118",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_118.png",
+      "crop_box": [
+        321,
+        718,
+        432,
+        823
+      ],
+      "output_size": [
+        111,
+        105
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_119",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_119",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_119.png",
+      "crop_box": [
+        1303,
+        718,
+        1426,
+        824
+      ],
+      "output_size": [
+        123,
+        106
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_120",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_120",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_120.png",
+      "crop_box": [
+        958,
+        721,
+        979,
+        743
+      ],
+      "output_size": [
+        21,
+        22
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_121",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_121",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_121.png",
+      "crop_box": [
+        464,
+        723,
+        567,
+        822
+      ],
+      "output_size": [
+        103,
+        99
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_122",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_122",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_122.png",
+      "crop_box": [
+        904,
+        722,
+        923,
+        744
+      ],
+      "output_size": [
+        19,
+        22
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_123",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_123",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_123.png",
+      "crop_box": [
+        890,
+        726,
+        994,
+        819
+      ],
+      "output_size": [
+        104,
+        93
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_124",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_124",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_124.png",
+      "crop_box": [
+        165,
+        835,
+        282,
+        952
+      ],
+      "output_size": [
+        117,
+        117
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_125",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_125",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_125.png",
+      "crop_box": [
+        300,
+        835,
+        429,
+        956
+      ],
+      "output_size": [
+        129,
+        121
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_126",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_126",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_126.png",
+      "crop_box": [
+        596,
+        835,
+        694,
+        950
+      ],
+      "output_size": [
+        98,
+        115
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_127",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_127",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_127.png",
+      "crop_box": [
+        726,
+        836,
+        837,
+        950
+      ],
+      "output_size": [
+        111,
+        114
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_128",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_128",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_128.png",
+      "crop_box": [
+        866,
+        841,
+        995,
+        949
+      ],
+      "output_size": [
+        129,
+        108
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_129",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_129",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_129.png",
+      "crop_box": [
+        1024,
+        843,
+        1112,
+        950
+      ],
+      "output_size": [
+        88,
+        107
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_130",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_130",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_130.png",
+      "crop_box": [
+        1140,
+        842,
+        1258,
+        955
+      ],
+      "output_size": [
+        118,
+        113
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_131",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_131",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_131.png",
+      "crop_box": [
+        1280,
+        847,
+        1426,
+        957
+      ],
+      "output_size": [
+        146,
+        110
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_132",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_132",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_132.png",
+      "crop_box": [
+        22,
+        848,
+        140,
+        948
+      ],
+      "output_size": [
+        118,
+        100
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_133",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_133",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_133.png",
+      "crop_box": [
+        450,
+        851,
+        565,
+        950
+      ],
+      "output_size": [
+        115,
+        99
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_134",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_134",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_134.png",
+      "crop_box": [
+        579,
+        960,
+        681,
+        1065
+      ],
+      "output_size": [
+        102,
+        105
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_135",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_135",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_135.png",
+      "crop_box": [
+        852,
+        961,
+        962,
+        1071
+      ],
+      "output_size": [
+        110,
+        110
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_136",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_136",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_136.png",
+      "crop_box": [
+        979,
+        962,
+        1102,
+        1069
+      ],
+      "output_size": [
+        123,
+        107
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_137",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_137",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_137.png",
+      "crop_box": [
+        449,
+        965,
+        548,
+        1069
+      ],
+      "output_size": [
+        99,
+        104
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_138",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_138",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_138.png",
+      "crop_box": [
+        1117,
+        966,
+        1202,
+        1069
+      ],
+      "output_size": [
+        85,
+        103
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_139",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_139",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_139.png",
+      "crop_box": [
+        1218,
+        966,
+        1293,
+        1069
+      ],
+      "output_size": [
+        75,
+        103
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_140",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_140",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_140.png",
+      "crop_box": [
+        145,
+        971,
+        272,
+        1071
+      ],
+      "output_size": [
+        127,
+        100
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_141",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_141",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_141.png",
+      "crop_box": [
+        710,
+        971,
+        834,
+        1067
+      ],
+      "output_size": [
+        124,
+        96
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_142",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_142",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_142.png",
+      "crop_box": [
+        1311,
+        974,
+        1429,
+        1068
+      ],
+      "output_size": [
+        118,
+        94
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_143",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_143",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_143.png",
+      "crop_box": [
+        292,
+        976,
+        413,
+        1072
+      ],
+      "output_size": [
+        121,
+        96
+      ]
+    },
+    {
+      "id": "ui.icon.desktop_icon_144",
+      "scenario": "ui",
+      "category": "icon",
+      "semantic": "desktop_icon_144",
+      "source": "ICON-02.png",
+      "output": "assets/processed/ui/icons/desktop_icon_144.png",
+      "crop_box": [
+        16,
+        980,
+        127,
+        1069
+      ],
+      "output_size": [
+        111,
+        89
+      ]
+    },
+    {
+      "id": "ui.component.slider_horizontal",
+      "scenario": "ui",
+      "category": "component",
+      "semantic": "slider_horizontal",
+      "source": "滑块.png",
+      "output": "assets/processed/ui/components/slider_horizontal.png",
+      "crop_box": [
+        0,
+        0,
+        1381,
+        872
+      ],
+      "output_size": [
+        1381,
+        872
+      ]
+    },
+    {
+      "id": "ui.component.slider_vertical",
+      "scenario": "ui",
+      "category": "component",
+      "semantic": "slider_vertical",
+      "source": "滑块.png",
+      "output": "assets/processed/ui/components/slider_vertical.png",
+      "crop_box": [
+        0,
+        0,
+        872,
+        1381
+      ],
+      "output_size": [
+        872,
+        1381
+      ]
     }
   ],
   "backgrounds": [

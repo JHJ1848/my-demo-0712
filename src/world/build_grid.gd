@@ -29,6 +29,7 @@ var _half_height := DEFAULT_CELL_SIZE * ISOMETRIC_HALF_HEIGHT_RATIO
 var _occupied: Dictionary = {} # Vector2i -> placement id
 var _placements: Dictionary = {} # int -> placement metadata
 var _next_id := 1
+var _navigation_revision := 0 # successful building/road occupancy mutations invalidate route caches
 var _preview_enabled := false
 var _preview_origin := Vector2i.ZERO
 var _preview_size := Vector2i(4, 4)
@@ -95,23 +96,37 @@ func get_world_bounds() -> Rect2:
 	)
 
 
-func can_place(origin: Vector2i, footprint: Vector2i) -> bool:
+func can_place(origin: Vector2i, footprint: Vector2i, override_roads: bool = false) -> bool:
 	if not is_footprint_in_bounds(origin, footprint):
 		return false
 	for y in footprint.y:
 		for x in footprint.x:
-			if _occupied.has(Vector2i(origin.x + x, origin.y + y)):
-				return false
+			var cell := Vector2i(origin.x + x, origin.y + y)
+			if _occupied.has(cell):
+				if not override_roads:
+					return false
+				else:
+					var placement_id: int = _occupied[cell]
+					var placement: Dictionary = _placements.get(placement_id, {})
+					if placement.get("metadata", {}).get("kind") != "road":
+						return false
 	return true
+
+
+func get_navigation_revision() -> int:
+	return _navigation_revision
 
 
 func place(origin: Vector2i, footprint: Vector2i, metadata: Dictionary = {}) -> int:
 	return place_with_id(_next_id, origin, footprint, metadata)
 
 
-## 存档恢复专用：以落盘时记录的 placement id 直接占格，并推进自增计数避免 id 冲突。
 func place_with_id(placement_id: int, origin: Vector2i, footprint: Vector2i, metadata: Dictionary = {}) -> int:
-	if placement_id <= 0 or _placements.has(placement_id) or not can_place(origin, footprint):
+	if placement_id <= 0 or _placements.has(placement_id):
+		return -1
+	# 如果是道路，不允许覆盖其他道路；如果是建筑，外层需自行确保在 place 前已移除道路
+	var is_road: bool = metadata.get("kind") == "road"
+	if not can_place(origin, footprint, not is_road):
 		return -1
 	_placements[placement_id] = {
 		"id": placement_id,
@@ -123,6 +138,7 @@ func place_with_id(placement_id: int, origin: Vector2i, footprint: Vector2i, met
 	for y in footprint.y:
 		for x in footprint.x:
 			_occupied[Vector2i(origin.x + x, origin.y + y)] = placement_id
+	_navigation_revision += 1
 	_preview_valid = _preview_enabled and can_place(_preview_origin, _preview_size)
 	queue_redraw()
 	return placement_id
@@ -141,12 +157,20 @@ func remove_at(cell: Vector2i) -> Dictionary:
 		for x in footprint.x:
 			_occupied.erase(Vector2i(origin.x + x, origin.y + y))
 	_placements.erase(placement_id)
+	_navigation_revision += 1
 	_preview_valid = _preview_enabled and can_place(_preview_origin, _preview_size)
 	queue_redraw()
 	return placement
 
 
 func get_placement(placement_id: int) -> Dictionary:
+	return _placements.get(placement_id, {})
+
+
+func get_placement_at(cell: Vector2i) -> Dictionary:
+	if not _occupied.has(cell):
+		return {}
+	var placement_id: int = _occupied[cell]
 	return _placements.get(placement_id, {})
 
 
@@ -158,14 +182,15 @@ func get_placement_snapshot() -> Array:
 	return result
 
 
-func set_preview(origin: Vector2i, footprint: Vector2i, enabled: bool = true) -> void:
-	var preview_valid := enabled and can_place(origin, footprint)
-	if _preview_origin == origin and _preview_size == footprint and _preview_enabled == enabled and _preview_valid == preview_valid:
+func set_preview(origin: Vector2i, size: Vector2i, enabled: bool) -> void:
+	if _preview_enabled == enabled and _preview_origin == origin and _preview_size == size:
 		return
-	_preview_origin = origin
-	_preview_size = footprint
 	_preview_enabled = enabled
-	_preview_valid = preview_valid
+	_preview_origin = origin
+	_preview_size = size
+	# 预览时，假定建筑总是可以覆盖道路
+	_preview_valid = _preview_enabled and can_place(_preview_origin, _preview_size, true)
+	_update_z_index_depth()
 	queue_redraw()
 
 
@@ -211,6 +236,32 @@ func set_item_hover_highlight_cells(cells: Array) -> void:
 	queue_redraw()
 
 
+var _worksite_drag_highlight_origin := Vector2i.ZERO
+var _worksite_drag_highlight_size := Vector2i.ZERO
+var _worksite_drag_highlight_valid := false
+var _worksite_drag_highlight_enabled := false
+
+
+func set_worksite_drag_highlight(origin: Vector2i, size: Vector2i, has_open_slot: bool, enabled: bool) -> void:
+	if _worksite_drag_highlight_enabled == enabled and _worksite_drag_highlight_origin == origin and _worksite_drag_highlight_size == size and _worksite_drag_highlight_valid == has_open_slot:
+		return
+	_worksite_drag_highlight_enabled = enabled
+	_worksite_drag_highlight_origin = origin
+	_worksite_drag_highlight_size = size
+	_worksite_drag_highlight_valid = has_open_slot
+	_update_z_index_depth()
+	queue_redraw()
+
+
+func _update_z_index_depth() -> void:
+	if _preview_enabled or _worksite_drag_highlight_enabled:
+		z_index = 4000
+		z_as_relative = false
+	else:
+		z_index = 0
+		z_as_relative = true
+
+
 func _process(_delta: float) -> void:
 	if not camera or not _preview_enabled:
 		return
@@ -235,6 +286,7 @@ func _draw() -> void:
 		return
 	if not _preview_enabled:
 		_draw_role_highlights()
+		_draw_worksite_drag_highlight()
 		return
 	var zoom_scale := maxf(camera.zoom.x, 0.001)
 	var viewport_size := get_viewport_rect().size / zoom_scale
@@ -302,6 +354,20 @@ func _draw_role_highlights() -> void:
 		if is_footprint_in_bounds(cell, Vector2i.ONE):
 			draw_colored_polygon(_diamond(cell), item_hover_highlight_color)
 			draw_polyline(_diamond(cell), Color(0.70, 0.88, 1.0, 0.58), 1.5, true)
+
+
+func _draw_worksite_drag_highlight() -> void:
+	if not _worksite_drag_highlight_enabled:
+		return
+	var fill_color := Color(0.35, 0.95, 0.54, 0.40) if _worksite_drag_highlight_valid else Color(0.95, 0.35, 0.28, 0.40)
+	var border_color := Color(0.40, 1.0, 0.60, 0.90) if _worksite_drag_highlight_valid else Color(1.0, 0.30, 0.30, 0.90)
+	for row in _worksite_drag_highlight_size.y:
+		for column in _worksite_drag_highlight_size.x:
+			var cell := _worksite_drag_highlight_origin + Vector2i(column, row)
+			if is_footprint_in_bounds(cell, Vector2i.ONE):
+				draw_colored_polygon(_diamond(cell), fill_color)
+	var outline := _footprint_outline(_worksite_drag_highlight_origin, _worksite_drag_highlight_size)
+	draw_polyline(outline, border_color, 2.5, true)
 
 
 func _diamond(cell: Vector2i) -> PackedVector2Array:
