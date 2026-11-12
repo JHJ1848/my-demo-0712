@@ -238,3 +238,62 @@ scene. Failed placement must leave the world and resources unchanged.
 - `tools/smoke_kitchen_fruit_flow.gd` passed: nearest-tree selection, capacity bound, in-transit conservation, unloading, 1:1 processing, no-tree shortage, and duplicate-tick suppression. The default Godot 4.7.1 RC1 headless entry also exited 0.
 - The focused smoke now also covers a claimed-nearest fallback, cargo recovery after source deletion, and kitchen input recovery on demolition.
 - Risk: current worksite status art still renders the recipe and worker count but not tree remaining, cargo, or the logistics state labels. Those are exposed in real snapshots and should be added only in a focused UI task.
+
+## 建筑移动延迟确认、采集标记浮动与存档重新开始闭环（2026-11-08）
+
+1) 移动建筑延迟确认与右键取消（任务 2）：
+- 移除 `_begin_selected_building_move` 瞬间提前执行的工位移除、网格拆除与建筑擦除。原建筑在移动选址预览期保持在网格中正常占位与生产运转，仅以透明度 0.5 作为待迁出提示；
+- `BuildGrid.can_place` 与 `set_preview` 支持 `ignored_placement_id` 参数，允许玩家向与原占地重叠的相邻网格微移；
+- 移动预览期间按下鼠标右键、Q 或 ESC 触发 `_cancel_moving_building()`，仅恢复精灵透明度 1.0 并退出预览，零副作用无损还原，杜绝预览期右键误删其他建筑；
+- 在新位置左键确认移动时，采用 `grid.remove_at` 与 `grid.place_with_id` 实现原子网格迁移，保持稳定 `placement_id`，同步调用 `WorkerManager.relocate_worksite` 迁移工位入口并清理目标网格的覆盖道路与装饰。
+
+2) 资源采集标记视觉修正（任务 5）：
+- `GatherMarkStatusIcon` 移除旋转逻辑（`_rotation` / `ROTATION_SPEED`），配合正朝下的金边红箭头素材改为正弦上下往复浮动（`BOB_SPEED = 4.2`、`BOB_AMPLITUDE = 4.5`）；
+- 双击资源点修正为玩家手动切换采集标记（未标记时标记并提示，已标记时取消标记并提示），杜绝被自动采集协调器在高库存下秒撤。
+
+3) 重新开始清档与在建状态持久化（任务 6）：
+- `src/main.gd` 引入 `_is_restarting` 标志并在 `_exit_tree()`、`_save_world_if_dirty()`、`_save_world_async_if_dirty()`、`_flush_pending_resource_stock()` 入口建立守卫，彻底消除调用 `reload_current_scene()` 退出场景树时将旧内存世界写回磁盘导致的旧档复活缺陷；
+- 重新开始时排空异步写盘，使用 `ProjectSettings.globalize_path` 彻底删除磁盘存档文件及临时文件；
+- 施工在建状态（`is_constructing`、`delivered_materials`、`materials_complete`、`construction_progress`）在建材投递与保存导出时统一同步至注册表建筑元素元数据；
+- 工人持久化中补充在途 `cargo` 存储，读档时若包含在途货物安全归还全局经济仓库，并将工人归属 `plaza_cell` 与实时站位 `initial_cell` 分离传递至 `register_worker`，彻底解决读档后工人归宿点漂移。
+
+## 移动建筑延迟确认、红箭头动画与存档重置治理（2026-11-08）
+
+1) 移动建筑延迟确认机制：
+   - 点击移动按钮进入移动模式：`_begin_selected_building_move` 绝不提前拆除建筑或工位，原建筑保持在网格与经济系统中正常运作，仅将原建筑精灵置为半透明 `modulate.a = 0.5` 作为待搬迁提示；
+   - 预览网格传入 `ignored_placement_id`：`grid.set_preview(_moving_origin, _moving_size, true, _moving_placement_id)`，即使光标微移或移回原位也能正确显示合法绿色预览；
+   - 鼠标右键拦截取消：在 `_unhandled_input` 中检测到 `_moving_placement_id > 0` 且按下右键时，立即调用 `_cancel_moving_building` 并消费事件，彻底避免误删鼠标下方其他建筑；
+   - 零副作用取消恢复：`_cancel_moving_building` 仅需恢复精灵不透明度 `modulate.a = 1.0` 并重置移动状态，原位占位与工位完好无损；
+   - 左键确认原子迁移：`_complete_building_move` 校验目标合法性，若放回原位直接视为取消恢复；放至新位时原子移除旧占位、写入新占位（保持稳定 placement_id）、迁移工位入口、迁移精灵世界坐标、更新静态深度并异步落盘。
+
+2) 资源采集标记红箭头动画：
+   - `src/world/gather_mark_status_icon.gd` 彻底取消绕中心旋转（`rotation = 0.0`），保持正朝下金边红箭头形态；
+   - 垂直正弦轻盈浮动：`_elapsed` 累加时间，通过 `sin(_elapsed * 4.2) * 4.5` 驱动垂直 Y 轴小幅度平滑上下往复浮动。
+
+3) 重新开始失效修复与存档完整性：
+   - 引入 `_is_restarting` 全局守卫：在 `_exit_tree`、`_save_world_if_dirty`、`_save_world_async_if_dirty`、`_flush_pending_resource_stock` 等所有保存入口严密拦截，防止场景销毁时将旧内存世界写回磁盘覆盖新游戏；
+   - 重新开始彻底清档：收到 `restart` 动作时先排空异步队列，使用 `ProjectSettings.globalize_path` 彻底删除 `user://main-scenario-world.json` 及其 `.tmp` 临时文件，清空注册表后重新加载场景；
+   - 在建建筑进度与建材持久化：`_register_building_element` 与 `_sync_building_element_construction_meta` 将 `delivered_materials` 与 `construction_progress` 写入注册表，读档恢复准确施工进度与动画帧；
+   - 工人货物与坐标分离：保存工人实时 `cargo`，读档若处于空闲状态安全将货物折算归还至全局库存；分离工人开局广场锚点 `plaza_cell` 与实时世界格点 `cell`，避免读档后工人坐标漂移；
+   - 双击资源点手动标记：双击树木/矿石/草丛改为切换手动采集标记，并提供对应日志提示。
+
+## 建筑详情、施工锚点、拆除确认与缺员徽标（2026-11-12）
+
+- 建筑屋顶的可见像素与占地格共用主动选择入口。再次单击当前建筑会展开详情抽屉。施工、工人和经济状态通过现有信号更新快照，保留手动折叠状态。F10 编辑展开位置，退出编辑与窄屏往返后恢复玩家的展开状态。
+- 施工图集为 4 列 × 2 行，每帧 128 × 192。使用 `TextureMetricsCache` 缓存帧的 Alpha 可见边界，底边对齐 `BuildGrid.footprint_anchor`，进度牌按可见顶边定位，悬停描边同步使用当前帧及偏移。括号键的投影微调在该锚点上叠加。读档恢复建材阶段或施工进度及对应帧。
+- 地图右键、Delete 和详情拆除按钮共用确认框。对话框打开时锁定 `placement_id`，确认后复用原拆除事务，取消与 Esc 保留建筑、工位、经济和存档。建造及移动预览的右键取消优先，系统广场继续受保护。
+- 缺员徽标在生产工位状态牌的既有刷新周期内读取实际到岗数。生产未暂停、存在人员需求且已登记入口通过 `WorkerManager.is_walkable_cell` 时，实际到岗未满显示工人头像和琥珀色加号。已分配且仍在路上的工人仍算缺员，选中建筑时同时保留资源牌。已落成的工位即使入口临时被占也保留登记，入口恢复后可继续自动派工。暂停时同步清除派工及到岗数，恢复和读档按当前状态登记工位。
+- Godot 4.7.1 RC1 使用隔离 `APPDATA` 运行 `tools/smoke_building_interaction.gd`，49 项断言通过。详情布局、工人货物详情、存档槽、移动恢复、悬停拾取和放置回滚的目标烟测通过。烟测按 Alpha 边界验证八个施工帧、投影微调、读档帧、进度牌和描边。正式窗口的纸张样式、徽标视觉和音量控件由主会话验收。
+
+## 居民自动化、厨房建议与资源簇（2026-11-12）
+
+- 正式 `Main` 将同一个 `AutoGatherCoordinator` 绑定给 `WorkerManager`，恢复注册表、账本、工人和开关后立即提交首份库存。两个开关存于 `main.system.game_state`，缺字段的旧档和新开局默认开启自动采集、关闭自动建造。关闭自动采集撤销系统标记，保留手动标记，已经取到的货物沿原运输链入库。
+- 食物低于 30 时评估唯一厨房建议。现有厨房（包括暂停）阻止重复建造，在建厨房显示「已有工地」。点击建议进入正常放置预览。自动建造启用且缺料时向采集协调器提交目录成本，当前为 140 木材。满足成本后在广场 24 格曼哈顿范围内按固定顺序找工地，检查占地、施工和生产入口，避开道路、已标记资源及正在查看的资源点。自动放置复用玩家的工地登记与存档事务，工人领料时扣库存，交付时将超出剩余用量的货物退回账本。厨房决策在资源与建筑事务结束后合并执行。
+- 新地图固定生成 480 个资源点，保留原 25×25 基地清空区。4 个近簇和 84 个远簇各含 3–7 点，单簇落在 7×7 范围内。近区单位面积密度更低，近簇保留木材和果树来源。相同 `generation_seed` 重现分布。已有存档按原坐标、贴图和明确记录的剩余量恢复，旧档只补齐缺失容量。
+- HUD 读取 `Main.get_town_automation_state()` 的两项开关和建议行。建议字段为 `id`、`definition_index`、`title`、`reason`、`status`，厨房建议 ID 为 `build_kitchen`。操作为 `toggle_auto_gather`、`toggle_auto_build`（载荷 `enabled`）和 `build_suggestion`（载荷 `definition_index`）。`Main.get_worker_monitor_rows()` 按工人 ID 输出 `id`、`display_name`、`avatar_index`、`task`，角色索引从 0 开始并随名字保存，任务读取实际状态和目标，轮询不复制路线。仓库建筑及单体库存继续由既有服务提供，主场景仓库汇总入口已移除。新 HUD 和头像素材留给后续专题。
+- Godot 4.7.1 RC1 在隔离 `APPDATA` 下通过脚本解析和 11 个正式场景及目标烟测。`tools/smoke_town_automation.gd` 的 44 项断言通过。生成、采集、任务优先级、工位、建筑交互、存档和放置回归均通过。旧施工锚点脚本已改用首帧 Alpha 边界，进度条、状态图标和资源牌的底边断言通过。部分无头用例退出时仍报告背景音乐对象清理警告。
+
+## 装饰拾取烟测（2026-11-12）
+
+- 新资源分布下，旧烟测把装饰精灵位于菱形最低顶点的原点换算成登记格，查到了相邻格。烟测改用精灵 `grid_cell` 与注册表 `cell` 核对登记，再验证采样不透明像素所在格直接包含该精灵候选。种子 9173 的登记格为 `(16, -7)`，采样格为 `(11, -11)`，两格检查及实际屏幕拾取均通过。
+- Godot 4.7.1 RC1 在隔离 `APPDATA` 下复跑 `smoke_hover_pick`、`smoke_building_interaction`、`smoke_town_automation`，分别通过 12、49、44 项断言。角色、建筑和纹理回读检查继续通过。

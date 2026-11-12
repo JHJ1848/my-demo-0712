@@ -10,6 +10,9 @@ const TEXTURE_CROSS := preload("res://assets/processed/main/road/item-011.png")
 const TEXTURE_END := preload("res://assets/processed/main/road/item-012.png")
 const TEXTURE_SINGLE := preload("res://assets/processed/main/road/road_tile.png")
 const MapItemClickFeedbackClass = preload("res://src/world/map_item_click_feedback.gd")
+const RoadTrafficTrackerClass := preload("res://src/world/road_traffic_tracker.gd")
+const STONE_BLEND_START := 0.5
+const MUD_TINT := Color(0.6, 0.45, 0.3)
 
 ## 方向位掩码：E=Vector2i(1,0)（屏幕右下）、W=(-1,0)（屏幕左上）、S=(0,1)（屏幕左下）、N=(0,-1)（屏幕右上）。
 const BIT_E := 1
@@ -49,7 +52,7 @@ const ANCHOR_END_OPENING := Vector2(44, 80)
 var _road_layer: Node2D
 var _grid: BuildGrid
 var _road_cells: Dictionary = {} # Vector2i -> Sprite2D
-var _overlay_cells: Dictionary = {} # Vector2i -> Sprite2D
+var _overlay_cells: Dictionary = {} # Vector2i -> {sprite, traffic}
 var _mask_table: Dictionary = {} # int -> {texture, flip_h, flip_v, anchor}
 
 
@@ -66,8 +69,11 @@ func place_road(cell: Vector2i) -> bool:
 		return false
 	if _grid.place(cell, Vector2i.ONE, {"kind": "road"}) < 0:
 		return false
+	remove_road_overlay(cell)
 	var container := Node2D.new()
 	var sprite := Sprite2D.new()
+	# 挂载元数据供 get_road_cell O(1) 反查
+	sprite.set_meta("road_cell", cell)
 	container.add_child(sprite)
 	_road_layer.add_child(container)
 	_road_cells[cell] = sprite
@@ -81,83 +87,69 @@ func remove_road(cell: Vector2i) -> bool:
 		return false
 	_grid.remove_at(cell)
 	var sprite: Sprite2D = _road_cells[cell]
-	if sprite.get_parent() and sprite.get_parent() != _road_layer:
-		sprite.get_parent().queue_free()
-	else:
-		sprite.queue_free()
+	if sprite != null and is_instance_valid(sprite):
+		if sprite.has_meta("road_cell"):
+			sprite.remove_meta("road_cell")
+		if sprite.get_parent() and sprite.get_parent() != _road_layer:
+			sprite.get_parent().queue_free()
+		else:
+			sprite.queue_free()
 	_road_cells.erase(cell)
 	_refresh_neighbors(cell)
 	return true
 
 
 func update_road_overlay(cell: Vector2i, traffic_count: int) -> void:
-	if traffic_count >= 10 or traffic_count < 1:
+	if traffic_count < 1 or traffic_count >= RoadTrafficTrackerClass.TARGET_TRAFFIC:
 		remove_road_overlay(cell)
 		return
-		
 	var data: Dictionary = _overlay_cells.get(cell, {})
-	var old_traffic: int = data.get("traffic", 0)
-	
+	if data.get("traffic", 0) == traffic_count:
+		return
 	if data.is_empty():
-		var container := Node2D.new()
-		var mud := Sprite2D.new()
-		var stone := Sprite2D.new()
-		container.add_child(mud)
-		container.add_child(stone)
-		_road_layer.add_child(container)
-		data = {"container": container, "mud": mud, "stone": stone, "traffic": traffic_count}
+		var sprite := Sprite2D.new()
+		_road_layer.add_child(sprite)
+		data = {"sprite": sprite}
 		_overlay_cells[cell] = data
-	else:
-		data["traffic"] = traffic_count
-		
-	var mud: Sprite2D = data["mud"]
-	var stone: Sprite2D = data["stone"]
-	var container: Node2D = data["container"]
-	
-	if traffic_count <= 5:
-		mud.modulate = Color(0.6, 0.45, 0.3, float(traffic_count) / 5.0) # 泥路颜色：褐色 + 透明度
-		stone.modulate.a = 0.0
-	else:
-		var stone_a := float(traffic_count - 5) / 5.0
-		stone.modulate = Color(1.0, 1.0, 1.0, stone_a)
-		mud.modulate = Color(0.6, 0.45, 0.3, 1.0 - stone_a)
-		
-	var mud_res: Dictionary = resolve_mud(cell)
-	mud.texture = mud_res["texture"]
-	mud.scale = Vector2.ONE * mud_res["scale"]
-	
-	var cell_center := _grid.cell_to_world_center(cell)
-	container.position = cell_center
-	mud.position = mud_res["position"] - cell_center
-	
-	if traffic_count >= 6:
-		var stone_res: Dictionary = resolve(cell)
-		stone.texture = stone_res["texture"]
-		stone.scale = Vector2.ONE * stone_res["scale"]
-		stone.position = stone_res["position"] - cell_center
-	else:
-		stone.texture = null
-		
-	if (old_traffic < 6 and traffic_count >= 6) or (old_traffic >= 6 and traffic_count < 6):
-		_refresh_neighbors(cell)
+	data["traffic"] = traffic_count
+	_refresh_road_overlay(cell, data)
+
+
+func _refresh_road_overlay(cell: Vector2i, data: Dictionary) -> void:
+	var maturity := get_road_maturity(cell)
+	# Mud and stone use the same tile. Blending its tint keeps total opacity equal to maturity.
+	var stone_blend := maxf(0.0, inverse_lerp(STONE_BLEND_START, 1.0, maturity))
+	var tint := MUD_TINT.lerp(Color.WHITE, stone_blend)
+	tint.a = maturity
+	var resolved: Dictionary = resolve(cell) if maturity > STONE_BLEND_START else resolve_mud(cell)
+	var sprite: Sprite2D = data["sprite"]
+	sprite.texture = resolved["texture"]
+	sprite.scale = resolved["scale"]
+	sprite.position = resolved["position"]
+	sprite.modulate = tint
 
 
 func remove_road_overlay(cell: Vector2i) -> void:
 	if _overlay_cells.has(cell):
-		var data: Dictionary = _overlay_cells[cell]
-		var old_traffic: int = data.get("traffic", 0)
-		data["container"].queue_free()
+		_overlay_cells[cell]["sprite"].queue_free()
 		_overlay_cells.erase(cell)
-		if old_traffic >= 6:
-			_refresh_neighbors(cell)
 
 
 func has_any_stone_road(cell: Vector2i) -> bool:
-	return _road_cells.has(cell) or (_overlay_cells.has(cell) and _overlay_cells[cell].get("traffic", 0) >= 6)
+	return get_road_maturity(cell) > STONE_BLEND_START
 
 
 func has_road(cell: Vector2i) -> bool:
 	return _road_cells.has(cell)
+
+
+## Returns the shared 0..1 opacity and speed bonus from live traffic or a formed road.
+func get_road_maturity(cell: Vector2i) -> float:
+	if has_road(cell):
+		return 1.0
+	if _overlay_cells.has(cell) and _grid.can_place(cell, Vector2i.ONE):
+		return float(_overlay_cells[cell]["traffic"]) / RoadTrafficTrackerClass.TARGET_TRAFFIC
+	return 0.0
 
 
 func get_road_sprite(cell: Vector2i) -> Sprite2D:
@@ -165,6 +157,9 @@ func get_road_sprite(cell: Vector2i) -> Sprite2D:
 
 
 func get_road_cell(sprite: Sprite2D) -> Variant:
+	if sprite != null and sprite.has_meta("road_cell"):
+		return sprite.get_meta("road_cell")
+	# 兜底旧实例或无元数据情况
 	for cell in _road_cells:
 		if _road_cells[cell] == sprite:
 			return cell
@@ -214,15 +209,8 @@ func _refresh(cell: Vector2i) -> void:
 		else:
 			sprite.position = resolved["position"]
 			
-	if _overlay_cells.has(cell):
-		var data: Dictionary = _overlay_cells[cell]
-		if data.get("traffic", 0) >= 6:
-			var stone: Sprite2D = data["stone"]
-			var stone_res: Dictionary = resolve(cell)
-			stone.texture = stone_res["texture"]
-			stone.scale = Vector2.ONE * stone_res["scale"]
-			var cell_center = _grid.cell_to_world_center(cell)
-			stone.position = stone_res["position"] - cell_center
+	if _overlay_cells.has(cell) and has_any_stone_road(cell):
+		_refresh_road_overlay(cell, _overlay_cells[cell])
 
 
 func _refresh_neighbors(cell: Vector2i) -> void:

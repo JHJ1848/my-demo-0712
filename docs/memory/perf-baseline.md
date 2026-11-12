@@ -44,6 +44,43 @@
 3. 性能复测：重跑 `tools/profile_hover_pick.gd` 对比基线，预期 hover p50 从 628us 降至 <50us、预览帧从 3607us 大降、`get_image_calls` 有界。
 4. 手动游玩回归：放置/移动建筑覆盖道路后取消与失败的回滚表现；读档后建筑占地下不复活道路。
 
+## 本轮改动（2026-11-08，WASD 相机移动卡顿锁帧根治与渲染过滤基线对齐）
+
+### 1. 根因分析
+- **P0 偶发巨型锁帧**：工人自动铺路（`main.gd:1350`）、资源采完注销（`main.gd:1695`）、果树采摘（`main.gd:1882`）、自动采集切换（`main.gd:1852`）与经济 tick（`1.0s` 尾沿合并）在主线程同步调用 `WorldElementRegistry.save()`，执行 `snapshot(false)` 全量深拷贝、`JSON.stringify`、`FileAccess.flush()`（NTFS 磁盘强制阻塞）与原子替换，造成 20ms~150ms+ 主线程定格锁帧。
+- **P0 GPU 回读顿挫**：工人行走动画（`role_walk_front`、`role_walk_back`、`role_idle` 等）未在启动阶段预热注册进 `TextureMetricsCache`，当相机平移使得鼠标首次扫过工人时，当帧在 `gl_compatibility` 下触发同步 `CompressedTexture2D.get_image()` 与 BitMap 构建，引发瞬时丢帧。
+- **P1 帧内高频冗余开销**：
+  - WASD 相机持续平移时，无条件每帧运行全量逐像素拾取；
+  - 建造预览悬浮窗无条件每帧重绘与刷新，缺乏原点与索引变化脏检查；
+  - 建筑状态标牌 `WorksiteStatusPlate` 每帧全量查询经济快照并重排 UI；
+  - `RoadNetwork.get_road_cell` 对道路精灵进行 `O(R)` 线性扫描；
+  - `MapItemClickFeedback` 为每个高亮精灵各自 `Shader.new()` 重复编译源码。
+
+### 2. 实施方案与改动细节
+1. **`src/world/world_element_registry.gd` 异步无锁落盘与只读查询**：
+   - 保留同步 `save(path)` 与 `save_if_dirty(path)` 签名与语义不变，入口处先排空后台任务；
+   - 新增 `save_async_if_dirty(path)`：主线程提取不可变快照后清除脏标记，通过 `WorkerThreadPool.add_task` 提交后台工作线程执行 JSON 序列化、文件写入、`flush()` 与 Windows 安全原子替换（先安全删除已存在目标再重命名，杜绝已存在报错）；并发保护：若有任务在跑，仅标记待写路径，防止并发写冲突；
+   - 新增 `flush_async_saves()`：退出前或同步写前排空后台队列，100% 线程安全；
+   - `update()` 中对 `kind == "system"` 的元数据更新，跳过广播 `element_updated` 信号，避免小地图视图无端惊群与全量深拷贝；
+   - 新增 `elements_by_kind_readonly()` 免深拷贝只读接口，供视图层高效消费。
+2. **`src/main.gd` 性能热路径与渲染管线优化**：
+   - 运行期落盘全面异步化：新增 `_save_world_async_if_dirty()`，周期保存（`_save_timer`）、连续库存合并（`_flush_pending_resource_stock`，防抖时间由 1.0s 放宽至 3.0s）、自动铺路（`_on_worker_road_built`）、资源耗尽注销、采摘、自动采集命令与建筑增删等全部切换为异步落盘；退出树（`_exit_tree`）与显式保存保持同步排空落盘；
+   - 贴图预热清零：新增 `_warmup_texture_metrics()`，启动阶段一次性预热注册角色走行动画全帧、待机帧、建筑与装饰贴图进 `_texture_metrics`，漫游期间 `TextureMetricsCache.get_image_calls` 保持零增长；
+   - WASD 漫游 Hover 拾取节流：区分鼠标自身移动与仅相机平移，鼠标移动立即拾取；按住 WASD 漫游期间按 `0.06s`（约 16fps）轻量节流，相机停稳的一帧立即补刷精确高亮；
+   - 建造预览脏守卫：仅在 `origin`、选定索引、移动 placement_id 或资源快照实质变更时才调用 `_refresh_preview_construction_info()`；
+   - 选定建筑详情同步脏对比：快照内容无变更时跳过每秒 tick 冗余 UI 刷新；
+   - 世界层渲染过滤基线对齐：`$World.texture_filter` 显式设置为 `LINEAR_WITH_MIPMAPS_ANISOTROPIC`；移除 `_setup_background` 中草地瓦片的硬编码 `NEAREST` 过滤。
+3. **局部热点模块重构**：
+   - `src/world/road_network.gd`：创建道路精灵时写入 `set_meta("road_cell", cell)`，`get_road_cell` 实现 `O(1)` 反查并保留线性遍历兜底；
+   - `src/world/map_item_click_feedback.gd`：将 hover glow Outline Shader 提升为静态共享单例，杜绝重复编译；
+   - `src/world/worksite_status_plate.gd`：状态快照按选中与否分级节流（0.1s / 0.25s），增加建筑位置脏检查，避免每帧重复重绘与锚点计算；
+   - `src/world/texture_metrics_cache.gd`：优化动态纹理缓存键生成，增强无路径资源支持。
+
+### 3. 验证结果（2026-11-08）
+- 语法检查：全量涉及脚本通过 Godot `--check-only`，0 Parse/Script Error。
+- 拾取与纹理回读验证：`tools/smoke_hover_pick.gd` 全部 PASS，漫游拾取 100 次与预览稳态 30 帧 `get_image_calls` 严格为 0（预热后固定在 108）。
+- 异步落盘与线程安全验证：`scratch/test_async_save.gd` 全部 PASS，异步落盘文件生成、排空等待、免深拷贝查询与同步恢复完全正常。
+
 ## 后续改动约束
 
 - 帧循环（`_process`/hover/预览）禁止直接 `get_image()`，一律走 `TextureMetricsCache`；新增运行期贴图需确认缓存命中路径。

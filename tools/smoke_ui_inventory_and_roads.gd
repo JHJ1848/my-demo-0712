@@ -19,12 +19,11 @@ func _run() -> void:
 	var hud := main.get_node("HUD") as CanvasLayer
 	var inspection := hud.get("_inspection_panel") as Control
 	var empty_label := inspection.get("_empty_label") as Label
-	_expect(empty_label.get_theme_constant("outline_size") == 1, "inspection labels use a 1px outline")
-	_expect(empty_label.get_theme_color("font_outline_color") == TownUiTheme.OUTLINE_COLOR, "inspection labels use the shared theme outline color")
+	_expect(empty_label.get_theme_constant("outline_size") == 0, "parchment inspection text has no outline")
+	_expect(empty_label.get_theme_color("font_color") == TownUiTheme.PAPER_MUTED, "inspection empty state uses muted parchment ink")
 	inspection.call("show_inspection", {"name": "Test", "category": "Test", "rows": [], "actions": [{"action": "upgrade", "label": "Test"}]})
-	var action_label := (inspection.get("_actions") as Control).get_child(0).get_node("Label") as Label
-	_expect(action_label.get_theme_constant("outline_size") == 1, "action labels keep the shared 1px outline")
-	_expect(action_label.get_theme_color("font_outline_color") == TownUiTheme.OUTLINE_COLOR, "action labels keep the shared theme outline color")
+	var action := inspection.find_child("Action_upgrade", true, false) as Button
+	_expect(action.text == "Test" and action.get_theme_font_size("font_size") >= TownUiTheme.FONT_BODY, "wood actions retain a readable label")
 	# 分类标签为 BuildTabRail 下带 Label 的按钮列，逐条确认没有手动道路分类。
 	var tabs := hud.get("_build_tabs") as Control
 	for tab in (tabs.get_node("BuildTabRail") as VBoxContainer).get_children():
@@ -40,16 +39,17 @@ func _run() -> void:
 	worker["cargo"] = {"crop": 7}
 	workers[worker_id] = worker
 	worker_manager.set("_workers", workers)
-	_show_worker_details(main, worker_id)
+	await _show_worker_details(main, worker_id)
 	# 角色背包走统一存储网格：宽 5 格、20 容量、7 个农作物裸图标从首格向右填充。
 	_expect(_contains_labels(_labels_under(inspection), ["存储 7/20"]), "worker details project live cargo through the storage header")
 	var grid := (inspection.get("_storage_box") as Control).find_child("StorageGrid", true, false) as GridContainer
-	_expect(grid.columns == 5 and grid.get_child_count() == 20, "worker storage grid is 5 columns wide with one cell per capacity unit")
+	var visible_cells := grid.get_children().filter(func(cell: Control) -> bool: return cell.visible)
+	_expect(grid.columns == 5 and visible_cells.size() == 20, "worker storage shows 20 cells from the five-column pool")
 	_expect(_occupied_cells(grid) == 7, "worker storage grid shows seven bare item icons")
 	worker["cargo"] = {}
 	workers[worker_id] = worker
 	worker_manager.set("_workers", workers)
-	_show_worker_details(main, worker_id)
+	await _show_worker_details(main, worker_id)
 	_expect(_contains_labels(_labels_under(inspection), ["存储 0/20"]), "worker details project the real empty cargo state")
 	grid = (inspection.get("_storage_box") as Control).find_child("StorageGrid", true, false) as GridContainer
 	_expect(_occupied_cells(grid) == 0, "empty cargo leaves every storage cell without an icon")
@@ -59,7 +59,8 @@ func _run() -> void:
 func _occupied_cells(grid: GridContainer) -> int:
 	var occupied := 0
 	for cell in grid.get_children():
-		if cell.has_node("Icon"):
+		var icon := cell.get_node_or_null("Icon") as TextureRect
+		if cell.visible and icon != null and icon.visible and icon.texture != null:
 			occupied += 1
 	return occupied
 

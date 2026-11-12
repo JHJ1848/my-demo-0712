@@ -114,12 +114,64 @@ func _run() -> void:
 	_expect(manager._claimed_resource_nodes.is_empty(), "all marked resources finish and release their claims")
 	var snapshot: Dictionary = main._economy.get_snapshot()
 	_expect(snapshot["iron_ore"] == baseline["iron_ore"] + 20 and snapshot["copper_ore"] == baseline["copper_ore"] + 20 and snapshot["coal"] == baseline["coal"] + 20 and snapshot["food"] == baseline["food"] + 20, "tree, deterministic stones, and grass credit their configured Economy resources")
+	_check_multi_worker_delivery(main, manager)
 	main.queue_free()
 	await process_frame
 	_finish()
 
 
-func _register_resource(main, element_id: String, kind: String, resource_key: String, cell: Vector2i) -> void:
+func _check_multi_worker_delivery(main, manager) -> void:
+	var worker_ids: Array = manager.get_worker_ids()
+	var workers := worker_ids.slice(0, 6)
+	# Crossing stock 120 refreshes assignments and releases virtual pins from the earlier fixture.
+	for worker_id in worker_ids.slice(6):
+		manager.get_worker_snapshot(worker_id, false)["sprite"].queue_free()
+		manager._workers.erase(worker_id)
+	manager._idle_wander_timer = -1e6 # Keep all six eligible between these two independent routes.
+	for worker_id in workers:
+		_unpin(manager, worker_id)
+	var near: Vector2i = main._town_square_center_cell() + Vector2i(4, 0)
+	_register_resource(main, "smoke.manual", "stone", "coal", near, 87)
+	var coal_before: int = main._economy.get_snapshot()["coal"]
+	_expect(main.toggle_resource_collection("smoke.manual"), "manual multi-worker source can be marked")
+	manager._run_task_scheduler()
+	_expect(manager._claimed_resource_nodes.get("smoke.manual", []).size() == 6, "six idle workers claim one manual mark")
+	_expect(_advance_stock(main, manager, "coal", coal_before + 87), "six workers deplete a shared source and deliver exactly its stock")
+	_expect(not manager._claimed_resource_nodes.has("smoke.manual") and _metadata(main, "smoke.manual").is_empty(), "shared depletion releases every claim and removes the node")
+
+	_register_resource(main, "smoke.auto", "tree", "wood", near, 500)
+	_register_resource(main, "smoke.kept", "stone", "coal", near + Vector2i(3, 0), 80)
+	var stock: Dictionary = main._economy.get_snapshot()
+	main._economy.charge({"wood": int(stock["wood"]) - 5})
+	main._auto_gather.set_enabled(true)
+	manager._run_task_scheduler()
+	_expect(_metadata(main, "smoke.auto").get("gather_mark_auto", false) and manager._claimed_resource_nodes.get("smoke.auto", []).size() == 6, "six idle workers claim one automatic mark")
+	var carried := 0
+	for _step in 600:
+		manager._process(0.1)
+		carried = 0
+		for worker_id in workers:
+			carried += int(manager.get_worker_snapshot(worker_id, false)["cargo"].get("wood", 0))
+		if carried > 0:
+			break
+	_expect(main.toggle_resource_collection("smoke.kept"), "manual mark can coexist with automatic transport")
+	var wood_before: int = main._economy.get_snapshot()["wood"]
+	_expect(carried > 0 and wood_before == 5, "harvested automatic stock is still in transit")
+	main._auto_gather.set_enabled(false)
+	_expect(not _metadata(main, "smoke.auto")["gather_marked"] and _metadata(main, "smoke.kept")["gather_marked"], "disabling automatic collection unmarks only automatic sources")
+	_expect(_advance_stock(main, manager, "wood", wood_before + carried), "canceled automatic cargo reaches the ledger exactly once")
+	_expect(_advance_stock(main, manager, "coal", coal_before + 167), "manual mark still dispatches and delivers while automatic collection is disabled")
+
+
+func _advance_stock(main, manager, key: String, expected: int) -> bool:
+	for _step in 900:
+		if int(main._economy.get_snapshot()[key]) >= expected:
+			return int(main._economy.get_snapshot()[key]) == expected
+		manager._process(0.1)
+	return false
+
+
+func _register_resource(main, element_id: String, kind: String, resource_key: String, cell: Vector2i, remaining: int = 20) -> void:
 	var asset_id: String = main.DECORATION_ASSETS[kind][0]
 	main._registry.register({
 		"id": element_id,
@@ -128,7 +180,7 @@ func _register_resource(main, element_id: String, kind: String, resource_key: St
 		"cell": cell,
 		"world_position": main.grid.footprint_anchor(cell, Vector2i.ONE),
 		"asset_id": asset_id,
-		"metadata": {"display_kind": kind, "resource_key": resource_key, "resource_remaining": 20, "gather_marked": false, "crop_remaining": 20 if kind == "tree" else 0},
+		"metadata": {"display_kind": kind, "resource_key": resource_key, "resource_remaining": remaining, "gather_marked": false, "crop_remaining": 20 if kind == "tree" else 0},
 	})
 
 

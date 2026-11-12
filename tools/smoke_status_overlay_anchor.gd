@@ -26,8 +26,9 @@ func _init() -> void:
 	sprite.setup_alignment()
 
 	# 建筑可见顶边（世界坐标）：锚点规则的统一基准。
-	var frame_h := BUILDING_TEXTURE.get_height() / 2.0
-	var expected_top := sprite.position.y + (70.0 - frame_h) * sprite.scale.y
+	var frame_size := Vector2i(BUILDING_TEXTURE.get_width() / sprite.hframes, BUILDING_TEXTURE.get_height() / sprite.vframes)
+	var alpha := BUILDING_TEXTURE.get_image().get_region(Rect2i(Vector2i.ZERO, frame_size)).get_used_rect()
+	var expected_top := sprite.position.y - alpha.size.y * sprite.scale.y
 	var actual_top := sprite.position.y + AnimSprite.visible_top_local_y(sprite) * sprite.scale.y
 	if not is_equal_approx(actual_top, expected_top):
 		errors.append("visible_top_local_y mismatch: %s vs %s" % [actual_top, expected_top])
@@ -63,6 +64,9 @@ func _init() -> void:
 	if not is_equal_approx(AnimSprite.visible_top_local_y(static_sprite), static_top):
 		errors.append("static sprite top mismatch")
 
+	static_sprite.free()
+	plate.free()
+	sprite.free()
 	if errors.is_empty():
 		print("STATUS_OVERLAY_ANCHOR_SMOKE PASS top=%.2f bar_bottom=%.2f icon_bottom=%.2f panel_bottom=%.2f" % [expected_top, bar_bottom, icon_bottom, panel_bottom])
 		quit(0)

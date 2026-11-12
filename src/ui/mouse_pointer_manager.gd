@@ -102,6 +102,30 @@ static func get_default_hotspot() -> Vector2:
 	return _default_hotspot
 
 
+## Native cursor dimensions are in screen pixels, independent of the HUD stretch.
+static func get_cursor_rect(viewport: Viewport) -> Rect2:
+	var mouse_position := viewport.get_mouse_position()
+	if not _is_initialized:
+		return Rect2(mouse_position, Vector2.ZERO)
+	var texture: ImageTexture
+	var hotspot: Vector2
+	match Input.get_current_cursor_shape():
+		Input.CURSOR_ARROW:
+			texture = _scaled_click_texture if _is_left_pressed else _scaled_default_texture
+			hotspot = _default_hotspot
+		Input.CURSOR_POINTING_HAND:
+			texture = _scaled_click_texture
+			hotspot = _click_hotspot
+		Input.CURSOR_DRAG, Input.CURSOR_CAN_DROP, Input.CURSOR_MOVE:
+			texture = _scaled_grab_texture
+			hotspot = _grab_hotspot
+		_:
+			return Rect2(mouse_position, Vector2.ZERO)
+	var viewport_to_screen := viewport.get_screen_transform()
+	var screen_rect := Rect2(viewport_to_screen * mouse_position - hotspot, texture.get_size())
+	return viewport_to_screen.affine_inverse() * screen_rect
+
+
 static func get_scaled_default_texture() -> ImageTexture:
 	if not _is_initialized:
 		setup_custom_cursors()

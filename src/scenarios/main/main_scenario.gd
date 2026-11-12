@@ -1,7 +1,7 @@
 extends Node2D
+class_name MainScenario
 
 const TownUiTheme = preload("res://src/ui/ui_theme.gd")
-class_name MainScenario
 
 const ASSET_ROOT := "res://assets/processed/main"
 const SCENARIO_ID := "main"
@@ -115,7 +115,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_exit_build_mode()
 	if event is InputEventMouseButton and event.pressed and not _is_pointer_over_ui(event.position):
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			var clicked_sprite := MapItemClickFeedbackClass.pick_sprite([building_layer, role_layer, decoration_layer, road_layer], event.position)
+			var clicked_sprite: Sprite2D = _pick_sprite(event.position)
 			if clicked_sprite:
 				MapItemClickFeedbackClass.play(clicked_sprite)
 				return
@@ -287,10 +287,10 @@ func _setup_build_palette() -> void:
 		child.queue_free()
 	for index in BUILDING_DEFINITIONS.size():
 		var definition: Dictionary = BUILDING_DEFINITIONS[index]
-	var button := Button.new()
-	button.custom_minimum_size = Vector2(120.0, 56.0)
-	button.text = "%s\n%d×%d格" % [definition["name"], definition["size"].x, definition["size"].y]
-	TownUiTheme.apply_button_theme(button)
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(120.0, 56.0)
+		button.text = "%s\n%d×%d格" % [definition["name"], definition["size"].x, definition["size"].y]
+		TownUiTheme.apply_button_theme(button)
 		button.icon = load(definition["asset"]) as Texture2D
 		button.expand_icon = true
 		button.add_theme_constant_override("icon_max_width", 34)
@@ -353,6 +353,19 @@ func _remove_building_at(screen_position: Vector2) -> void:
 		sprite.queue_free()
 	_placed_buildings.erase(placement_id)
 	hint_label.text = "建筑已拆除"
+
+
+func _pick_sprite(screen_position: Vector2) -> Sprite2D:
+	var world_pos := _screen_to_world(screen_position)
+	for layer in [building_layer, role_layer, decoration_layer, road_layer]:
+		if not is_instance_valid(layer):
+			continue
+		var children: Array = layer.get_children()
+		for index in range(children.size() - 1, -1, -1):
+			var sprite := children[index] as Sprite2D
+			if sprite and sprite.visible and sprite.get_rect().has_point(sprite.to_local(world_pos)):
+				return sprite
+	return null
 
 
 func _add_building(texture: Texture2D, foot_position: Vector2, footprint: Vector2i) -> Sprite2D:

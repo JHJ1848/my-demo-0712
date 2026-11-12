@@ -34,6 +34,7 @@ var _preview_enabled := false
 var _preview_origin := Vector2i.ZERO
 var _preview_size := Vector2i(4, 4)
 var _preview_valid := false
+var _preview_ignored_id: int = -1
 var _has_camera_state := false
 var _last_camera_position := Vector2.ZERO
 var _last_camera_zoom := Vector2.ONE
@@ -96,17 +97,20 @@ func get_world_bounds() -> Rect2:
 	)
 
 
-func can_place(origin: Vector2i, footprint: Vector2i, override_roads: bool = false) -> bool:
+func can_place(origin: Vector2i, footprint: Vector2i, override_roads: bool = false, ignored_placement_id: int = -1) -> bool:
 	if not is_footprint_in_bounds(origin, footprint):
 		return false
 	for y in footprint.y:
 		for x in footprint.x:
 			var cell := Vector2i(origin.x + x, origin.y + y)
 			if _occupied.has(cell):
+				var placement_id: int = _occupied[cell]
+				# 移动建筑预览校验：忽略建筑自身当前占用的网格
+				if ignored_placement_id > 0 and placement_id == ignored_placement_id:
+					continue
 				if not override_roads:
 					return false
 				else:
-					var placement_id: int = _occupied[cell]
 					var placement: Dictionary = _placements.get(placement_id, {})
 					if placement.get("metadata", {}).get("kind") != "road":
 						return false
@@ -139,7 +143,7 @@ func place_with_id(placement_id: int, origin: Vector2i, footprint: Vector2i, met
 		for x in footprint.x:
 			_occupied[Vector2i(origin.x + x, origin.y + y)] = placement_id
 	_navigation_revision += 1
-	_preview_valid = _preview_enabled and can_place(_preview_origin, _preview_size)
+	_preview_valid = _preview_enabled and can_place(_preview_origin, _preview_size, true, _preview_ignored_id)
 	queue_redraw()
 	return placement_id
 
@@ -158,7 +162,7 @@ func remove_at(cell: Vector2i) -> Dictionary:
 			_occupied.erase(Vector2i(origin.x + x, origin.y + y))
 	_placements.erase(placement_id)
 	_navigation_revision += 1
-	_preview_valid = _preview_enabled and can_place(_preview_origin, _preview_size)
+	_preview_valid = _preview_enabled and can_place(_preview_origin, _preview_size, true, _preview_ignored_id)
 	queue_redraw()
 	return placement
 
@@ -182,14 +186,16 @@ func get_placement_snapshot() -> Array:
 	return result
 
 
-func set_preview(origin: Vector2i, size: Vector2i, enabled: bool) -> void:
-	if _preview_enabled == enabled and _preview_origin == origin and _preview_size == size:
+func set_preview(origin: Vector2i, size: Vector2i, enabled: bool, ignored_placement_id: int = -1) -> void:
+	var next_ignored_id := ignored_placement_id if enabled else -1
+	if _preview_enabled == enabled and _preview_origin == origin and _preview_size == size and _preview_ignored_id == next_ignored_id:
 		return
 	_preview_enabled = enabled
 	_preview_origin = origin
 	_preview_size = size
-	# 预览时，假定建筑总是可以覆盖道路
-	_preview_valid = _preview_enabled and can_place(_preview_origin, _preview_size, true)
+	_preview_ignored_id = next_ignored_id
+	# 预览时，假定建筑总是可以覆盖道路，并支持忽略自身占地进行微移
+	_preview_valid = _preview_enabled and can_place(_preview_origin, _preview_size, true, _preview_ignored_id)
 	_update_z_index_depth()
 	queue_redraw()
 

@@ -1,33 +1,26 @@
 extends SceneTree
 
 const WorkerManager := preload("res://src/world/worker_manager.gd")
-const EXPECTED_SPEED_PIXELS_PER_SECOND := 80.0
-const WALK_FRAME_001 := preload("res://assets/processed/main/role_anim/front/001.png")
-const WALK_FRAME_002 := preload("res://assets/processed/main/role_anim/front/002.png")
-const WALK_FRAME_003 := preload("res://assets/processed/main/role_anim/front/003.png")
+const RoadNetwork := preload("res://src/world/road_network.gd")
+const RoadTrafficTracker := preload("res://src/world/road_traffic_tracker.gd")
+const Economy := preload("res://src/economy/economy.gd")
+const WALK_FRAMES := [
+	preload("res://assets/processed/main/role_anim/front/001.png"),
+	preload("res://assets/processed/main/role_anim/front/002.png"),
+	preload("res://assets/processed/main/role_anim/front/003.png"),
+	preload("res://assets/processed/main/role_anim/front/004.png"),
+]
+const WORKER_ID := "smoke-worker"
 
+var _grid := BuildGrid.new()
+var _road_layer := Node2D.new()
+var _network := RoadNetwork.new(_road_layer, _grid)
+var _traffic := RoadTrafficTracker.new()
+var _economy := Economy.new()
+var _manager := WorkerManager.new()
+var _sprite := Sprite2D.new()
+var _built_cells: Array[Vector2i] = []
 var _failures := 0
-
-
-class FakeGrid:
-	func footprint_anchor(cell: Vector2i, _footprint: Vector2i) -> Vector2:
-		return Vector2(cell.x * 100.0, cell.y * 100.0)
-
-	func cell_to_world_center(cell: Vector2i) -> Vector2:
-		return Vector2(cell.x * 100.0, cell.y * 100.0)
-
-
-class FakeTrafficTracker:
-	func get_ready_candidate(_elapsed: float) -> Dictionary:
-		return {"ready": false}
-
-
-class FakeRoadNetwork:
-	var formed_cells := {}
-	var partial_cells := {}
-
-	func has_road(cell: Vector2i) -> bool:
-		return formed_cells.has(cell)
 
 
 func _init() -> void:
@@ -35,50 +28,99 @@ func _init() -> void:
 
 
 func _run() -> void:
-	_expect(is_equal_approx(WorkerManager.WALK_SPEED_PIXELS_PER_SECOND, EXPECTED_SPEED_PIXELS_PER_SECOND), "worker movement uses the 80 px/s authority")
-	_expect(is_equal_approx(WorkerManager.FORMED_ROAD_WALK_MULTIPLIER, 1.2), "formed road multiplier is the named 1.2x tuning value")
-	var off_road := _move_worker(false, false)
-	var formed_road := _move_worker(true, false)
-	var partial_road := _move_worker(false, true)
-	_expect(is_equal_approx(off_road["distance"], EXPECTED_SPEED_PIXELS_PER_SECOND * 0.1), "off-road worker keeps baseline 80 px/s movement")
-	_expect(is_equal_approx(formed_road["distance"], EXPECTED_SPEED_PIXELS_PER_SECOND * WorkerManager.FORMED_ROAD_WALK_MULTIPLIER * 0.1), "formed road worker uses increased movement speed")
-	_expect(is_equal_approx(partial_road["distance"], off_road["distance"]), "partial road overlay does not increase movement speed")
-	_expect(formed_road["frame"] == WALK_FRAME_003 and off_road["frame"] == WALK_FRAME_002, "formed road increases the walking animation frame rate")
-	_expect(partial_road["frame"] == off_road["frame"], "partial road overlay keeps the baseline walking animation rate")
-	_finish()
+	_grid.configure(null, 100.0)
+	_manager.configure(_grid, _economy, _traffic, _network, null)
+	_manager.road_built.connect(func(cell: Vector2i) -> void: _built_cells.append(cell))
+	_sprite.set_meta("walk_frames_front", WALK_FRAMES)
+	_manager.register_worker(WORKER_ID, _sprite, Vector2i.ZERO)
+	_expect(_traffic.get_traffic_cells().is_empty(), "spawn registers position without traffic")
+	_manager.begin_drag(WORKER_ID)
+	var drop: Dictionary = _manager.end_drag(WORKER_ID, Vector2i.RIGHT)
+	_expect(drop["ok"] and _traffic.get_traffic_cells().is_empty() and _traffic.get_snapshot()["total_steps"] == 0, "drag does not add traffic or steps")
+
+	_expect_walk(Vector2i.ZERO, 80.0, 1)
+	var road_cell := Vector2i(2, 0)
+	for _step in 5:
+		_arrive_at(road_cell)
+	var overlay: Sprite2D = _network._overlay_cells[road_cell]["sprite"]
+	var mud_color := overlay.modulate
+	_expect(is_equal_approx(_network.get_road_maturity(road_cell), 0.5) and is_equal_approx(mud_color.a, 0.5) and _grid.can_place(road_cell, Vector2i.ONE), "five real arrivals yield 50% opacity and no occupancy")
+	_expect_walk(road_cell, 120.0, 2)
+	for step in range(6, 10):
+		_arrive_at(road_cell)
+		_expect(is_equal_approx(overlay.modulate.a, step / 10.0) and overlay.modulate.r > mud_color.r, "arrival %d increases opacity and blends toward stone" % step)
+	_arrive_at(road_cell)
+	_arrive_at(road_cell)
+	_expect(_built_cells == [road_cell] and _network.has_road(road_cell) and not _grid.can_place(road_cell, Vector2i.ONE) and overlay.is_queued_for_deletion(), "tenth arrival forms one occupied road and removes its overlay")
+	_expect_walk(road_cell, 160.0, 3)
+
+	_verify_expiration(road_cell)
+	_verify_building_cover()
+	_sprite.free()
+	_manager.free()
+	_economy.free()
+	_road_layer.free()
+	_grid.free()
+	print("smoke_worker_speed: %d failure(s)" % _failures)
+	quit(0 if _failures == 0 else 1)
 
 
-func _move_worker(is_formed_road: bool, is_partial_road: bool) -> Dictionary:
-	var road_network := FakeRoadNetwork.new()
-	if is_formed_road:
-		road_network.formed_cells[Vector2i.ZERO] = true
-	if is_partial_road:
-		road_network.partial_cells[Vector2i.ZERO] = true
-	var manager := WorkerManager.new()
-	manager.configure(FakeGrid.new(), null, FakeTrafficTracker.new(), road_network, null)
-	var sprite := Sprite2D.new()
-	sprite.set_meta("walk_frames_front", [WALK_FRAME_001, WALK_FRAME_002, WALK_FRAME_003])
-	manager._cache_animation_frame_foot_offsets(sprite)
-	manager._workers["smoke-worker"] = {
-		"sprite": sprite,
-		"plaza_cell": Vector2i.ZERO,
-		"cell": Vector2i.ZERO,
-		"worksite_id": -1,
-		"road_build_cell": null,
-		"dragging": false,
-		"route": [Vector2i.ZERO, Vector2i.RIGHT],
-		"route_index": 1,
-		"target_cell": Vector2i.RIGHT,
-		"task_state": "worksite",
-		"cargo": {},
-	}
-	manager._elapsed = 0.11
-	var before := sprite.position
-	manager._process(0.1)
-	var result := {"distance": sprite.position.distance_to(before), "frame": sprite.texture}
-	sprite.free()
-	manager.free()
-	return result
+func _verify_expiration(formed_cell: Vector2i) -> void:
+	var partial_cell := Vector2i(4, 0)
+	_manager._elapsed = 10.0
+	_manager._record_road_step(WORKER_ID, partial_cell)
+	_manager._elapsed = 20.0
+	_manager._record_road_step(WORKER_ID, partial_cell)
+	var overlay: Sprite2D = _network._overlay_cells[partial_cell]["sprite"]
+	_set_leg(Vector2i.ZERO, Vector2i.ZERO)
+	_manager._elapsed = 69.5
+	_manager._process(0.5)
+	_expect(is_equal_approx(_network.get_road_maturity(partial_cell), 0.2), "a 60-second-old sample still belongs to the rolling window")
+	_manager._process(0.5)
+	_expect(is_equal_approx(_network.get_road_maturity(partial_cell), 0.1) and is_equal_approx(overlay.modulate.a, 0.1), "expiry without an arrival reduces maturity and opacity together")
+	_expect_walk(partial_cell, 88.0, 1)
+	_set_leg(Vector2i.ZERO, Vector2i.ZERO)
+	_manager._elapsed = 80.0
+	_manager._process(0.5)
+	_expect(overlay.is_queued_for_deletion() and _traffic.get_traffic_cells().is_empty() and is_zero_approx(_network.get_road_maturity(partial_cell)), "last expired arrival clears the overlay and its traffic")
+	_expect_walk(partial_cell, 80.0, 1)
+	_expect(_network.has_road(formed_cell) and not _grid.can_place(formed_cell, Vector2i.ONE), "formed road remains occupied after traffic expires")
+
+
+func _verify_building_cover() -> void:
+	var cell := Vector2i(6, 0)
+	_arrive_at(cell)
+	var overlay: Sprite2D = _network._overlay_cells[cell]["sprite"]
+	_expect(_grid.place(cell, Vector2i.ONE, {"kind": "building"}) > 0, "a building can cover a partial road")
+	_expect(is_zero_approx(_network.get_road_maturity(cell)), "building occupancy immediately cancels the bonus")
+	_set_leg(Vector2i.ZERO, Vector2i.ZERO)
+	_manager._process(0.5)
+	_grid.remove_at(cell)
+	_expect(overlay.is_queued_for_deletion() and is_zero_approx(_network.get_road_maturity(cell)) and _traffic.get_traffic_cells().is_empty(), "covered overlay and traffic are cleared before the next use")
+
+
+func _set_leg(start: Vector2i, end: Vector2i) -> void:
+	var worker: Dictionary = _manager._workers[WORKER_ID]
+	worker["cell"] = start
+	worker["route"] = [start] if start == end else [start, end]
+	worker["route_index"] = 1
+	worker["walk_animation_time"] = 0.0
+	_sprite.position = _grid.cell_to_world_center(start)
+
+
+func _arrive_at(cell: Vector2i) -> void:
+	_set_leg(cell + Vector2i.LEFT, cell)
+	var target := _grid.cell_to_world_center(cell)
+	_sprite.position = target.move_toward(_sprite.position, 1.0)
+	_manager._process(0.02)
+
+
+func _expect_walk(cell: Vector2i, speed: float, frame_index: int) -> void:
+	_set_leg(cell, cell + Vector2i.RIGHT)
+	var before := _sprite.position
+	_manager._process(0.2)
+	_expect(is_equal_approx(_sprite.position.distance_to(before), speed * 0.2), "departure cell speed is %.0f px/s" % speed)
+	_expect(_sprite.texture == WALK_FRAMES[frame_index], "walk animation advances with the %.0f px/s movement multiplier" % speed)
 
 
 func _expect(condition: bool, message: String) -> void:
@@ -87,12 +129,3 @@ func _expect(condition: bool, message: String) -> void:
 	else:
 		_failures += 1
 		printerr("FAIL: %s" % message)
-
-
-func _finish() -> void:
-	if _failures == 0:
-		print("smoke_worker_speed: all checks passed")
-		quit(0)
-	else:
-		printerr("smoke_worker_speed: %d check(s) failed" % _failures)
-		quit(1)

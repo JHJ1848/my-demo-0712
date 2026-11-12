@@ -62,32 +62,37 @@ func _run() -> void:
 		item_bar = main.get_node_or_null("HUD/BottomPanel/Margin/Content/ItemBar") as HBoxContainer
 	_expect(item_bar != null and item_bar.get_child_count() > 0, "active category has construction cards")
 	for card in item_bar.get_children():
-		_expect(_contains_control_type(card, Label) and _contains_control_type(card, TextureRect), "construction card contains its name and texture presentation")
+		_expect(card.get_child_count() == 1 and card.get_node("Artwork") is TextureRect and card.modulate == Color.WHITE, "construction card shows full-color artwork")
 	var resources: Dictionary = hud.get("_resource_bars")
-	_expect(resources.size() == 11, "resource board projects ten economy resources and residents")
+	_expect(resources.size() == 12, "resource board projects eleven economy resources and residents")
 	for resource in ["gold", "food", "water", "residents"]:
 		var bar: Control = resources[resource]
-		_expect(bar.get("icon_size") == Vector2(34.0, 34.0), "%s core resource card uses enlarged icon geometry" % resource)
-	for resource in ["wood", "coal", "crop", "iron_ore", "copper_ore", "iron_ingot", "copper_ingot"]:
+		_expect(bar.get("icon_size") == Vector2(40.0, 40.0), "%s core resource card uses enlarged icon geometry" % resource)
+	for resource in ["wood", "stone", "coal", "crop", "iron_ore", "copper_ore", "iron_ingot", "copper_ingot"]:
 		var bar: Control = resources[resource]
-		_expect(bar.get("icon_size") == Vector2(30.0, 30.0), "%s secondary resource card uses compact icon geometry" % resource)
-	# 初始快照：木材 1000 > 0 保持白色，金币 0 灰显，居民容量未满保持主题色。
+		_expect(bar.get("icon_size") == Vector2(36.0, 36.0), "%s secondary resource card uses compact icon geometry" % resource)
+	# 初始快照：资源栏卡片统一保持全彩 (Color.WHITE)，居民容量未满保持主题色。
 	_expect((resources["wood"] as Control).modulate == Color.WHITE, "stocked resource stays fully tinted")
-	_expect((resources["gold"] as Control).modulate == HudControllerClass.RESOURCE_ZERO_MODULATE, "empty resource dims to the zero tint")
+	_expect((resources["gold"] as Control).modulate == Color.WHITE, "empty resource card retains full tint")
 	var residents: Control = resources["residents"]
-	_expect(residents.get("amount_text") == "5/8", "resident card projects live workers over task-square housing capacity")
+	var worker_count: int = main.get("_worker_manager").get_worker_count()
+	var capacity: int = main.get("_economy").get_housing_capacity()
+	_expect(residents.get("amount_text") == "%d/%d" % [worker_count, capacity], "resident card projects live workers over task-square housing capacity")
 	var residents_label := residents.get("_label") as Label
-	_expect(residents_label.get_theme_color("font_color") == TownUiTheme.TEXT_PRIMARY, "resident amount uses the primary tint while housing has room")
-	_expect(residents_label.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT, "resource amounts align right to keep grid columns stable")
+	var expected_color: Color = TownUiTheme.PAPER_LOSS if capacity > 0 and worker_count >= capacity else TownUiTheme.PAPER_INK
+	_expect(residents_label.get_theme_color("font_color") == expected_color, "resident ink reflects live housing capacity")
+	_expect(residents_label.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT, "resource amounts align left beside their icons")
 	var strip := hud.find_child("ResourceStrip", true, false) as GridContainer
-	_expect(strip != null and strip.columns == 6, "resource board wraps eleven cards in a six-column grid")
-	var inspection := hud.find_child("InspectionPanel", true, false)
+	_expect(strip != null and strip.columns == 2, "resource board wraps twelve cards in a two-column grid")
+	var inspection := hud.find_child("InspectionPanel", true, false) as Control
 	hud.call("show_inspection", {"name": "工坊", "category": "生产", "texture": null, "rows": [["每秒产出", "木材 2"]], "actions": []})
+	inspection.call("set_expanded", true, false)
 	var detail_name := inspection.get("_name_label") as Label
 	_expect(detail_name != null and detail_name.text == "工坊", "inspection accepts an item image and meaningful fields snapshot")
 	_expect((inspection.get("_details") as Control).visible, "inspection shows selected item fields")
 	var hint := hud.get_node("HintPanel") as Control
 	_expect(is_equal_approx(hint.get_global_rect().position.x, inspection.get_global_rect().position.x), "hint aligns to the inspection left edge")
+	_expect(is_equal_approx(hint.get_global_rect().end.x, inspection.get_global_rect().end.x), "hint aligns to the inspection right edge")
 	_expect(hint.get_global_rect().end.y < bottom.get_global_rect().position.y, "hint leaves a safe gap above construction module (%s < %s)" % [hint.get_global_rect().end.y, bottom.get_global_rect().position.y])
 	settings.emit_signal("pressed")
 	await process_frame
@@ -112,7 +117,7 @@ func _run() -> void:
 		_expect(icons.has(target_element_id), "gather mark status icon appears above marked resource")
 		var icon: Node2D = icons.get(target_element_id)
 		# 多个资源点同时标记时同名节点会被自动追加序号，改以运行时类型 + 层级判断。
-		_expect(icon != null and icon is GatherMarkStatusIcon and icon.z_index == 12, "status icon matches production plate layer")
+		_expect(icon is GatherMarkStatusIcon and icon.z_index == target_sprite.z_index + main.GRID_DEPTH_HALF_STEP_Z_STRIDE, "status icon draws one world overlay step above its resource")
 		# 通过内部接口取消标记，验证图标同步移除。
 		main.call("_set_gather_mark", target_element_id, false, false)
 		main.call("_sync_gather_mark_icons")
@@ -133,13 +138,6 @@ func _expect(condition: bool, message: String) -> void:
 		return
 	_failures += 1
 	printerr("FAIL: %s" % message)
-
-
-func _contains_control_type(node: Node, type: Variant) -> bool:
-	for child in node.get_children():
-		if is_instance_of(child, type) or _contains_control_type(child, type):
-			return true
-	return false
 
 
 func _finish() -> void:

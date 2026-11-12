@@ -20,6 +20,11 @@ topic record; topic records hold evidence and local decisions, not a second glob
   bottom padding in preview, placement, move, and restore.
 - Headless checks prove parsing and deterministic contracts only. User-facing changes also
   require target-resolution runtime and screenshot evidence.
+- **Foreground Visible Process Constraint**: Never launch or keep running GUI Godot game
+  processes inside hidden sandboxed background desktops (where audio plays invisibly without
+  a desktop window). All runtime control, inspection, and verification must operate on
+  user-visible foreground processes/windows via Godot MCP (`127.0.0.1:9090`), desktop mouse,
+  or visible application window interactions.
 
 ## Topic Records
 
@@ -67,5 +72,38 @@ second index.
   Godot-MCP acceptance sequence.
 - [Scenario boundaries](rule/scenario-boundaries.md): scenario ownership, mine/town art
   direction, spatial contracts, and integration limits.
+- [Asset pipeline architecture](rule/asset-pipeline-architecture.md): three-tier asset directory
+  layout (master source, release distribution, runtime client cache), on-demand first-load baking,
+  hash invalidation, and admission gates.
+- [Image scaling quality](rule/image-scaling-quality.md): scale-ratio tiers, offline
+  prescale (Lanczos, alpha bleeding), source protection, manifest `display_px`, audit gate.
 - [Skip heavy test verification](rule/skip-heavy-test-verification.md): guideline on avoiding
   unnecessary automated test execution and preferring user preview instead.
+
+<!-- project-memory:main-index:start -->
+agents_file: ../AGENTS.md
+topics: memory/
+change_records: change/
+apis: api/
+<!-- project-memory:main-index:end -->
+
+## 专题索引
+
+<!-- project-memory:topics:start -->
+
+<!-- project-memory:topics:end -->
+
+## 全局变更索引
+
+<!-- project-memory:changes:start -->
+- [小镇自动化与 HUD 验收（2026-11-12）](change/town-automation-hud-acceptance-2026-11-12.md) - 建造交互、派工、成长、存档、道路和 HUD 的行为与复测记录
+- [固定比例背板与 Mini 音乐盒（2026-11-12）](change/ui-panel-kit-and-music-box-2026-11-12.md) - 一次批量生图拆出 9 张固定尺寸背板、HUD/详情安全区与抽屉定位、地图下音乐盒、两种逻辑视口回归和前台截图
+- [界面美术与开发就绪复核（2026-11-12）](change/ui-and-readiness-review-2026-11-12.md) - 持久专题模型调整、建造栏/提示与经济存档修复、5 项烟测及未完成验收项
+- [按需多分辨率图层缓存与资产目录治理规范](change/static-assets/2026-11-08_按需多分辨率图层缓存与资产目录治理规范.md) - 确立母图源库、发布库与运行时本地缓存三层架构，支持首次加载按需烘焙与目录防混放
+<!-- project-memory:changes:end -->
+
+## 接口契约索引
+
+<!-- project-memory:apis:start -->
+
+<!-- project-memory:apis:end -->

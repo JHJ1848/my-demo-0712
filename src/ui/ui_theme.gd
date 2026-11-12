@@ -15,6 +15,7 @@ const FONT_CARD := 9
 const FONT_TAB := 10
 const PALETTE_HEIGHT := 156.0
 const STATUS_PANEL_SIZE := Vector2(326, 65)
+const HINT_PANEL_SIZE := Vector2(412.0, 162.0)
 const TOP_RESOURCE_SIZE := Vector2(242, 350)
 const TOP_RESOURCE_COLUMNS := 2
 const MINIMAP_SIZE := Vector2(452, 223)
@@ -28,6 +29,10 @@ const TEXT_CARD := Color("f2dfac")
 const TEXT_ACCENT := Color("ffe7a0")
 const TEXT_SUCCESS := Color("5eff94")
 const TEXT_DANGER := Color("ff7a6e")
+const PAPER_INK := Color("392716")
+const PAPER_MUTED := Color("665139")
+const PAPER_GAIN := Color("295732")
+const PAPER_LOSS := Color("812f25")
 const OUTLINE_COLOR := Color("17212b")
 const OUTLINE_SIZE := 1
 const BORDER_WIDTH := 1
@@ -49,6 +54,11 @@ static func apply_label(label: Label, font_size: int, color: Color, alignment: H
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 
+static func apply_paper_label(label: Label, font_size: int, color: Color = PAPER_INK, alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	apply_label(label, font_size, color, alignment)
+	label.add_theme_constant_override("outline_size", 0)
+
+
 static func apply_button_theme(button: Button) -> void:
 	apply_text_style(button, FONT_BODY, TEXT_PRIMARY)
 	button.add_theme_stylebox_override("normal", button_normal())
@@ -56,6 +66,21 @@ static func apply_button_theme(button: Button) -> void:
 	button.add_theme_stylebox_override("pressed", button_pressed())
 	button.add_theme_stylebox_override("focus", button_hover())
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+
+static func configure_confirmation(dialog: ConfirmationDialog) -> void:
+	dialog.cancel_button_text = "取消"
+	dialog.transient = true
+	dialog.exclusive = true
+	apply_button_theme(dialog.get_ok_button())
+	apply_button_theme(dialog.get_cancel_button())
+
+
+## At 60% or below the compact source is closer to the actual screen footprint.
+static func uses_compact_art(control: Control) -> bool:
+	var physical := control.get_viewport().get_final_transform() * control.get_global_transform()
+	var screen_scale := physical.get_scale().abs()
+	return maxf(screen_scale.x, screen_scale.y) <= 0.6
 
 
 static func transparent_panel() -> StyleBoxFlat:

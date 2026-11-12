@@ -21,6 +21,47 @@ The baseline command is the Godot 4.7 console binary with `--headless --path <pr
 --quit`. Later smoke scripts must return nonzero on invariant failure and name the failed
 contract.
 
+## Placement and save smoke tests (2026-11-12)
+
+- `tools/smoke_placement.gd` now checks deferred material charges, exact decoration yields,
+  moving without earning a second yield, and a confirmed decoration save failure that
+  leaves the grid, buildings, decoration sprites, and ledger intact. Its decoration fixture
+  preserves the plaza and game metadata.
+- `tools/smoke_game_save.gd` checks the 10-worker start and 10 plaza housing slots, explicitly
+  finishes construction and reaches town Lv.4 before upgrading, then compares saved worker IDs,
+  building positions and level, inventory, resources, roads, decorations, and restored staffing.
+- Both scripts pause simulation, disable auto gathering, and use a unique save file per process.
+  Failures retain that file for inspection. The HUD reads its layout on startup, so use a
+  separate Windows `APPDATA` for the whole process. Direct runs in the normal `APPDATA` read the
+  real layout and use the default engine log directory. The scripts invoke no layout write actions.
+- The visible placement run exited 0. The first save run failed only at dictionary equality.
+  Its retained save had empty cargo for all 10 workers and the expected balances, including
+  700 wood. Godot parses JSON numbers as floats (`Godot_Docs/classes/class_json.rst`), so the
+  updated check requires the same resource keys and compares each amount exactly, reporting
+  both values and types. The final visible rerun passed every assertion and exited 0.
+  The HUD callback-after-free error is gone; texture/RID and ObjectDB cleanup errors remain
+  at shutdown. This is a functional PASS, not an error-free process log. See
+  [the final acceptance record](../change/ui-and-readiness-review-2026-11-12.md).
+- Run the following from a visible terminal at the project root after the current game exits,
+  since the project autoload listens on port 9090.
+
+```powershell
+$engine = 'C:\Dev\etc\Godot_v4.7.1-rc1_mono_win64\Godot_v4.7.1-rc1_mono_win64_console.exe'
+$priorAppData = $env:APPDATA
+$smokeAppData = Join-Path ([System.IO.Path]::GetTempPath()) ('my-demo-0712-smoke-' + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $smokeAppData | Out-Null
+try {
+    $env:APPDATA = $smokeAppData
+    foreach ($script in 'smoke_placement.gd', 'smoke_game_save.gd') {
+        & $engine --path $PWD.Path --script "res://tools/$script"
+        Write-Host "$script exit code $LASTEXITCODE"
+    }
+} finally {
+    $env:APPDATA = $priorAppData
+}
+Write-Host "Smoke data and logs: $smokeAppData"
+```
+
 ## Screenshot Chain
 
 - `tools/validate-core-scene.ps1` is the reproducible capture entry point. It copies the

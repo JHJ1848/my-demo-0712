@@ -17,6 +17,9 @@ signal registry_reloaded
 
 var _elements: Dictionary = {} # id -> normalized JSON-safe element
 var _dirty := false
+var _async_task_id: int = -1
+var _pending_async_save_path: String = ""
+var _async_write_result: Dictionary = {}
 
 
 func register(element: Dictionary) -> Dictionary:
@@ -51,7 +54,9 @@ func update(id: String, patch_or_element: Dictionary) -> Dictionary:
 	_elements[id] = stored
 	if not stored.get("transient", false):
 		_dirty = true
-	element_updated.emit(stored.duplicate(true))
+	# 系统元数据更新不发射 element_updated 信号，避免小地图等只关心空间实体的视图被无端惊群与全量深拷贝
+	if stored.get("kind", "") != "system":
+		element_updated.emit(stored.duplicate(true))
 	return {"ok": true, "element": stored.duplicate(true)}
 
 
@@ -97,7 +102,21 @@ func elements_by_kind(kind: String, scenario: String = "") -> Array:
 	return result
 
 
+## 免深拷贝只读遍历接口，返回元素字典内部引用，仅限只读消费者（如小地图、状态面板）查询，严禁就地修改内容。
+func elements_by_kind_readonly(kind: String, scenario: String = "") -> Array:
+	var result: Array = []
+	for id in _elements:
+		var element: Dictionary = _elements[id]
+		if element["kind"] != kind:
+			continue
+		if not scenario.is_empty() and element["scenario"] != scenario:
+			continue
+		result.append(element)
+	return result
+
+
 func clear() -> void:
+	flush_async_saves()
 	_elements.clear()
 	_dirty = true
 	registry_reloaded.emit()
@@ -107,38 +126,106 @@ func is_dirty() -> bool:
 	return _dirty
 
 
+func _finish_async_save() -> void:
+	WorkerThreadPool.wait_for_task_completion(_async_task_id)
+	_async_task_id = -1
+	if not _async_write_result["ok"]:
+		_dirty = true
+
+
+func flush_async_saves() -> void:
+	if _async_task_id != -1:
+		_finish_async_save()
+	if not _pending_async_save_path.is_empty():
+		var next_path := _pending_async_save_path
+		_pending_async_save_path = ""
+		if _dirty:
+			save(next_path)
+
+
+func save_async_if_dirty(path: String = DEFAULT_PATH) -> Dictionary:
+	if _async_task_id != -1 and WorkerThreadPool.is_task_completed(_async_task_id):
+		_finish_async_save()
+	if not _dirty:
+		return {"ok": true, "saved": false, "reason": "clean"}
+	if _async_task_id != -1:
+		_pending_async_save_path = path
+		return {"ok": true, "saved": false, "reason": "pending_async_in_progress"}
+	var persisted: Array = snapshot(false)
+	_dirty = false
+	_pending_async_save_path = ""
+	var document := {"version": VERSION, "elements": persisted}
+	_async_task_id = WorkerThreadPool.add_task(Callable(self, "_write_document_to_disk_task").bind(document, path))
+	return {"ok": true, "saved": true, "async": true, "count": persisted.size()}
+
+
+func _write_document_to_disk_task(document: Dictionary, path: String) -> void:
+	_async_write_result = _write_document(document, path)
+	if not _async_write_result["ok"]:
+		push_error("WorldElementRegistry async save: %s" % _async_write_result["reason"])
+
+
 func save_if_dirty(path: String = DEFAULT_PATH) -> Dictionary:
+	if not _dirty and _async_task_id == -1:
+		return {"ok": true, "saved": false, "reason": "clean"}
+	flush_async_saves()
 	if not _dirty:
 		return {"ok": true, "saved": false, "reason": "clean"}
 	return save(path)
 
 
 func save(path: String = DEFAULT_PATH) -> Dictionary:
-	# 存档文档只写非 transient 元素：运行时实体永不落盘，VERSION 保持 1。
-	var persisted: Array = snapshot(false)
-	var document := {"version": VERSION, "elements": persisted}
-	var temporary_path := path + ".tmp"
-	var temporary_absolute := ProjectSettings.globalize_path(temporary_path)
+	flush_async_saves()
+	var result := save_snapshot(path)
+	if result["ok"]:
+		_dirty = false
+	return result
+
+
+## 将当前快照写到另一份存档，保留活动注册表的脏标记。
+func save_snapshot(path: String) -> Dictionary:
+	var persisted := snapshot(false)
+	var result := _write_document({"version": VERSION, "elements": persisted}, path)
+	if result["ok"]:
+		return {"ok": true, "saved": true, "count": persisted.size()}
+	return result
+
+
+## Windows 覆盖重命名会先删除目标。先向不存在的提交文件重命名，
+## 再归并到常规路径，保证归并中断时加载仍能读取已经提交的完整快照。
+func _write_document(document: Dictionary, path: String) -> Dictionary:
+	var commit_path := path + ".commit"
+	var commit_absolute := ProjectSettings.globalize_path(commit_path)
 	var target_absolute := ProjectSettings.globalize_path(path)
-	if FileAccess.file_exists(temporary_path):
-		DirAccess.remove_absolute(temporary_absolute)
+	if DirAccess.dir_exists_absolute(target_absolute):
+		return _failure("target_is_directory")
+	if FileAccess.file_exists(commit_path) and DirAccess.rename_absolute(commit_absolute, target_absolute) != OK:
+		return _failure("finish_previous_commit_failed")
+	var temporary_path := path + ".tmp"
 	var file := FileAccess.open(temporary_path, FileAccess.WRITE)
 	if file == null:
 		return _failure("open_temp_failed")
-	file.store_string(JSON.stringify(document))
+	var written := file.store_string(JSON.stringify(document))
 	file.flush()
 	var write_error := file.get_error()
 	file.close()
-	if write_error != OK:
+	if not written or write_error != OK:
 		return _failure("write_temp_failed")
-	var rename_error := DirAccess.rename_absolute(temporary_absolute, target_absolute)
-	if rename_error != OK:
-		return _failure("replace_failed")
-	_dirty = false
-	return {"ok": true, "saved": true, "count": persisted.size()}
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(temporary_path), commit_absolute) != OK:
+		return _failure("commit_failed")
+	# 提交文件从这一刻起就是有效存档，归并失败时留待下一次写入。
+	DirAccess.rename_absolute(commit_absolute, target_absolute)
+	return {"ok": true}
+
+
+static func committed_save_path(path: String) -> String:
+	var commit_path := path + ".commit"
+	return commit_path if FileAccess.file_exists(commit_path) else path
 
 
 func load(path: String = DEFAULT_PATH) -> Dictionary:
+	flush_async_saves()
+	path = committed_save_path(path)
 	if not FileAccess.file_exists(path):
 		_elements.clear()
 		_dirty = false

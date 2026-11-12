@@ -119,6 +119,7 @@ func _place(main, origin: Vector2i, definition_index: int) -> int:
 	})
 	if placement_id < 0 or not main._economy.place_building(placement_id, definition_index)["ok"]:
 		return -1
+	main._economy.complete_construction(placement_id)
 	var sprite: Sprite2D = main._add_building(definition["texture"], main.grid.footprint_anchor(origin, definition["size"]), definition["size"])
 	sprite.set_meta("placement_id", placement_id)
 	main._placed_buildings[placement_id] = sprite

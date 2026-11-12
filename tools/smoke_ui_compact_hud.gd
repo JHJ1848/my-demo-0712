@@ -3,6 +3,7 @@ extends SceneTree
 ## Visual-geometry contract for the compact bottom tray and readable inspection labels.
 const MainScene := preload("res://src/main.tscn")
 const InspectionPanelScript := preload("res://src/ui/inspection_panel.gd")
+const TownUiTheme = preload("res://src/ui/ui_theme.gd")
 
 var _failures := 0
 
@@ -28,7 +29,7 @@ func _run() -> void:
 	var cards := main.get("_card_buttons") as Array
 	var inspection := hud.get("_inspection_panel") as Control
 
-	_expect(tray.custom_minimum_size.y == 152.0, "bottom tray keeps the native 152px frame height")
+	_expect(tray.size.y == 182.0, "bottom tray keeps the native 182px frame height")
 	_expect(_tray_is_inside_viewport(root, tray, tabs, cards), "bottom tray, category rail and first card stay inside 1280x720")
 	root.size = Vector2i(1000, 720)
 	root.content_scale_size = root.size
@@ -39,8 +40,8 @@ func _run() -> void:
 	root.content_scale_size = root.size
 	hud.call("_layout_bottom_panel")
 	await process_frame
-	_expect(_has_vertical_text_rail(tabs), "build categories use a vertical text-only rail")
-	_expect(_cards_are_framed_image_over_label(cards), "building cards use wood frames with image above name")
+	_expect(_has_vertical_category_rail(tabs), "build categories use an icon and label on a vertical rail")
+	_expect(_cards_use_full_color_artwork(cards), "building cards show full-color artwork")
 	main.call("_activate_ui_tab", "生产", {})
 	await process_frame
 	var category_before: String = main.get("_active_build_category")
@@ -52,19 +53,17 @@ func _run() -> void:
 	_expect(tray.visible, "B shows the construction tray")
 	_expect(main.get("_active_build_category") == category_before and main.get("_selected_index") == index_before and main.get_node("World/PlacementPreview").visible == preview_before, "B preserves selected category and preview state")
 	# 详情面板字号契约对齐 inspection_panel.gd 的收敛字号体系：名称为最大标题，类别徽章为小字辅助。
-	_expect((inspection.get("_category_badge") as Label).get_theme_font_size("font_size") >= InspectionPanelScript.DETAIL_META_FONT_SIZE, "inspection category badge is readable")
+	_expect((inspection.get("_category_badge") as Label).get_theme_font_size("font_size") >= TownUiTheme.FONT_SMALL, "inspection category badge is readable")
 	_expect((inspection.get("_name_label") as Label).get_theme_font_size("font_size") >= InspectionPanelScript.DETAIL_NAME_FONT_SIZE, "inspection title is readable")
 	inspection.call("show_inspection", {"name": "任务广场", "category": "建筑", "rows": [["等级", "1"], ["状态", "运行中"]], "actions": [{"action": "upgrade", "label": "升级"}]})
 	await process_frame
-	var rows := inspection.get("_rows_box") as HBoxContainer
-	var row_label := rows.get_child(0).get_child(0).get_node("Content/Key") if false else null
-	var action_label := (inspection.get("_actions") as HBoxContainer).get_child(0).get_node("Label") as Label
+	var action_button := inspection.find_child("Action_upgrade", true, false) as Button
 	_expect(_smallest_detail_font(inspection) >= InspectionPanelScript.DETAIL_ROW_FONT_SIZE, "inspection detail fields are readable")
-	_expect(action_label.get_theme_font_size("font_size") >= InspectionPanelScript.DETAIL_BUTTON_FONT_SIZE, "inspection action labels are readable")
+	_expect(action_button.get_theme_font_size("font_size") >= InspectionPanelScript.DETAIL_BUTTON_FONT_SIZE, "inspection action labels are readable")
 	_finish()
 
 
-func _has_vertical_text_rail(tabs: Control) -> bool:
+func _has_vertical_category_rail(tabs: Control) -> bool:
 	var expected_labels := ["基础", "生产", "存储", "贸易", "装饰"]
 	var rail := tabs.get_node_or_null("BuildTabRail") as VBoxContainer
 	if rail == null or tabs.size.x < 100.0 or rail.get_child_count() != expected_labels.size():
@@ -76,32 +75,23 @@ func _has_vertical_text_rail(tabs: Control) -> bool:
 		var label := tab.find_child("Label", true, false) as Label
 		if label == null or label.text != expected_labels[index] or label.get_theme_font_size("font_size") < 16:
 			return false
-		if _has_texture_rect(tab):
+		var icon := tab.get_node_or_null("Icon") as TextureRect
+		if icon == null or icon.texture == null or tab.modulate != Color.WHITE:
 			return false
-	var selected_style := (rail.get_child(0) as Button).get_theme_stylebox("normal") as StyleBoxTexture
-	var inactive := rail.get_child(1) as Button
-	return selected_style != null and selected_style.texture.resource_path.ends_with("panel_task_card_02.png") and inactive.modulate.r < 1.0
+	var selected := (rail.get_child(0) as Button).get_theme_stylebox("normal") as StyleBoxFlat
+	var inactive := (rail.get_child(1) as Button).get_theme_stylebox("normal") as StyleBoxFlat
+	return selected.bg_color != inactive.bg_color
 
 
-func _cards_are_framed_image_over_label(cards: Array) -> bool:
+func _cards_use_full_color_artwork(cards: Array) -> bool:
 	if cards.is_empty():
 		return false
 	for card in cards:
 		var button := card as Button
 		if button == null:
 			return false
-		var frame := button.get_node_or_null("Frame") as PanelContainer
-		if frame == null or frame.get_theme_stylebox("panel") is not StyleBoxTexture:
-			return false
-		if button.z_index < 1 or frame.z_index < 1:
-			return false
-		var stack := _find_vbox(frame)
-		if stack == null or stack.get_child_count() < 2:
-			return false
-		if stack.get_child(0) is not CenterContainer or stack.get_child(1) is not Label:
-			return false
-		var image_center := stack.get_child(0) as CenterContainer
-		if image_center.get_child_count() != 1 or image_center.get_child(0) is not TextureRect:
+		var art := button.get_node_or_null("Artwork") as TextureRect
+		if button.get_child_count() != 1 or art == null or art.texture == null or button.modulate != Color.WHITE:
 			return false
 	return true
 
@@ -119,23 +109,6 @@ func _tray_is_inside_viewport(root_node: Window, tray: Control, tabs: Control, c
 	)
 
 
-func _has_texture_rect(node: Node) -> bool:
-	for child in node.get_children():
-		if child is TextureRect or _has_texture_rect(child):
-			return true
-	return false
-
-
-func _find_vbox(node: Node) -> VBoxContainer:
-	for child in node.get_children():
-		if child is VBoxContainer:
-			return child
-		var nested := _find_vbox(child)
-		if nested:
-			return nested
-	return null
-
-
 func _send_key(main: Node, keycode: Key) -> void:
 	var event := InputEventKey.new()
 	event.pressed = true
@@ -145,7 +118,7 @@ func _send_key(main: Node, keycode: Key) -> void:
 
 func _smallest_detail_font(inspection: Control) -> int:
 	var smallest := 999
-	for label in _labels_under(inspection.get("_rows_box") as Control):
+	for label in _labels_under(inspection.get("_long_rows") as Control):
 		smallest = mini(smallest, label.get_theme_font_size("font_size"))
 	return smallest if smallest != 999 else 0
 

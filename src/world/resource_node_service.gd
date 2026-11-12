@@ -10,8 +10,8 @@ var _registry: Object
 var _scenario_id := ""
 var _nodes_by_id: Dictionary = {}
 var _ids_by_resource_key: Dictionary = {}
-# Invariant: counts only nodes where marked and remaining is positive.
-var _active_mark_counts: Dictionary = {}
+# Counts automatic marks with stock remaining. Manual marks never block closer automatic work.
+var _active_auto_mark_counts: Dictionary = {}
 
 
 func configure(registry: Object, scenario_id: String) -> void:
@@ -26,15 +26,15 @@ func configure(registry: Object, scenario_id: String) -> void:
 func rebuild_index() -> void:
 	_nodes_by_id.clear()
 	_ids_by_resource_key.clear()
-	_active_mark_counts.clear()
+	_active_auto_mark_counts.clear()
 	if _registry == null:
 		return
 	for element in _registry.snapshot():
 		_index_element(element)
 
 
-func has_active_mark(resource_key: String) -> bool:
-	return int(_active_mark_counts.get(resource_key, 0)) > 0
+func has_active_auto_mark(resource_key: String) -> bool:
+	return _active_auto_mark_counts.has(resource_key)
 
 
 func auto_marked_ids(resource_key: String) -> Array[String]:
@@ -152,9 +152,9 @@ func _index_element(element: Dictionary) -> void:
 	var ids: Array = _ids_by_resource_key.get(node["resource_key"], [])
 	ids.append(node_id)
 	_ids_by_resource_key[node["resource_key"]] = ids
-	if _is_active_mark(node):
+	if _is_active_auto_mark(node):
 		var key: String = node["resource_key"]
-		_active_mark_counts[key] = int(_active_mark_counts.get(key, 0)) + 1
+		_active_auto_mark_counts[key] = int(_active_auto_mark_counts.get(key, 0)) + 1
 
 
 func _remove_node(node_id: String) -> void:
@@ -162,12 +162,12 @@ func _remove_node(node_id: String) -> void:
 		return
 	var node: Dictionary = _nodes_by_id[node_id]
 	var key: String = node["resource_key"]
-	if _is_active_mark(node):
-		var remaining_marks := int(_active_mark_counts[key]) - 1
+	if _is_active_auto_mark(node):
+		var remaining_marks := int(_active_auto_mark_counts[key]) - 1
 		if remaining_marks == 0:
-			_active_mark_counts.erase(key)
+			_active_auto_mark_counts.erase(key)
 		else:
-			_active_mark_counts[key] = remaining_marks
+			_active_auto_mark_counts[key] = remaining_marks
 	var ids: Array = _ids_by_resource_key[key]
 	ids.erase(node_id)
 	if ids.is_empty():
@@ -177,8 +177,8 @@ func _remove_node(node_id: String) -> void:
 	_nodes_by_id.erase(node_id)
 
 
-func _is_active_mark(node: Dictionary) -> bool:
-	return node["marked"] and node["remaining"] > 0
+func _is_active_auto_mark(node: Dictionary) -> bool:
+	return node["marked"] and node["automatic"] and node["remaining"] > 0
 
 
 func _node_from_element(element: Dictionary) -> Dictionary:

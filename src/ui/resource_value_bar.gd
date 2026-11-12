@@ -2,6 +2,7 @@ extends HBoxContainer
 class_name ResourceValueBar
 
 const TownUiTheme = preload("res://src/ui/ui_theme.gd")
+const TooltipPlacement = preload("res://src/ui/tooltip_placement.gd")
 
 ## Reusable resource readout. Values and textures are supplied by the caller.
 @export var resource_text: String = ""
@@ -31,7 +32,8 @@ func set_resource(text: String, amount: String, texture: Texture2D = null, textu
 	icon_texture = texture
 	icon_path = texture_path
 	frame_texture = background
-	tooltip_text = text
+	if _icon_box:
+		_icon_box.set_meta(TooltipPlacement.TEXT_META, resource_text)
 	_refresh()
 
 
@@ -51,11 +53,6 @@ func set_delta(delta_val: float) -> void:
 	_refresh()
 
 
-## 卡片底板样式由 HUD 注入（半透明深色圆角），保持本组件可复用。
-func set_card_style(style: StyleBox) -> void:
-	add_theme_stylebox_override("panel", style)
-
-
 func set_font_size(size: int) -> void:
 	_default_font_size = size
 	_build_controls()
@@ -71,12 +68,12 @@ func set_amount_color(color: Color) -> void:
 func _build_controls() -> void:
 	if _icon:
 		return
-	# HBoxContainer 默认无 panel stylebox；加上底板后子节点才有统一内边距。
-	add_theme_constant_override("separation", 4)
+	add_theme_constant_override("separation", 2)
 	_icon_box = Control.new()
 	_icon_box.name = "IconBox"
 	_icon_box.custom_minimum_size = icon_size
-	_icon_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_icon_box.mouse_filter = Control.MOUSE_FILTER_PASS
+	_icon_box.set_meta(TooltipPlacement.TEXT_META, resource_text)
 	_icon_box.clip_contents = true
 	_icon_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	add_child(_icon_box)
@@ -85,25 +82,26 @@ func _build_controls() -> void:
 	_icon = _make_icon_layer("Foreground")
 	_icon.z_index = 1
 	_icon_box.add_child(_icon)
-	var text_box = VBoxContainer.new()
+	var text_box := VBoxContainer.new()
+	text_box.name = "Values"
 	text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	text_box.add_theme_constant_override("separation", -4)
+	text_box.add_theme_constant_override("separation", 1)
 	add_child(text_box)
-	
-	_delta_label = Label.new()
-	TownUiTheme.apply_label(_delta_label, _default_font_size - 6, Color.GREEN)
-	_delta_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_delta_label.add_theme_constant_override("outline_size", 3)
-	_delta_label.add_theme_color_override("font_outline_color", Color(0.15, 0.1, 0.05, 1.0))
-	text_box.add_child(_delta_label)
-	
+
 	_label = Label.new()
-	TownUiTheme.apply_label(_label, _default_font_size, TownUiTheme.TEXT_PRIMARY)
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_label.add_theme_constant_override("outline_size", 4)
-	_label.add_theme_color_override("font_outline_color", Color(0.15, 0.1, 0.05, 1.0))
+	_label.name = "Amount"
+	_label.clip_text = true
+	_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	TownUiTheme.apply_paper_label(_label, _default_font_size)
 	text_box.add_child(_label)
+
+	_delta_label = Label.new()
+	_delta_label.name = "Rate"
+	_delta_label.clip_text = true
+	_delta_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	TownUiTheme.apply_paper_label(_delta_label, TownUiTheme.FONT_SMALL, TownUiTheme.PAPER_MUTED)
+	text_box.add_child(_delta_label)
 
 
 func _refresh() -> void:
@@ -112,37 +110,28 @@ func _refresh() -> void:
 	_build_controls()
 	_fit_text(_label, amount_text, _default_font_size)
 	
-	var delta_str := ""
+	var delta_str := "0/s"
+	var delta_color := TownUiTheme.PAPER_MUTED
 	if _delta_val > 0.001:
 		delta_str = "+%.2f/s" % _delta_val
-		_delta_label.add_theme_color_override("font_color", Color(0.4, 0.9, 0.4)) # Bright Green
+		delta_color = TownUiTheme.PAPER_GAIN
 	elif _delta_val < -0.001:
 		delta_str = "%.2f/s" % _delta_val
-		_delta_label.add_theme_color_override("font_color", Color(0.9, 0.4, 0.3)) # Bright Red
-	else:
-		delta_str = "0/s"
-		_delta_label.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6)) # Neutral Gray
-	
-	if delta_str != "":
-		_delta_label.show()
-		_fit_text(_delta_label, delta_str, _default_font_size - 6)
-	else:
-		_delta_label.hide()
-		
+		delta_color = TownUiTheme.PAPER_LOSS
+	_delta_label.add_theme_color_override("font_color", delta_color)
+	_fit_text(_delta_label, delta_str, TownUiTheme.FONT_SMALL)
+
 	_frame.texture = frame_texture
 	_icon.texture = icon_texture if icon_texture else _load_icon()
 
 
 func _fit_text(label: Label, text: String, default_size: int) -> void:
 	var font := label.get_theme_font("font")
-	var max_width := 45.0 # default assumed available width
-	if custom_minimum_size.x > 0:
-		max_width = custom_minimum_size.x - icon_size.x - 8.0
-	elif size.x > 0:
-		max_width = size.x - icon_size.x - 8.0
-		
+	# Use the same gap the HBox allocates, so measurements match the available text slot.
+	var width := maxf(size.x, custom_minimum_size.x)
+	var max_width := width - icon_size.x - get_theme_constant("separation")
 	var current_size := default_size
-	while current_size > 10:
+	while current_size > TownUiTheme.FONT_SMALL:
 		var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, current_size)
 		if text_size.x <= max_width:
 			break

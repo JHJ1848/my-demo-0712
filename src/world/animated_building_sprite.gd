@@ -2,33 +2,57 @@ extends Sprite2D
 
 signal construction_completed
 
+const Metrics = preload("res://src/world/texture_metrics_cache.gd")
+const ClickFeedback = preload("res://src/world/map_item_click_feedback.gd")
+
 ## 信息层状态框（建造进度条/生产状态牌）统一锚点规则：
 ## 状态框底边停在建筑贴图可见顶边上方 GAP 像素处，两处共用同一基准。
 const STATUS_TOP_GAP := 10.0
 const PROGRESS_BAR_HEIGHT := 24.0
 
-## 建筑贴图可见顶边在精灵本地的 Y（未缩放）：居中绘制时 offset 减去半帧高。
+## 建筑贴图可见顶边在精灵本地的 Y（未缩放）。
 static func visible_top_local_y(sprite: Sprite2D) -> float:
-	var frame_h := sprite.texture.get_height() / float(maxi(sprite.vframes, 1))
-	return sprite.offset.y - frame_h * 0.5
+	var top := sprite.get_rect().position.y
+	if sprite.has_method("get_frame_visible_top"):
+		top += sprite.get_frame_visible_top()
+	return top
 
 var frame_duration: float = 0.5 # 0.5s per frame (8 frames = 4.0s total)
 var total_frames: int = 8
 var is_active: bool = false
 var progress: float = 0.0 # 0.0 to 1.0
 var _elapsed: float = 0.0
+var _frame_bounds: Array[Rect2i]
+var _y_adjustment := 0.0
 
 var _progress_bar_root: Control
 var _progress_bar_fill: ColorRect
 var _progress_bar_label: Label
 
-func setup_alignment(anim_y_offset: float = 70.0) -> void:
+func setup_alignment(y_adjustment: float = 0.0) -> void:
 	centered = true
-	if texture != null and hframes > 0 and vframes > 0:
-		var fh := texture.get_height() / float(vframes)
-		offset = Vector2(0.0, -fh * 0.5 + anim_y_offset)
-		total_frames = hframes * vframes
-		_setup_floating_progress_bar()
+	total_frames = hframes * vframes
+	_frame_bounds = Metrics.get_frame_used_rects(texture, hframes, vframes)
+	frame_changed.connect(_align_current_frame)
+	set_alignment_adjustment(y_adjustment)
+	_setup_floating_progress_bar()
+
+func set_alignment_adjustment(value: float) -> void:
+	_y_adjustment = value
+	_align_current_frame()
+
+func get_frame_visible_top() -> float:
+	return float(_frame_bounds[frame].position.y)
+
+func _align_current_frame() -> void:
+	# In centered coordinates, move the frame's last visible edge onto the footprint anchor.
+	var half_height := texture.get_height() / float(vframes) * 0.5
+	offset.y = half_height - _frame_bounds[frame].end.y + _y_adjustment
+	var glow := get_node_or_null(ClickFeedback.HOVER_GLOW_NAME) as Sprite2D
+	if glow:
+		glow.frame = frame
+		glow.offset = offset
+	_update_progress_bar_transform()
 
 func _setup_floating_progress_bar() -> void:
 	if _progress_bar_root != null:
@@ -104,19 +128,12 @@ func set_frame_by_ratio(ratio: float) -> void:
 	var target_frame := mini(int(clamped * total_frames), max_f)
 	if frame != target_frame:
 		frame = target_frame
-		var glow := get_node_or_null("MapItemHoverGlow") as Sprite2D
-		if glow:
-			glow.frame = frame
 
 func set_construction_progress(p: float) -> void:
 	progress = clampf(p, 0.0, 1.0)
-	var max_f := total_frames - 1
-	var target_frame := mini(int(progress * total_frames), max_f)
-	if frame != target_frame:
-		frame = target_frame
-		var glow := get_node_or_null("MapItemHoverGlow") as Sprite2D
-		if glow:
-			glow.frame = frame
+	_elapsed = progress * total_frames * frame_duration
+	# The first half of the sheet represents material delivery, the second represents building.
+	set_frame_by_ratio(0.5 + progress * 0.5)
 	update_status_bar(false, progress, "建造中 %d%%" % int(progress * 100.0))
 
 func advance_construction(delta: float) -> bool:

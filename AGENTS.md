@@ -33,6 +33,18 @@
    * `./docs/memory/xxx.md`：专题模块文档。
    * `./docs/rule/xxx.md`：跨专题通用规则。
    * UI 相关规则见：[ui-style-assets.md](docs/rule/ui-style-assets.md)。
+   * 图片缩放与画质规则见：[image-scaling-quality.md](docs/rule/image-scaling-quality.md)，新增或替换任何图片都必须遵守。
+
+7. 前台可见进程与交互约束（严禁后台静默运行游戏）：
+
+   * 严禁通过沙箱隔离的后台隐藏桌面（如 `run_command` 默认的 `exebox` 虚拟桌面）在后台静默启动或长驻运行 Godot 游戏窗口（会导致只有背景音乐而桌面无可见窗口）。
+   * 所有游戏进程的启动、控制与验收必须限定在用户可见的前台窗口/进程中执行：优先连接并操作用户在主桌面已打开的可见游戏窗口（通过 `127.0.0.1:9090` 的 `McpInteractionServer` / Godot MCP 工具、前台应用窗口交互或桌面鼠标操作完成）。
+   * 若需启动游戏窗口且当前工具处于隔离桌面环境，应通过 MCP、桌面级可见会话或提示用户在可见终端中拉起，确保用户全程可见、可感知运行状态，严禁遗留不可见的后台幽灵进程。
+
+8. 会话容器与记忆防丢失规范（强制 `/task-loop` 编排）：
+
+   * 所有跨模块功能开发、性能优化与缺陷修复必须采用 `/task-loop` 编排机制，将持久化的物理专题会话（见 `.agents/task-loop/sessions.json` 与 `docs/memory/*.md`）作为 Agent 执行容器。
+   * 主会话负责全局只读诊断、正交白名单切分、质量门禁审查与 `docs/` 治理，具体业务代码修改必须派单至权责对齐的专题会话完成并同步更新对应专题记忆文档，严禁主会话直接修改业务代码或使用一次性临时子代理导致改动上下文与专题记忆丢失。
 
 # 仓库规范
 
@@ -303,3 +315,8 @@ feat[user]: profile page - add editor / validate input
 * 是否必填。
 * 示例值。
 * 获取方式。
+
+<!-- project-memory:index:start -->
+memory_file: docs/MEMORY.md
+memory_runtime: project-memory/
+<!-- project-memory:index:end -->

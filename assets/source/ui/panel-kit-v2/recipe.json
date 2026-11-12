@@ -1,0 +1,28 @@
+{
+  "sheet": "panel-kit-v2-sheet.png",
+  "source_size": [1536, 1024],
+  "source_mode": "RGBA",
+  "source_sha256": "fc003ab886affcd476262f9580649ddd60c6ec281f809794a3c13a460f369314",
+  "logical_id_prefix": "ui.panel-kit-v2.",
+  "crop_box_order": ["left", "top", "right_exclusive", "bottom_exclusive"],
+  "safe_insets_order": ["left", "top", "right", "bottom"],
+  "alpha_levels": {"transparent_at_or_below": 8, "opaque_at_or_above": 245},
+  "components": {
+    "parchment": {"crop_box": [36, 27, 524, 593], "native_size": [488, 566]},
+    "leather": {"crop_box": [553, 58, 1500, 582], "native_size": [947, 524]},
+    "tray": {"crop_box": [36, 633, 1500, 788], "native_size": [1464, 155]},
+    "button": {"crop_box": [36, 832, 753, 992], "native_size": [717, 160]},
+    "compact": {"crop_box": [804, 834, 1500, 990], "native_size": [696, 156]}
+  },
+  "outputs": {
+    "detail": {"file": "panel-detail.png", "component": "parchment", "scale": 0.75, "display_px": [382, 442], "safe_insets": [26, 26, 26, 26]},
+    "resources": {"file": "panel-resources.png", "component": "parchment", "scale": 0.75, "display_px": [242, 350], "safe_insets": [26, 26, 26, 26]},
+    "minimap": {"file": "panel-minimap.png", "component": "leather", "scale": 0.75, "display_px": [452, 223], "safe_insets": [29, 29, 29, 29]},
+    "messages": {"file": "panel-messages.png", "component": "leather", "scale": 0.75, "display_px": [412, 162], "safe_insets": [29, 29, 29, 29]},
+    "build-tray": {"file": "panel-build-tray.png", "component": "tray", "scale": 0.75, "display_px": [1075, 182], "safe_insets": [25, 25, 25, 25]},
+    "music": {"file": "panel-music.png", "component": "compact", "scale": 0.55, "display_px": [326, 104], "safe_insets": [17, 16, 17, 16]},
+    "dialog": {"file": "panel-dialog.png", "component": "parchment", "scale": 0.75, "display_px": [480, 320], "safe_insets": [26, 26, 26, 26]},
+    "tooltip": {"file": "panel-tooltip.png", "component": "compact", "scale": 0.55, "display_px": [240, 88], "safe_insets": [17, 16, 17, 16]},
+    "action": {"file": "button-action.png", "component": "button", "scale": 0.24, "display_px": [96, 36], "safe_insets": [9, 8, 9, 8]}
+  }
+}

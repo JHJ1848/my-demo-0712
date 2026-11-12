@@ -10,6 +10,7 @@ interaction autoload, and their verification evidence for `my-demo-0712`.
 - Project root: `C:\jhj\Develop\Project\my-demo-0712`
 - Reference-project files, settings, ports, and processes are out of scope.
 - Do not start a second Godot GUI editor for this project during MCP maintenance.
+- Never spawn hidden background GUI game instances inside isolated sandbox desktops (`exebox-*`); always interact with user-visible foreground windows via MCP (`127.0.0.1:9090`), application window controls, or desktop mouse actions.
 
 ## Installed Components
 

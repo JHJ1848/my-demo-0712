@@ -10,6 +10,15 @@ const HOVER_GLOW_NAME := "MapItemHoverGlow"
 const HOVER_ALPHA_MULTIPLIER := 0.8
 const HOVER_OUTLINE_SHADER := "shader_type canvas_item;\nvoid fragment() {\n\tfloat center = texture(TEXTURE, UV).a;\n\tvec2 step = TEXTURE_PIXEL_SIZE * 1.5;\n\tfloat edge = max(max(texture(TEXTURE, UV + vec2(step.x, 0.0)).a, texture(TEXTURE, UV - vec2(step.x, 0.0)).a), max(texture(TEXTURE, UV + vec2(0.0, step.y)).a, texture(TEXTURE, UV - vec2(0.0, step.y)).a));\n\tfloat outline = (1.0 - center) * edge;\n\tCOLOR = vec4(1.0, 1.0, 1.0, outline * 0.9);\n}"
 
+## 静态共享 Shader 实例，杜绝为每个精灵重复编译 Shader 造成的卡顿与显存浪费
+static var _shared_glow_shader: Shader = null
+
+static func _get_shared_glow_shader() -> Shader:
+	if _shared_glow_shader == null:
+		_shared_glow_shader = Shader.new()
+		_shared_glow_shader.code = HOVER_OUTLINE_SHADER
+	return _shared_glow_shader
+
 
 static func prepare(sprite: Sprite2D) -> void:
 	if sprite.has_meta(TWEEN_META):
@@ -58,10 +67,8 @@ static func _sync_hover_glow(sprite: Sprite2D) -> void:
 		glow = Sprite2D.new()
 		glow.name = HOVER_GLOW_NAME
 		glow.z_index = -1
-		var shader := Shader.new()
-		shader.code = HOVER_OUTLINE_SHADER
 		var material := ShaderMaterial.new()
-		material.shader = shader
+		material.shader = _get_shared_glow_shader()
 		glow.material = material
 		glow.visible = false
 		sprite.add_child(glow)

@@ -47,13 +47,20 @@ func _run() -> void:
 	var decoration_sprite: Sprite2D = _first_sprite(main.decoration_layer)
 	_expect(decoration_sprite != null, "场景存在装饰精灵")
 	if decoration_sprite != null:
-		var deco_cell: Vector2i = main.grid.world_to_cell(decoration_sprite.position)
-		_expect(main._decoration_hit_index.candidates(deco_cell).has(decoration_sprite), "装饰已注册进拾取格索引")
+		# 精灵原点在菱形底部顶点，登记格由资源记录提供。
+		var deco_cell: Vector2i = decoration_sprite.get_meta("grid_cell")
+		var record: Dictionary = main._registry.get_element(decoration_sprite.get_meta("registry_id"))
+		_expect(record.get("cell") == [deco_cell.x, deco_cell.y]
+			and main._decoration_hit_index.candidates(deco_cell).has(decoration_sprite),
+			"装饰登记格 %s 已注册进拾取格索引" % deco_cell)
 		var deco_point := _opaque_screen_point(main, decoration_sprite)
 		_expect(deco_point != Vector2.INF, "装饰贴图存在不透明像素")
 		if deco_point != Vector2.INF:
+			var pixel_cell: Vector2i = main.grid.world_to_cell(main.camera.screen_to_world(deco_point))
+			_expect(main._decoration_hit_index.candidates(pixel_cell).has(decoration_sprite),
+				"装饰不透明像素所在格 %s 包含原精灵候选" % pixel_cell)
 			var deco_hit: Sprite2D = main._pick_item_at_screen(deco_point)
-			# 同点可能被更高 z 装饰抢占；命中任一装饰精灵即证明格索引覆盖可见像素。
+			# 屏幕拾取允许同点较高 z 的装饰优先命中。
 			_expect(deco_hit != null and deco_hit.get_parent() == main.decoration_layer, "装饰贴图像素屏幕拾取命中装饰精灵")
 			pick_points.append(deco_point)
 

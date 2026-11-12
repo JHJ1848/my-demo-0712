@@ -92,3 +92,25 @@
 - 风险：`user://main-scenario-world.json` 是主场景专用存档；未来若统一存档路径，需按 scenario 筛选并迁移已有 main 记录，不能直接覆盖其他场景数据。~~当前建筑与经济状态未持久化~~ **已持久化（2026-07-27）：建筑/道路以稳定 save_id 落注册表元素，经济与工位/工人状态写入 `main.system.game_state` 元数据槽，统一规范见 `docs/rule/save-persistence.md`**。
 - 风险：自然物存档当前按目标数量、合法 cell、display kind 和已知 asset id 校验；资产编号变更会触发重新生成并改变旧世界视觉，`static-assets` 重建时必须同步保持编号或迁移映射。
 - 验证证据占位：[ ] 用正确的正式 HUD 路径完成一次农场/工厂/店铺选择与落格截图；[ ] LOOP-015 移除道路页签后重跑一次正式入口截图。
+
+## 在途货物恢复与建筑移动确认（2026-11-12）
+
+- 读档先恢复经济账本，再重建空闲工人。旧恢复代码调用了不存在的 `Economy.add_resources()`，现使用 `Economy.refund()` 将在途货物归还全局库存。下次存档记录归还后的库存和工人的空货物，再次读档时不会重复入账。
+- 建筑移动预览已忽略自身原占地，点击确认时的两处校验此前没有传入移动 ID。`_place_selected()` 现在为预览重算和占地确认传入同一个 `ignored_placement_id`，保持原有边界、其他建筑占地及道路覆盖规则。
+- 新增 `tools/smoke_restore_move_contract.gd`，用独立存档覆盖货物精确入账、工人恢复空闲、再次读档不重复入账，以及原位确认、自身重叠微移、其他建筑冲突拒绝。主会话已用 RC1 可见窗口和隔离 APPDATA 执行，全部断言 PASS、退出 0。日志位置与退出清理限制见 [本轮验收](../change/ui-and-readiness-review-2026-11-12.md)。
+
+## Mini 音乐盒音频接口（2026-11-12）
+
+- 正式主场景的 `BackgroundMusic` 节点提供 `music_state_changed`（无参数）和 `get_music_state()`。UI 在节点 ready 后读取初值，并在收到信号时重新读取 `title`、从 0 开始的 `index`、`count`、`paused` 和 `0..1` 的线性 `volume`。
+- `toggle_playback()` 用 `stream_paused` 暂停和继续当前进度。`next_track()` / `previous_track()` 按列表循环并保留暂停状态。`set_music_volume()` 调整单个 BGM 节点的增益。四首曲目随机开播，单曲结束随机接续且不连续重复，场景默认 `-16 dB`。
+- 主会话用 Godot 4.7.1 RC1 在无 autoload 的临时项目以可见窗口和 Dummy 音频运行 `tools/smoke_music_playback.gd`。状态通知、暂停进度、切歌环绕、结束选曲和音量隔离共 8 项断言全部通过，退出码 0。引擎属性见本地 `Godot_Docs/classes/class_audiostreamplayer.rst` 的 `stream_paused` 与 `volume_linear`。
+- 原回归脚本释放节点后立即退出，日志报出 14 个 ObjectDB 实例和 4 个资源仍在使用。数量与该用例创建的 10 个播放实例和 4 首 MP3 一致。RC1 的音频服务在混音时移除已停止的播放，随后在主线程清理。测试现显式停止和释放节点，按对象 ID 检查播放和音频资源都已回收，再退出。
+- 主会话在同一隔离环境复跑，9 项断言全部通过，包含退出前的音频对象回收检查。退出码为 0，`retest.err.log` 为 0 字节。证据见 `%TEMP%/my-demo-music-check-b7b7f87f-61ea-4d31-b77c-263731be2a69/retest.out.log`。
+
+## 手动存档位与小镇成长（2026-11-12）
+
+- 活动自动档为 `user://main-scenario-world.json`。三个可覆写手动位在同目录使用 `main-scenario-world.slot-1.json` 到 `main-scenario-world.slot-3.json`。手动保存从同一帧取世界元素、经济、工位、工人及在途货物快照，保留活动注册表的脏标记。重新开始仅清理活动档。
+- HUD 用 `Main.get_save_slots()` 读取三个条目，每项有 `slot`、`exists`、`valid`、`town_name`、`modified_at`（Unix 秒）。`handle_ui_action("save_slot", {"slot": n})` 和 `handle_ui_action("load_slot", {"slot": n})` 接入保存、载入和日志。脚本可直接调用 `save_game_slot(n)`、`load_game_slot(n)` 读取结果。
+- 手动读档先校验世界几何、资产、账本和工人等恢复数据。通过后排空活动异步写入，发布新活动档，再切换已配置相同存档路径的主场景。旧场景停止存档计时器并跳过退出保存。注册表先将写完的 `.tmp` 重命名为 `.commit`，再归并至原路径，归并中断时优先读提交文件。场景切换时序见本地 `Godot_Docs/classes/class_scenetree.rst`。
+- `main.system.game_state` 保存镇名、等级、当前经验和首建记录。旧档以默认镇名、Lv.1 和 0 EXP 载入，只把已完工的非系统建筑类型迁入首建记录。在建类型在首次完工时获得目录经验（35–150 EXP）。普通采集成功扣除资源点库存时每单位 +1 EXP。果实交付厨房或最终归入全局库存时每单位 +1 EXP，取消后返还果树不发放经验。HUD 用 `Economy.get_town_snapshot()` 和 `town_info_changed` 读取或订阅 `town_name`、`town_level`、`town_exp`、`exp_to_next`。
+- Godot 4.7.1 RC1 使用隔离 APPDATA 与无 MCP autoload 的临时项目运行 `smoke_game_save_slots.gd`、`smoke_game_save.gd`、`smoke_restore_move_contract.gd` 和 `smoke_placement.gd`，均退出 0。新烟测 50 项断言覆盖手动位隔离与覆写、坏档预检、异步写入后读档、库存精确恢复、旧档成长、果实返还与入账及重新开始。旧存档和放置烟测仍可能在进程退出时报告 ObjectDB 或资源残留。

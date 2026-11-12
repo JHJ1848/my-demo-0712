@@ -40,7 +40,7 @@ resources or decides affordability.
 
 ## Verification Matrix
 
-- Every milestone: run `Godot_v4.7-stable_win64_console.exe --headless --path <project> --quit`.
+- Engine baseline: Godot `4.7.1.rc1.mono.official.17e2686e0`; use the registered installation in `AGENTS.md`. Select checks for the changed contract and use the existing visible game for visual acceptance.
 - M1: camera edge, zoom, and screen-to-cell checks.
 - M2-M3: focused headless smoke scripts for placement validation and resource deltas.
 - M4-M6: target-resolution visual and interaction checks, plus compatibility tests for
@@ -51,3 +51,15 @@ resources or decides affordability.
 No formal artwork is generated or imported in this foundation. Before M5, define a visual
 reference covering tile size, top-down camera scale, building silhouette hierarchy, palette,
 sprite animation cadence, and icon set. Record its source and licensing before use.
+
+## 待办事项清单
+
+1. **建档命名**。首次建档或重新开局时开放镇名输入。现有镇名会随成长状态写入存档，左上角已展示镇名、等级和经验进度。
+2. **等级解锁与分阶段经济**。将目录的建筑解锁等级接入建造入口，升级时展示新解锁建筑。经济层已有 1–3 级建筑升级门槛和效率倍率。玩法计划从前期采集与生存建造，过渡到中期加工、市场和招聘，再进入后期产业升级。
+3. **继续推广图标与统一悬浮提示**。右上资源栏与建造栏已采用图标和统一提示。其余入口按可辨识度继续复用图标，并使用自定义光标纹理尺寸、热点及视口缩放计算提示位置。[UI 样式与资源规则](../rule/ui-style-assets.md)
+
+## 2026-11-12 开发就绪复核
+
+本轮复核和美术建议见 [UI 与就绪审查](../change/ui-and-readiness-review-2026-11-12.md)。原“8 项全部通过待提交”暂不作为当前门禁结论：历史烟测证据只代表当时版本，当前另发现建造栏零高度裁切、移动确认占地不一致、在途货物恢复接口错误和放置失败凭空返还成本。
+
+本轮已接通采集与首次完工的经验奖励、小镇成长存档和三个手动存档位。To-do 面板显示食物不足时的厨房建设建议，并支持由玩家放置或由居民在主广场附近自动开工。[主场景](main-scenario.md) · [核心建造与自动化](core-building-loop.md)
