@@ -90,7 +90,7 @@ apis: api/
 ## 专题索引
 
 <!-- project-memory:topics:start -->
-
+- [工人动作](memory/worker-animation.md) - 专题记忆：工人动作
 <!-- project-memory:topics:end -->
 
 ## 全局变更索引

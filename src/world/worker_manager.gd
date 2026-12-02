@@ -2,9 +2,14 @@ extends Node
 
 ## Five autonomous workers take staffed worksites, otherwise return to their plaza cells.
 const WALK_SPEED_PIXELS_PER_SECOND := 80.0
-const WALK_ANIM_FPS := 8.0
+const STRIDE_RATE_SCALE := 1.75
+const WALK_ANIM_FPS := 8.0 * STRIDE_RATE_SCALE
+const RUN_REFERENCE_SPEED := 160.0
+const RUN_ANIM_FPS := 60.0 * STRIDE_RATE_SCALE
+const RUN_FRAME_COUNT := 38
+const RUN_FRAME_SIZE := Vector2(72, 84)
+const RUN_PIVOT := Vector2(36, 69.07)
 const RoadTrafficTrackerClass := preload("res://src/world/road_traffic_tracker.gd")
-const IDLE_ANIM_FPS := 4.0
 const CARGO_CAPACITY := 20
 const FRUIT_SEARCH_RANGE_CELLS := 48
 const GATHER_SECONDS := 0.35
@@ -47,6 +52,10 @@ var _last_synced_presence: Dictionary = {} # placement_id -> Vector2i(assigned, 
 var _dispatch_pending: bool = false
 var _dispatch_timer: float = 0.0
 const DISPATCH_INTERVAL: float = 0.5 # 每 0.5 秒处理一轮派遣
+# 工人工作站位垂直比例：贴图可见区域中心靠下，整体自顶向下 2/3 处（距底边 1/3）
+const WORK_SPOT_VERTICAL_RATIO := 2.0 / 3.0
+var _building_sprite_cache: Dictionary = {} # placement_id -> Sprite2D
+var _decoration_sprite_cache: Dictionary = {} # registry_id -> Sprite2D
 # 生产饱和滞回（与 main.gd AUTO_GATHER_LOW/HIGH_STOCK 同一数值语言）：
 # 产出资源库存 >= HIGH 视为饱和——工位停止自动补员、在岗工人自行离岗；库存 < LOW 才恢复。
 const PRODUCTION_SATURATION_LOW := 30
@@ -102,6 +111,7 @@ func register_worker(worker_id: String, sprite: Sprite2D, plaza_cell: Vector2i, 
 	# 预留协作坐标：若传入有效初始坐标则使用 initial_cell，未传入则保持原行为使用 plaza_cell
 	var spawn_cell: Vector2i = initial_cell if initial_cell != Vector2i(999999, 999999) else plaza_cell
 	_workers[worker_id] = {"sprite": sprite, "plaza_cell": plaza_cell, "cell": spawn_cell, "worksite_id": -1, "dragging": false, "drag_origin_cell": spawn_cell, "route": [spawn_cell], "route_index": 1, "target_cell": spawn_cell, "task_state": "worksite", "cargo": {}, "kitchen_id": -1, "fruit_tree_id": "", "fruit_tree_cell": plaza_cell, "resource_node_id": "", "resource_node_cell": plaza_cell, "construction_placement_id": -1, "construction_site_cell": plaza_cell, "construction_provider": null, "task_ready_at": 0.0, "display_name": display_name}
+	_set_standing_frame(_workers[worker_id])
 	sprite.position = _grid.cell_to_world_center(spawn_cell)
 	_apply_worker_render_depth(sprite, spawn_cell)
 	_traffic_tracker.register_worker(worker_id, spawn_cell, _elapsed)
@@ -146,6 +156,8 @@ func remove_all_workers() -> void:
 	_kitchen_tasks.clear()
 	_claimed_fruit_trees.clear()
 	_claimed_resource_nodes.clear()
+	_building_sprite_cache.clear()
+	_decoration_sprite_cache.clear()
 	_publish_worker_cells_if_changed()
 
 
@@ -153,6 +165,7 @@ func remove_worksite(placement_id: int) -> void:
 	if _kitchen_tasks.has(placement_id):
 		_cancel_kitchen_task(placement_id)
 	_worksites.erase(placement_id)
+	_building_sprite_cache.erase(placement_id)
 	_last_synced_presence.erase(placement_id)
 	_starved_worksites.erase(placement_id)
 	cancel_construction_task(placement_id)
@@ -221,6 +234,7 @@ func begin_drag(worker_id: String) -> bool:
 	worker["drag_origin_cell"] = worker["cell"]
 	worker["dragging"] = true
 	var sprite: Sprite2D = worker["sprite"]
+	_set_standing_frame(worker)
 	var ghost := Sprite2D.new()
 	ghost.texture = sprite.texture
 	ghost.hframes = sprite.hframes
@@ -268,7 +282,7 @@ func end_drag(worker_id: String, target_cell: Vector2i) -> Dictionary:
 		ghost.queue_free()
 	worker.erase("drag_ghost")
 	_apply_worker_render_depth(sprite, settled_cell)
-	_set_idle_frame(sprite)
+	_set_standing_frame(worker)
 	_workers[worker_id] = worker
 	_traffic_tracker.set_worker_cell(worker_id, settled_cell)
 	_rebuild_route(worker_id)
@@ -290,6 +304,27 @@ func refresh_assignments() -> void:
 
 func is_walkable_cell(cell: Vector2i) -> bool:
 	return _road_network.has_road(cell) or _grid.can_place(cell, Vector2i.ONE)
+
+
+func _can_enter_cell(worker_id: String, next_cell: Vector2i) -> bool:
+	var worker: Dictionary = _workers[worker_id]
+	var stopping_at_worksite: bool = worker["task_state"] == "worksite" and worker["worksite_id"] >= 0 and next_cell == worker["target_cell"]
+	for other_id in _workers:
+		if other_id == worker_id:
+			continue
+		var other: Dictionary = _workers[other_id]
+		if other.get("dragging", false):
+			continue
+		var other_route: Array = other.get("route", [])
+		var other_index: int = int(other.get("route_index", 0))
+		var other_has_next: bool = other_index < other_route.size()
+		var other_next: Vector2i = other_route[other_index] if other_has_next else other["cell"]
+		# Stable id ordering resolves two agents choosing the same next cell this tick.
+		if other_has_next and other_next == next_cell and worker_id > str(other_id):
+			return false
+		if stopping_at_worksite and not other_has_next and other["cell"] == next_cell and other["task_state"] == "worksite" and other["worksite_id"] >= 0:
+			return false
+	return true
 
 
 func request_kitchen_supply(kitchen_id: int) -> bool:
@@ -376,7 +411,6 @@ func _process(delta: float) -> void:
 		_advance_marked_resource_task(worker_id)
 		_advance_construction_task(worker_id, delta)
 		
-		_update_idle_look_around(worker_id, worker, delta)
 		var active_sprite: Sprite2D = worker["sprite"]
 		if is_instance_valid(active_sprite):
 			_update_chat_bubble(active_sprite, delta)
@@ -385,7 +419,6 @@ func _process(delta: float) -> void:
 		var route: Array = worker["route"]
 		var route_index: int = worker["route_index"]
 		if route_index >= route.size():
-			_set_idle_frame(worker["sprite"], worker)
 			if worker.get("task_state", "") == "idle_wander":
 				worker["task_state"] = "worksite"
 				_workers[worker_id] = worker
@@ -409,21 +442,21 @@ func _process(delta: float) -> void:
 				else:
 					worker["task_state"] = "worksite"
 					_workers[worker_id] = worker
+			worker = _workers[worker_id]
+			if int(worker.get("route_index", 0)) >= (worker.get("route", []) as Array).size():
+				_update_resting_visual_position(worker_id, worker, delta)
 			continue
 		var next_cell: Vector2i = route[route_index]
+		if not _can_enter_cell(worker_id, next_cell):
+			_set_standing_frame(worker)
+			continue
 		var target: Vector2 = _grid.cell_to_world_center(next_cell)
 		var sprite: Sprite2D = worker["sprite"]
-		var move_direction: Vector2 = target - sprite.position
 		
-		# The same departure-cell bonus advances movement and the walk cycle.
+		# 出发格的成熟度只决定原有移动速度；画面根据工人脚下的路面切换。
 		var departure_cell: Vector2i = worker["cell"]
 		var walk_multiplier: float = 1.0 + _road_network.get_road_maturity(departure_cell)
-		var walk_time: float = worker.get("walk_animation_time", 0.0) + walk_multiplier * delta
-		sprite.position = sprite.position.move_toward(target, WALK_SPEED_PIXELS_PER_SECOND * walk_multiplier * delta)
-		_update_walk_animation(sprite, move_direction, walk_time)
-		worker["walk_animation_time"] = walk_time
-		# Idle reuses the movement-facing flip because its prepared art has one base direction.
-		worker["is_flipped_h"] = sprite.flip_h
+		_move_worker_toward(worker, target, WALK_SPEED_PIXELS_PER_SECOND * walk_multiplier * delta)
 		_workers[worker_id] = worker
 		if sprite.position == target:
 			worker["cell"] = next_cell
@@ -453,7 +486,7 @@ func _process(delta: float) -> void:
 	if needs_reassignment:
 		_refresh_assignments()
 		
-	# 每 5 秒抽取一名空闲工人游走 1~3 格，东张西望并冒出聊天气泡
+	# 每 5 秒抽取一名空闲工人游走 1~3 格，并冒出聊天气泡
 	_idle_wander_timer += delta
 	if _idle_wander_timer >= IDLE_WANDER_INTERVAL:
 		_idle_wander_timer = 0.0
@@ -501,7 +534,46 @@ func _sync_all_worksite_presence() -> void:
 			_last_synced_presence[placement_id] = state_vec
 			_economy.set_assigned_workers(placement_id, assigned, present)
 
-## 移动时按方向切换 front/back 帧序列；停止后回到 idle 帧。
+## 路线移动、工位贴近和归位共用脚下地块；正式道路及仍有效的泥径都跑步。
+func _move_worker_toward(worker: Dictionary, target: Vector2, max_distance: float) -> void:
+	var sprite: Sprite2D = worker["sprite"]
+	var previous := sprite.position
+	sprite.position = previous.move_toward(target, max_distance)
+	var direction := sprite.position - previous
+	var distance := direction.length()
+	if distance == 0.0:
+		_set_standing_frame(worker)
+		return
+	# 用实际位移折算基准速度下的动画时间，短尾段按实走距离累计。
+	worker["last_move_direction"] = direction
+	var cell: Vector2i = _grid.world_to_cell(sprite.position)
+	if sprite.has_meta("run_frame") and (_road_network.has_road(cell) or _road_network.get_road_maturity(cell) > 0.0):
+		var run_time: float = worker.get("run_animation_time", 0.0) + distance / RUN_REFERENCE_SPEED
+		worker["run_animation_time"] = run_time
+		_update_run_animation(sprite, direction, run_time)
+	else:
+		var walk_time: float = worker.get("walk_animation_time", 0.0) + distance / WALK_SPEED_PIXELS_PER_SECOND
+		worker["walk_animation_time"] = walk_time
+		_update_walk_animation(sprite, direction, walk_time)
+
+
+## 站定时用最后移动方向的第一张走路帧；新工人默认朝前。
+func _set_standing_frame(worker: Dictionary) -> void:
+	_update_walk_animation(worker["sprite"], worker.get("last_move_direction", Vector2.DOWN))
+
+
+## 图集由屏幕正下方起，每 45 度一行；换向时沿用当前步相和固定地面脚点。
+func _update_run_animation(sprite: Sprite2D, move_direction: Vector2, run_time: float) -> void:
+	var row := posmod(roundi(atan2(move_direction.x, move_direction.y) / (PI / 4.0)), 8)
+	var column := int(run_time * RUN_ANIM_FPS) % RUN_FRAME_COUNT
+	var frame: AtlasTexture = sprite.get_meta("run_frame")
+	frame.region = Rect2(Vector2(column, row) * RUN_FRAME_SIZE, RUN_FRAME_SIZE)
+	sprite.texture = frame
+	sprite.flip_h = false
+	sprite.offset = RUN_FRAME_SIZE * 0.5 - RUN_PIVOT
+
+
+## 移动时按方向切换 front/back 帧序列。
 ## 等距 2:1 视角：向右下/左下走用正面帧，向左上/右上走用背面帧。
 ## 源图朝左，故向右（含右下/右上，x > 0）时水平翻转，向左时保持原向。
 func _update_walk_animation(sprite: Sprite2D, move_direction: Vector2, walk_time: float = 0.0) -> void:
@@ -513,6 +585,9 @@ func _update_walk_animation(sprite: Sprite2D, move_direction: Vector2, walk_time
 		frames = sprite.get_meta("walk_frames_front", [])
 		sprite.flip_h = move_direction.x < 0.0
 		
+	# Each mirrored direction has its own lighting bake. Keep the existing pre-flipped texture convention.
+	if sprite.flip_h and sprite.has_meta("prerender_offset"):
+		frames = sprite.get_meta("walk_frames_back_flipped" if move_direction.y < 0.0 else "walk_frames_front_flipped")
 	if frames.is_empty():
 		return
 	var frame_index := int(walk_time * WALK_ANIM_FPS) % frames.size()
@@ -520,20 +595,9 @@ func _update_walk_animation(sprite: Sprite2D, move_direction: Vector2, walk_time
 	_align_animation_frame_foot(sprite)
 
 
-## Idle animation uses the prepared shared bottom-center frames and keeps the last look direction.
-func _set_idle_frame(sprite: Sprite2D, worker: Dictionary = {}) -> void:
-	var frames: Array = sprite.get_meta("idle_frames", [])
-	if not frames.is_empty():
-		var frame_index := int(_elapsed * IDLE_ANIM_FPS) % frames.size()
-		sprite.texture = frames[frame_index]
-		_align_animation_frame_foot(sprite)
-		if worker.has("is_flipped_h"):
-			sprite.flip_h = bool(worker["is_flipped_h"])
-
-
 ## Scan prepared animation art once during worker registration; all workers share these textures.
 func _cache_animation_frame_foot_offsets(sprite: Sprite2D) -> void:
-	for metadata_key in ["walk_frames_front", "walk_frames_back", "idle_frames"]:
+	for metadata_key in ["walk_frames_front", "walk_frames_back"]:
 		for texture: Texture2D in sprite.get_meta(metadata_key, []):
 			if _animation_foot_offsets.has(texture.resource_path):
 				continue
@@ -544,6 +608,9 @@ func _cache_animation_frame_foot_offsets(sprite: Sprite2D) -> void:
 
 ## Keep each cached frame's opaque bottom at the worker visual anchor without changing scale or position.
 func _align_animation_frame_foot(sprite: Sprite2D) -> void:
+	if sprite.has_meta("prerender_offset"):
+		sprite.offset = sprite.get_meta("prerender_offset")
+		return
 	sprite.offset = _animation_foot_offsets[sprite.texture.resource_path]
 
 
@@ -587,7 +654,7 @@ func _is_in_idle_wander_radius(cell: Vector2i, plaza_center: Vector2i) -> bool:
 	return abs(cell.x - plaza_center.x) + abs(cell.y - plaza_center.y) <= IDLE_WANDER_RADIUS_CELLS
 
 
-## 每5秒随机抽取一个空闲工人，触发 1~3 格移动、东张西望和气泡闲话
+## 每5秒随机抽取一个空闲工人，触发 1~3 格移动和气泡闲话
 func _trigger_random_idle_wander_and_chat() -> void:
 	if not _town_square_center_provider.is_valid():
 		return
@@ -621,9 +688,6 @@ func _trigger_random_idle_wander_and_chat() -> void:
 		worker["route"] = route
 		worker["route_index"] = 1
 		
-	# 设置“东张西望”状态（触发 2~4 次随机转向）
-	worker["look_around_count"] = randi_range(2, 4)
-	worker["look_around_timer"] = randf_range(0.4, 0.7)
 	_workers[chosen_id] = worker
 	
 	# 随机抽取一句闲话，并在贴图右上角显示聊天框
@@ -678,27 +742,6 @@ func _show_chat_bubble(sprite: Sprite2D, text: String) -> void:
 	sprite.add_child(bubble)
 	
 	bubble.set_meta("lifetime", 3.5)
-
-
-## 更新“东张西望”（随机改变朝向）
-func _update_idle_look_around(worker_id: String, worker: Dictionary, delta: float) -> void:
-	var count: int = int(worker.get("look_around_count", 0))
-	if count <= 0:
-		return
-	var timer: float = float(worker.get("look_around_timer", 0.0)) - delta
-	if timer <= 0.0:
-		count -= 1
-		worker["look_around_count"] = count
-		worker["look_around_timer"] = randf_range(0.6, 1.0)
-		worker["is_back_facing"] = randf() > 0.5
-		worker["is_flipped_h"] = randf() > 0.5
-		_workers[worker_id] = worker
-		var sprite: Sprite2D = worker["sprite"]
-		if is_instance_valid(sprite):
-			_set_idle_frame(sprite, worker)
-	else:
-		worker["look_around_timer"] = timer
-		_workers[worker_id] = worker
 
 
 ## 更新聊天框的生命周期与淡出动画
@@ -1641,3 +1684,198 @@ func _execute_task_assignment(worker_id: String, task_id: String, type: String, 
 		worker["route_index"] = 1
 		_workers[worker_id] = worker
 		_claimed_construction_sites[placement_id] = worker_id
+
+## 查找目标建筑精灵（带 placement_id 元数据缓存）
+func _find_building_sprite(placement_id: int) -> Sprite2D:
+	if placement_id < 0:
+		return null
+	var cached = _building_sprite_cache.get(placement_id)
+	if is_instance_valid(cached) and cached.is_inside_tree() and int(cached.get_meta("placement_id", -1)) == placement_id:
+		return cached
+	var parent_node = get_parent()
+	if parent_node == null:
+		return null
+	var layer = parent_node.get_node_or_null("World/Buildings")
+	if layer == null:
+		return null
+	for child in layer.get_children():
+		if child is Sprite2D and int(child.get_meta("placement_id", -1)) == placement_id:
+			_building_sprite_cache[placement_id] = child
+			return child
+	return null
+
+
+## 查找目标装饰物/资源点精灵（带 registry_id 元数据缓存）
+func _find_decoration_sprite(registry_id: String) -> Sprite2D:
+	if registry_id.is_empty():
+		return null
+	var cached = _decoration_sprite_cache.get(registry_id)
+	if is_instance_valid(cached) and cached.is_inside_tree() and str(cached.get_meta("registry_id", "")) == registry_id:
+		return cached
+	var parent_node = get_parent()
+	if parent_node == null:
+		return null
+	var layer = parent_node.get_node_or_null("World/Decorations")
+	if layer == null:
+		return null
+	for child in layer.get_children():
+		if child is Sprite2D and str(child.get_meta("registry_id", "")) == registry_id:
+			_decoration_sprite_cache[registry_id] = child
+			return child
+	return null
+
+
+## 零 get_image 回读计算贴图中心靠下 2/3 视觉站位与渲染深度
+func _compute_sprite_work_anchor(target_sprite: Sprite2D, slot_index: int, slot_count: int, worker_sprite: Sprite2D) -> Dictionary:
+	if not is_instance_valid(target_sprite) or not target_sprite.is_inside_tree() or target_sprite.texture == null:
+		return {}
+	var rect := target_sprite.get_rect()
+	var top_local: float = rect.position.y
+	if target_sprite.has_method("get_frame_visible_top"):
+		top_local = rect.position.y + float(target_sprite.call("get_frame_visible_top"))
+
+	var bottom_local: float = rect.end.y
+	if target_sprite.has_method("get_frame_visible_top"):
+		var adj = target_sprite.get("_y_adjustment")
+		bottom_local = float(adj) if adj != null else 0.0
+	elif target_sprite.offset.y < 0.0 and rect.end.y >= 0.0:
+		bottom_local = 0.0
+
+	var center_x := rect.position.x + rect.size.x * 0.5
+	var work_y := lerpf(top_local, bottom_local, WORK_SPOT_VERTICAL_RATIO)
+
+	# 多人同目标微分散：贴图可见宽度内围绕中心水平对称微错开，绝不越出贴图
+	if slot_count > 1:
+		var sprite_scale_x: float = absf(target_sprite.global_scale.x) if target_sprite.global_scale.x != 0.0 else 1.0
+		var sprite_scale_y: float = absf(target_sprite.global_scale.y) if target_sprite.global_scale.y != 0.0 else 1.0
+		var visual_width := rect.size.x * sprite_scale_x
+		var span_half := clampf(visual_width * 0.25, 10.0, 36.0)
+		var step := (span_half * 2.0) / float(slot_count - 1)
+		if step > 18.0:
+			step = 18.0
+			span_half = step * float(slot_count - 1) * 0.5
+		var offset_x := -span_half + float(slot_index) * step
+		var offset_y := ((slot_index % 2) * 4.0 - 2.0) if slot_count > 2 else 0.0
+		center_x += offset_x / sprite_scale_x
+		work_y += offset_y / sprite_scale_y
+
+	var world_pos: Vector2 = target_sprite.to_global(Vector2(center_x, work_y))
+	var target_pos := world_pos
+	if is_instance_valid(worker_sprite) and is_instance_valid(worker_sprite.get_parent()):
+		target_pos = worker_sprite.get_parent().to_local(world_pos)
+
+	return {
+		"position": target_pos,
+		"z_index": target_sprite.z_index + 1
+	}
+
+
+## 查询工人当前工作态的视觉站位，非工作态或找不到目标精灵返回空字典
+func _get_work_visual_spot(worker_id: String, worker: Dictionary) -> Dictionary:
+	var task_state: String = worker.get("task_state", "")
+	var target_sprite: Sprite2D = null
+	var target_type := ""
+	var target_key := ""
+
+	var worksite_id: int = int(worker.get("worksite_id", -1))
+	if worksite_id >= 0 and task_state == "worksite":
+		var standing_cell: Vector2i = worker.get("worksite_standing_cell", _worksites[worksite_id]["entry_cell"] if _worksites.has(worksite_id) else worker["cell"])
+		if worker["cell"] == standing_cell:
+			target_sprite = _find_building_sprite(worksite_id)
+			target_type = "worksite"
+			target_key = str(worksite_id)
+	elif task_state == "constructing_building":
+		var const_id: int = int(worker.get("construction_placement_id", -1))
+		if const_id >= 0:
+			var site_cell: Vector2i = worker.get("construction_site_cell", worker["cell"])
+			if worker["cell"] == site_cell:
+				target_sprite = _find_building_sprite(const_id)
+				target_type = "construction"
+				target_key = str(const_id)
+	elif task_state == "gathering_marked_resource":
+		var node_id: String = str(worker.get("resource_node_id", ""))
+		if not node_id.is_empty():
+			var node_cell: Vector2i = worker.get("resource_node_cell", worker["cell"])
+			if worker["cell"] == node_cell:
+				target_sprite = _find_decoration_sprite(node_id)
+				target_type = "resource_node"
+				target_key = node_id
+	elif task_state == "gathering":
+		var tree_id: String = str(worker.get("fruit_tree_id", ""))
+		if not tree_id.is_empty():
+			var tree_cell: Vector2i = worker.get("fruit_tree_cell", worker["cell"])
+			if worker["cell"] == tree_cell:
+				target_sprite = _find_decoration_sprite(tree_id)
+				target_type = "fruit_tree"
+				target_key = tree_id
+	elif task_state == "unloading":
+		var kitchen_id: int = int(worker.get("kitchen_id", -1))
+		if kitchen_id >= 0:
+			target_sprite = _find_building_sprite(kitchen_id)
+			target_type = "kitchen"
+			target_key = str(kitchen_id)
+
+	if not is_instance_valid(target_sprite):
+		return {}
+
+	var peers: Array[String] = []
+	for other_id in _workers:
+		var other: Dictionary = _workers[other_id]
+		var other_state: String = other.get("task_state", "")
+		var other_standing: Vector2i = other.get("worksite_standing_cell", _worksites[worksite_id]["entry_cell"] if _worksites.has(worksite_id) else other["cell"])
+		if target_type == "worksite" and other_state == "worksite" and int(other.get("worksite_id", -1)) == worksite_id and other["cell"] == other_standing:
+			peers.append(other_id)
+		elif target_type == "construction" and other_state == "constructing_building" and int(other.get("construction_placement_id", -1)) == int(target_key):
+			peers.append(other_id)
+		elif target_type == "resource_node" and other_state == "gathering_marked_resource" and str(other.get("resource_node_id", "")) == target_key:
+			peers.append(other_id)
+		elif target_type == "fruit_tree" and other_state == "gathering" and str(other.get("fruit_tree_id", "")) == target_key:
+			peers.append(other_id)
+		elif target_type == "kitchen" and other_state == "unloading" and int(other.get("kitchen_id", -1)) == int(target_key):
+			peers.append(other_id)
+
+	peers.sort()
+	var slot_index := maxi(peers.find(worker_id), 0)
+	var slot_count := maxi(peers.size(), 1)
+
+	return _compute_sprite_work_anchor(target_sprite, slot_index, slot_count, worker.get("sprite"))
+
+
+## 驻留时视觉位置与层级平滑更新：工作时进站位不挡路，离岗平滑回网格
+func _update_resting_visual_position(worker_id: String, worker: Dictionary, delta: float) -> void:
+	var sprite: Sprite2D = worker.get("sprite")
+	if not is_instance_valid(sprite):
+		return
+
+	var work_spot := _get_work_visual_spot(worker_id, worker)
+	if not work_spot.is_empty():
+		var target_pos: Vector2 = work_spot["position"]
+		var target_z: int = int(work_spot["z_index"])
+		var dist := sprite.position.distance_to(target_pos)
+		if dist > 0.5:
+			_move_worker_toward(worker, target_pos, WALK_SPEED_PIXELS_PER_SECOND * delta)
+			_workers[worker_id] = worker
+			var logical_depth: int = int(_worker_render_z_index_provider.call(worker["cell"])) if _worker_render_z_index_provider.is_valid() else 0
+			sprite.z_index = maxi(logical_depth, target_z)
+			if sprite.position.distance_to(target_pos) <= 0.5:
+				sprite.position = target_pos
+				sprite.z_index = target_z
+				_set_standing_frame(worker)
+		else:
+			sprite.position = target_pos
+			sprite.z_index = target_z
+			_set_standing_frame(worker)
+	else:
+		var rest_pos: Vector2 = _grid.cell_to_world_center(worker["cell"])
+		var dist := sprite.position.distance_to(rest_pos)
+		if dist > 0.5:
+			_move_worker_toward(worker, rest_pos, WALK_SPEED_PIXELS_PER_SECOND * delta)
+			_workers[worker_id] = worker
+			if sprite.position.distance_to(rest_pos) <= 0.5:
+				sprite.position = rest_pos
+				_apply_worker_render_depth(sprite, worker["cell"])
+				_set_standing_frame(worker)
+		else:
+			sprite.position = rest_pos
+			_apply_worker_render_depth(sprite, worker["cell"])
+			_set_standing_frame(worker)

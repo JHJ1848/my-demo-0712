@@ -19929,5 +19929,693 @@
       "after_pixels": 0
     },
     "exterior_edge_feathered_pixels": 17175
-  }
+  },
+  "worker_animation_frames": [
+    {
+      "id": "main.worker.front.001",
+      "output": "assets/processed/main/role_anim/front/001.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "325cb9f733d5e665e7c717772737c24176908089f7882e72d28b3af073dd04a6"
+    },
+    {
+      "id": "main.worker.front.002",
+      "output": "assets/processed/main/role_anim/front/002.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "410ac1bfbcc8c024b5de3d8b6e1fbdb061c6e99598f358470b2b372112f61887"
+    },
+    {
+      "id": "main.worker.front.003",
+      "output": "assets/processed/main/role_anim/front/003.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "38f2f5b6566d8e9f492a89c8bdf7411a19cd7f4ed001c1fe483abb356b0d34c2"
+    },
+    {
+      "id": "main.worker.front.004",
+      "output": "assets/processed/main/role_anim/front/004.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "288fce663a193a4145671ca35e109141a3761284e2d75b1bfce2a9a3b6965c00"
+    },
+    {
+      "id": "main.worker.front.005",
+      "output": "assets/processed/main/role_anim/front/005.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "84305d145d12e6b2a6629aa11a70925962f2e2adc2597285d706fb4157eb3406"
+    },
+    {
+      "id": "main.worker.front.006",
+      "output": "assets/processed/main/role_anim/front/006.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "6fdc3548237b653483701ae28e3876f4ea913b83eb0cc2a3376af4222db0becb"
+    },
+    {
+      "id": "main.worker.front.007",
+      "output": "assets/processed/main/role_anim/front/007.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "2edf125c8d70402c15a7f0a2e51d5c7a3225095bb286a265488e626dd43c85dc"
+    },
+    {
+      "id": "main.worker.front.008",
+      "output": "assets/processed/main/role_anim/front/008.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "dc1979011eaa8d063941c64b2584e010cd54965b0ceb80bfe97bf2b0a2eb9709"
+    },
+    {
+      "id": "main.worker.front.009",
+      "output": "assets/processed/main/role_anim/front/009.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "3de81019960a4ad6a806e5b75fceaf1802a24f3fdb9893ddb0113c447d3459c9"
+    },
+    {
+      "id": "main.worker.front-left.001",
+      "output": "assets/processed/main/role_anim/front-left/001.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "69c6f00f947790b0e00e9a59dfd66910de3afafd6292992877bf2f229dcce889"
+    },
+    {
+      "id": "main.worker.front-left.002",
+      "output": "assets/processed/main/role_anim/front-left/002.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "cf23ab3fc46aceebd5f950ce4c2262f090b290987827112a2c1820ee7075a8ce"
+    },
+    {
+      "id": "main.worker.front-left.003",
+      "output": "assets/processed/main/role_anim/front-left/003.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "914baba842b82aee03cf44bbc3676fbff216624540040496c4a1648ccfb775b7"
+    },
+    {
+      "id": "main.worker.front-left.004",
+      "output": "assets/processed/main/role_anim/front-left/004.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "e482173571ad2d90ef59f4bfb33e2ddfcab320fd5bc2aed49f894939f26cf963"
+    },
+    {
+      "id": "main.worker.front-left.005",
+      "output": "assets/processed/main/role_anim/front-left/005.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "f79401e6162ce7c845aaf025cfc16e6151258b92e2dd13786771b65827940cca"
+    },
+    {
+      "id": "main.worker.front-left.006",
+      "output": "assets/processed/main/role_anim/front-left/006.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "a57c90b169fe49a99c827e39a9055b2132b4d6c3321e517b622d720dd19a83ed"
+    },
+    {
+      "id": "main.worker.front-left.007",
+      "output": "assets/processed/main/role_anim/front-left/007.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "a0d96b92df13722f689c06f35f0bd0372c12711210015a09d195e710b3b52e59"
+    },
+    {
+      "id": "main.worker.front-left.008",
+      "output": "assets/processed/main/role_anim/front-left/008.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "5ecd175ac3bee676f1de4799eebb309b178f6753d1a2737d3d183f1b7faa50d2"
+    },
+    {
+      "id": "main.worker.front-left.009",
+      "output": "assets/processed/main/role_anim/front-left/009.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "daafad93dc5a5215d6ecf38dbd734a9407c9ad379bfea2eb9118a82d913acaa4"
+    },
+    {
+      "id": "main.worker.back.001",
+      "output": "assets/processed/main/role_anim/back/001.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "e711e103b733f9705e03a1e7a80f543106833a7ac08b6bb0ad4b06b3e997e0ea"
+    },
+    {
+      "id": "main.worker.back.002",
+      "output": "assets/processed/main/role_anim/back/002.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "0aa22dd83d222c11dbf70e15f65b8b199a5ff04246ca7cdae7bfd6922446c76b"
+    },
+    {
+      "id": "main.worker.back.003",
+      "output": "assets/processed/main/role_anim/back/003.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "6dce94ed6b3fff2c71b59d81fef60c879a530179367f3b24699a60fbb9135503"
+    },
+    {
+      "id": "main.worker.back.004",
+      "output": "assets/processed/main/role_anim/back/004.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "e57616265597d0027185642c41e32f3c5d3ecea7c55ef00e31cfd2ddf08053a1"
+    },
+    {
+      "id": "main.worker.back.005",
+      "output": "assets/processed/main/role_anim/back/005.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "7680d643c42c32553a0cd0d1f7cf82c8ee979dd635fef266b67ebd02fa7d95c7"
+    },
+    {
+      "id": "main.worker.back.006",
+      "output": "assets/processed/main/role_anim/back/006.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "9c04aedf54b6e043bbfc72e850e2fbcbd0a1aa541e176473849087710f39c84c"
+    },
+    {
+      "id": "main.worker.back.007",
+      "output": "assets/processed/main/role_anim/back/007.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "7bee14fc7292228eacf10d8cad9f07c16e3b3109973dfca4ef36f736be20816b"
+    },
+    {
+      "id": "main.worker.back.008",
+      "output": "assets/processed/main/role_anim/back/008.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "ce5a892ae61c149ffeaef6ed585cc9efdf8a9757f6431d5886cc1b45378f69ec"
+    },
+    {
+      "id": "main.worker.back.009",
+      "output": "assets/processed/main/role_anim/back/009.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "07c5752df6c64754dd8a87d699d128f02b3cf3bbb2389bc58e79dc5ebee29f5a"
+    },
+    {
+      "id": "main.worker.back-right.001",
+      "output": "assets/processed/main/role_anim/back-right/001.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "29584e78f268e1ab8d6e3163898a2820f50eda55ec413bef2a13bf52e15de03c"
+    },
+    {
+      "id": "main.worker.back-right.002",
+      "output": "assets/processed/main/role_anim/back-right/002.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "89ac7bcea61ee963ef443fffc7b1fbee729ec5e3585feb15361db944c1fc77e6"
+    },
+    {
+      "id": "main.worker.back-right.003",
+      "output": "assets/processed/main/role_anim/back-right/003.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "74bb789365aecf913e8b25fcbf621ba4302d5cc553bdba2491fe489fbaefb9d4"
+    },
+    {
+      "id": "main.worker.back-right.004",
+      "output": "assets/processed/main/role_anim/back-right/004.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "bbe1ae29b05360555b24078be0d8474dced1365787d80a8f7a92e8f34338f5a0"
+    },
+    {
+      "id": "main.worker.back-right.005",
+      "output": "assets/processed/main/role_anim/back-right/005.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "07e06b0925034b07110f655c4ab8a3094ccf8e37a5cb4fab71b6cfe8bd3fcaa4"
+    },
+    {
+      "id": "main.worker.back-right.006",
+      "output": "assets/processed/main/role_anim/back-right/006.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "98c9e57749ae061339fbbff456a46ebf49307f044187963a5cd0036f852b2b10"
+    },
+    {
+      "id": "main.worker.back-right.007",
+      "output": "assets/processed/main/role_anim/back-right/007.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "f171beb66fa2aa75649f5f0419367d6a0a6e2c4d24ceddeb957da3b1421e30b8"
+    },
+    {
+      "id": "main.worker.back-right.008",
+      "output": "assets/processed/main/role_anim/back-right/008.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "7b49f0e506a8dce2da55e7551f164e4696b71d222aa3b253983dc6fda33915e8"
+    },
+    {
+      "id": "main.worker.back-right.009",
+      "output": "assets/processed/main/role_anim/back-right/009.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "1c4785cfee3ddbad6657e463e92d4becb23c6c6908eba93a8dca7d55fec2c5e9"
+    },
+    {
+      "id": "main.female-worker.front.001",
+      "output": "assets/processed/main/role_anim/female-worker/front/001.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "a5e3c9bb596e9266382907c4d1428d8f395df096cf1ae4083eed242498d074ca"
+    },
+    {
+      "id": "main.female-worker.front.002",
+      "output": "assets/processed/main/role_anim/female-worker/front/002.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "a2dba854aafb1d03c7a0e03c53be5a61f87e4c382bc7435d8c45f05975a5e15d"
+    },
+    {
+      "id": "main.female-worker.front.003",
+      "output": "assets/processed/main/role_anim/female-worker/front/003.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "a5485c3087ec419348825fe40928be52977ad9fa1c8d82148d543307c66be643"
+    },
+    {
+      "id": "main.female-worker.front.004",
+      "output": "assets/processed/main/role_anim/female-worker/front/004.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "be558e3030d9fe2ba660a83a6768f1df4da30d52ccb6587b0713844ace16ee64"
+    },
+    {
+      "id": "main.female-worker.front.005",
+      "output": "assets/processed/main/role_anim/female-worker/front/005.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "33e4cf3ba678d65d8a866703acab5f676a6b14cb5125c5e95df7e3986e39548c"
+    },
+    {
+      "id": "main.female-worker.front.006",
+      "output": "assets/processed/main/role_anim/female-worker/front/006.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "a3e61c05a5bd98ae3124058bf2289bc0aee9f3b855010925fc449b0c5fb2c1fe"
+    },
+    {
+      "id": "main.female-worker.front.007",
+      "output": "assets/processed/main/role_anim/female-worker/front/007.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "178c9dbc9c19a57e0ada07ae33e46e72ebb4873266aa21cebe6a976e36141341"
+    },
+    {
+      "id": "main.female-worker.front.008",
+      "output": "assets/processed/main/role_anim/female-worker/front/008.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "b8e60bc2a9ea1955955900fc52cabb930d890c100ae4baa39195db644422c02b"
+    },
+    {
+      "id": "main.female-worker.front.009",
+      "output": "assets/processed/main/role_anim/female-worker/front/009.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "8ac1883dd00d9840c4fb6667be03026bd427893664ab1389818e1763c3df4d55"
+    },
+    {
+      "id": "main.female-worker.front-left.001",
+      "output": "assets/processed/main/role_anim/female-worker/front-left/001.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "3e2aeb83d94b9ec8a5efc397683d63c1c898229bd0ec8e9a2eb9649d75c61019"
+    },
+    {
+      "id": "main.female-worker.front-left.002",
+      "output": "assets/processed/main/role_anim/female-worker/front-left/002.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "ad664d35ddc06d7bdb2915054d387ee30080eedb84a78b3fb6ce04594eadd4b5"
+    },
+    {
+      "id": "main.female-worker.front-left.003",
+      "output": "assets/processed/main/role_anim/female-worker/front-left/003.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "cbb4ce464cfd106d4dd91d87929d2efa5698e7fc6101e1beb35f80af209fa435"
+    },
+    {
+      "id": "main.female-worker.front-left.004",
+      "output": "assets/processed/main/role_anim/female-worker/front-left/004.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "2a3488eabfed84529e2e435e0c61d8096a1bbb9d3c3daf1dfc288e33388cd277"
+    },
+    {
+      "id": "main.female-worker.front-left.005",
+      "output": "assets/processed/main/role_anim/female-worker/front-left/005.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "7a56fb426598d59c6704e5ece218e55caec348e97207781db9413397aceab81d"
+    },
+    {
+      "id": "main.female-worker.front-left.006",
+      "output": "assets/processed/main/role_anim/female-worker/front-left/006.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "6ad57a046d54e3429222fdde84b289e8736c3958d45c5cfbf332d8800d5405e9"
+    },
+    {
+      "id": "main.female-worker.front-left.007",
+      "output": "assets/processed/main/role_anim/female-worker/front-left/007.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "c8010a2aacaacd31d4f7049c9ceaa1e62ed640e8216aa91f1c1923250cfd50f6"
+    },
+    {
+      "id": "main.female-worker.front-left.008",
+      "output": "assets/processed/main/role_anim/female-worker/front-left/008.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "e524fc2f24b3736729c09b0b799dd821e8d64f32039c8779b462d5e396bb9364"
+    },
+    {
+      "id": "main.female-worker.front-left.009",
+      "output": "assets/processed/main/role_anim/female-worker/front-left/009.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "c1165084ad57ae878d557f10d40a43a610f4e77afbd5d5446b8cd95eac15ca23"
+    },
+    {
+      "id": "main.female-worker.back.001",
+      "output": "assets/processed/main/role_anim/female-worker/back/001.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "444d93926a8834747f9fb3d6afd71cc332142c97e4039ad9e1bda6194153fd24"
+    },
+    {
+      "id": "main.female-worker.back.002",
+      "output": "assets/processed/main/role_anim/female-worker/back/002.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "1b242548f771d124d9533c4bb3ad32462091692b627cf59cd372080696d97a40"
+    },
+    {
+      "id": "main.female-worker.back.003",
+      "output": "assets/processed/main/role_anim/female-worker/back/003.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "a854e833158611d60ee4315510d4907e3544b436e43752e244a35d00e51eaa97"
+    },
+    {
+      "id": "main.female-worker.back.004",
+      "output": "assets/processed/main/role_anim/female-worker/back/004.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "23a6d7022475de825975b576b8a0a7d25e391ca5414639b61154ce4daec9c0a8"
+    },
+    {
+      "id": "main.female-worker.back.005",
+      "output": "assets/processed/main/role_anim/female-worker/back/005.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "c127f4b9f043d4ed3645115523fa26c47d79326e18baa2a264a7a72b5c72cc8a"
+    },
+    {
+      "id": "main.female-worker.back.006",
+      "output": "assets/processed/main/role_anim/female-worker/back/006.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "5cc336ef3628af5d54f52ef8af1886b4ec0833b5e7918a04496adbd4dead2b16"
+    },
+    {
+      "id": "main.female-worker.back.007",
+      "output": "assets/processed/main/role_anim/female-worker/back/007.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "eaa026faf8cc234c5d7d138890e460860bf97d50ed2c446b4749867176c7f1ec"
+    },
+    {
+      "id": "main.female-worker.back.008",
+      "output": "assets/processed/main/role_anim/female-worker/back/008.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "efcb055429a64f28e98dd82c6a24f38cd066692c96a08dbcd9ab44ef3e78c4d1"
+    },
+    {
+      "id": "main.female-worker.back.009",
+      "output": "assets/processed/main/role_anim/female-worker/back/009.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "80734414b43c4ee0f30bc93171b37a41165d03f9745ac267acfeed0e643704cb"
+    },
+    {
+      "id": "main.female-worker.back-right.001",
+      "output": "assets/processed/main/role_anim/female-worker/back-right/001.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "849f2586e8d7573ecf7ee85c91c7cac235def1419ad912d471bab0aa00a7e78e"
+    },
+    {
+      "id": "main.female-worker.back-right.002",
+      "output": "assets/processed/main/role_anim/female-worker/back-right/002.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "6a090a8cd46d860ab32fb16b1a294168ff7cb2d136c13e689468e19f7bc21bbd"
+    },
+    {
+      "id": "main.female-worker.back-right.003",
+      "output": "assets/processed/main/role_anim/female-worker/back-right/003.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "bd3268a0d206af83e35a84910ca698542be12a7b3dd278756a15934e2cf77aff"
+    },
+    {
+      "id": "main.female-worker.back-right.004",
+      "output": "assets/processed/main/role_anim/female-worker/back-right/004.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "616b0fe61aede41755b8c4e22d78b08f9b7e5878f1c37dff0aa4711913af3cc8"
+    },
+    {
+      "id": "main.female-worker.back-right.005",
+      "output": "assets/processed/main/role_anim/female-worker/back-right/005.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "30dc764e4885ebffd9d23ff8a79c3562b596773ff75df8fe995b71d49e1141c1"
+    },
+    {
+      "id": "main.female-worker.back-right.006",
+      "output": "assets/processed/main/role_anim/female-worker/back-right/006.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "b30fd65c60ea6c6b0d1a9644e9f036675ab20c24c51eb8698ebeead9c473ed3f"
+    },
+    {
+      "id": "main.female-worker.back-right.007",
+      "output": "assets/processed/main/role_anim/female-worker/back-right/007.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "4fe1d7870e875dcb562a701a3418d1d29fc9b8fb3ea5441a6b99885683cfbb20"
+    },
+    {
+      "id": "main.female-worker.back-right.008",
+      "output": "assets/processed/main/role_anim/female-worker/back-right/008.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "c59d18c7fe100d687da9c415d7ef26240c72f576b3a8e35e63ad2790131829d8"
+    },
+    {
+      "id": "main.female-worker.back-right.009",
+      "output": "assets/processed/main/role_anim/female-worker/back-right/009.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "ad388803da13df4aeda031610075d262b5851a13499744b07937d80dc46478f5"
+    },
+    {
+      "id": "main.male-worker.run.8way",
+      "output": "assets/processed/main/role_anim/male-worker-run-8way.png",
+      "display_px": [
+        1368,
+        336
+      ],
+      "frame_px": [
+        72,
+        84
+      ],
+      "frame_display_px": [
+        36,
+        42
+      ],
+      "columns": 38,
+      "rows": 8,
+      "sha256": "e14a34bcbac82f92e89d66bc4f0ab5a9d7685139a21308106d15dbc7413b6a4c"
+    },
+    {
+      "id": "main.female-worker.run.8way",
+      "output": "assets/processed/main/role_anim/female-worker-run-8way.png",
+      "display_px": [
+        1368,
+        336
+      ],
+      "frame_px": [
+        72,
+        84
+      ],
+      "frame_display_px": [
+        36,
+        42
+      ],
+      "columns": 38,
+      "rows": 8,
+      "sha256": "beddaf5a562b8cfa59ef25441b3c6ebfd8772ffd78804500f45ade1697008f69"
+    }
+  ]
 }

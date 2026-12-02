@@ -25,9 +25,9 @@ func _init() -> void:
 
 func _verify_animation_cache(main) -> void:
 	var manager = main._worker_manager
-	_expect(main._assets["role_idle"].size() == 8, "idle keeps all 8 prepared frames")
+	_expect(not main._assets.has("role_idle"), "idle art is not loaded")
 	_expect(main._assets["role_walk_front"].size() == 9 and main._assets["role_walk_back"].size() == 9, "walking keeps both 9-frame art sets")
-	_expect(manager._animation_foot_offsets.size() == 26, "worker setup caches the 26 unique animation-frame foot offsets once")
+	_expect(manager._animation_foot_offsets.size() == 36, "worker setup caches the 36 male and female walk animation-frame foot offsets once")
 	var worker_id: String = manager.get_worker_ids()[0]
 	var worker: Dictionary = manager.get_worker_snapshot(worker_id)
 	var sprite: Sprite2D = worker["sprite"]
@@ -37,16 +37,14 @@ func _verify_animation_cache(main) -> void:
 	manager._update_walk_animation(sprite, Vector2(-1.0, 1.0))
 	_expect(sprite.position == original_position and sprite.scale == original_scale, "walk updates preserve logical position and original scale")
 	_expect(sprite.flip_h, "walk updates preserve horizontal direction flipping")
-	var used_bottom := float(sprite.texture.get_image().get_used_rect().end.y)
-	var anchored_bottom := (used_bottom + sprite.offset.y - sprite.texture.get_height() * 0.5) * sprite.scale.y
-	_expect(is_zero_approx(anchored_bottom), "cached walk offset keeps the opaque bottom on the foot anchor")
-	var idle_paths := {}
-	for frame_index in 8:
-		manager._elapsed = float(frame_index) / manager.IDLE_ANIM_FPS
-		manager._set_idle_frame(sprite, {"is_flipped_h": true})
-		idle_paths[sprite.texture.resource_path] = true
-	_expect(idle_paths.size() == 8 and sprite.flip_h, "idle cycles all 8 frames and preserves the last facing flip")
-	_expect(manager._animation_foot_offsets.size() == 26, "animation updates reuse the setup cache without growing it")
+	_expect(sprite.offset.is_equal_approx(Vector2(0, -30.07)), "prepared walk art keeps its baked ground pivot")
+	var poses := {}
+	for tick in 8:
+		manager._elapsed = float(tick)
+		manager._set_standing_frame({"sprite": sprite, "last_move_direction": Vector2(-1, 1)})
+		poses[sprite.texture.resource_path] = true
+	_expect(poses.size() == 1 and sprite.flip_h, "standing holds one directional walk frame")
+	_expect(manager._animation_foot_offsets.size() == 36, "animation updates reuse the setup cache without growing it")
 	_expect(main.role_layer.y_sort_enabled, "worker role layer keeps y-sort enabled")
 
 

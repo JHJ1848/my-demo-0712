@@ -2,8 +2,6 @@ extends SceneTree
 
 const WorkerManagerClass = preload("res://src/world/worker_manager.gd")
 const MainScene = preload("res://src/main.tscn")
-const IDLE_FRAME_001 := preload("res://assets/processed/main/role_anim/idle/001.png")
-const IDLE_FRAME_002 := preload("res://assets/processed/main/role_anim/idle/002.png")
 const WALK_FRAME_001 := preload("res://assets/processed/main/role_anim/front/001.png")
 
 var _failures := 0
@@ -18,47 +16,31 @@ func _run() -> void:
 	var sprite := Sprite2D.new()
 	sprite.scale = Vector2.ONE * 2.0
 	sprite.position = Vector2(57.0, 83.0)
-	sprite.set_meta("idle_frames", [IDLE_FRAME_001, IDLE_FRAME_002])
 	sprite.set_meta("walk_frames_front", [WALK_FRAME_001])
-	var original_scale := sprite.scale
-	var original_position := sprite.position
-
-	manager._elapsed = 0.0
-	manager._set_idle_frame(sprite)
-	_expect(sprite.texture == IDLE_FRAME_001, "idle worker starts on the prepared idle sequence")
-	_expect(sprite.scale == original_scale and sprite.position == original_position, "idle animation preserves worker scale and logical position")
-	_expect(_is_foot_anchored(sprite), "idle frame bottom remains on the worker foot anchor")
-
-	manager._elapsed = 0.26
-	manager._set_idle_frame(sprite)
-	_expect(sprite.texture == IDLE_FRAME_002, "idle animation advances at the recorded low FPS")
-
-	manager._elapsed = 0.0
-	manager._update_walk_animation(sprite, Vector2(-1.0, 1.0))
-	_expect(sprite.texture == WALK_FRAME_001, "walking continues to select the existing walk artwork")
-	_expect(sprite.flip_h, "leftward walking retains the existing horizontal-facing convention")
-	_expect(sprite.scale == original_scale and sprite.position == original_position, "walking keeps its existing scale and logical position behavior")
-	_expect(_is_foot_anchored(sprite), "walk frame retains the existing foot-offset alignment")
-
-	manager._set_idle_frame(sprite, {"is_flipped_h": true})
-	_expect(sprite.flip_h, "idle frame mirrors for the opposite facing direction")
-	_expect(sprite.scale == original_scale and sprite.position == original_position and _is_foot_anchored(sprite), "idle mirroring preserves the same scale, position, and foot pivot")
+	manager._cache_animation_frame_foot_offsets(sprite)
+	var standing_worker := {"sprite": sprite, "last_move_direction": Vector2(-1, 1)}
+	manager._set_standing_frame(standing_worker)
+	_expect(sprite.texture == WALK_FRAME_001 and sprite.flip_h, "stopped worker keeps the first walk frame and direction")
+	manager._elapsed += 5.0
+	manager._set_standing_frame(standing_worker)
+	_expect(sprite.texture == WALK_FRAME_001 and sprite.position == Vector2(57, 83) and sprite.scale == Vector2.ONE * 2.0 and _is_foot_anchored(sprite), "standing over time preserves pose, foot, scale and position")
 	sprite.free()
 	manager.free()
 
 	var main = MainScene.instantiate()
+	main.save_path = "user://standing-frame-%d.json" % Time.get_ticks_usec()
 	root.add_child(main)
 	await process_frame
 	var worker_ids: Array = main._worker_manager.get_worker_ids()
 	var worker: Dictionary = main._worker_manager.get_worker_snapshot(worker_ids[0]) if not worker_ids.is_empty() else {}
 	var worker_sprite: Sprite2D = worker.get("sprite")
-	var idle_frames: Array = worker_sprite.get_meta("idle_frames", []) if is_instance_valid(worker_sprite) else []
-	if is_instance_valid(worker_sprite):
-		worker["route"] = [worker["cell"]]
-		worker["route_index"] = 1
-		main._worker_manager._workers[worker_ids[0]] = worker
-		main._worker_manager._process(0.01)
-	_expect(idle_frames.size() == 8 and idle_frames.has(worker_sprite.texture), "main assigns idle frames and uses them only after the worker route is complete")
+	_expect(worker_sprite.texture.resource_path.ends_with("/front/001.png") and not worker_sprite.has_meta("idle_frames"), "new worker uses the first forward walking frame")
+	for sample in [[Vector2(1, 1), "front"], [Vector2(-1, 1), "front-left"], [Vector2(-1, -1), "back"], [Vector2(1, -1), "back-right"]]:
+		main._worker_manager._update_walk_animation(worker_sprite, sample[0], 0.25)
+		_expect(worker_sprite.texture.resource_path.ends_with("/%s/004.png" % sample[1]) and worker_sprite.offset.is_equal_approx(Vector2(0, -30.07)), "walk direction selects its lit frame and stable ground pivot")
+		worker.last_move_direction = sample[0]
+		main._worker_manager._set_standing_frame(worker)
+		_expect(worker_sprite.texture.resource_path.ends_with("/%s/001.png" % sample[1]), "standing preserves the previous heading")
 	main.queue_free()
 	await process_frame
 	_finish()

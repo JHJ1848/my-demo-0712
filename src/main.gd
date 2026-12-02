@@ -1,6 +1,8 @@
 extends Node2D
 
 const ASSET_ROOT := "res://assets/processed/main"
+const MALE_RUN_SHEET := preload("res://assets/processed/main/role_anim/male-worker-run-8way.png")
+const FEMALE_RUN_SHEET := preload("res://assets/processed/main/role_anim/female-worker-run-8way.png")
 const BuildGridClass = preload("res://src/world/build_grid.gd")
 const EconomyClass = preload("res://src/economy/economy.gd")
 const RoadNetworkClass = preload("res://src/world/road_network.gd")
@@ -98,7 +100,12 @@ const CATEGORY_PATHS := {
 	"role": ASSET_ROOT + "/role",
 	"role_walk_front": ASSET_ROOT + "/role_anim/front",
 	"role_walk_back": ASSET_ROOT + "/role_anim/back",
-	"role_idle": ASSET_ROOT + "/role_anim/idle",
+	"role_front_left": ASSET_ROOT + "/role_anim/front-left",
+	"role_back_right": ASSET_ROOT + "/role_anim/back-right",
+	"female_walk_front": ASSET_ROOT + "/role_anim/female-worker/front",
+	"female_walk_back": ASSET_ROOT + "/role_anim/female-worker/back",
+	"female_front_left": ASSET_ROOT + "/role_anim/female-worker/front-left",
+	"female_back_right": ASSET_ROOT + "/role_anim/female-worker/back-right",
 }
 
 @onready var background: Sprite2D = $World/Background
@@ -808,6 +815,8 @@ func _validate_library() -> bool:
 
 ## 启动阶段预热全部运行时纹理指标与逐像素位图缓存，确保运行期零 GPU get_image 回读
 func _warmup_texture_metrics() -> void:
+	_texture_metrics.register_texture(MALE_RUN_SHEET)
+	_texture_metrics.register_texture(FEMALE_RUN_SHEET)
 	if preview != null and preview.texture != null:
 		_texture_metrics.register_texture(preview.texture)
 	if ANIMATED_BUILDING_TEXTURE != null:
@@ -1155,12 +1164,22 @@ func _spawn_worker(worker_id: String, texture_index: int, cell: Vector2i, displa
 	elif _is_cell_inside_town_square(spawn_pos_cell):
 		spawn_pos_cell = _get_town_square_worker_spawn_cell(texture_index)
 	var avatar_index := posmod(texture_index, _assets["role"].size())
-	var worker_sprite := _add_role(_assets["role"][avatar_index], grid.cell_to_world_center(spawn_pos_cell))
+	# Both recruitment and restore supply the persistent avatar index.
+	var bank := "female_" if avatar_index % 2 == 1 else "role_"
+	var worker_sprite := _add_role(_assets[bank + "walk_front"][0], grid.cell_to_world_center(spawn_pos_cell))
+	# 每名工人独立选取图集区域，底层纹理由相同外观的工人共享。
+	var run_frame := AtlasTexture.new()
+	run_frame.atlas = FEMALE_RUN_SHEET if avatar_index % 2 == 1 else MALE_RUN_SHEET
+	run_frame.filter_clip = true
+	worker_sprite.set_meta("run_frame", run_frame)
+	# Shared prerender pivot (36,72.07) on the 72×84 canvas, measured from top left.
+	worker_sprite.set_meta("prerender_offset", Vector2(0, -30.07))
+	worker_sprite.set_meta("walk_frames_front_flipped", _assets[bank + "front_left"])
+	worker_sprite.set_meta("walk_frames_back_flipped", _assets[bank + "back_right"])
 	worker_sprite.set_meta("worker_id", worker_id)
 	worker_sprite.set_meta("avatar_index", avatar_index)
-	worker_sprite.set_meta("walk_frames_front", _assets["role_walk_front"])
-	worker_sprite.set_meta("walk_frames_back", _assets["role_walk_back"])
-	worker_sprite.set_meta("idle_frames", _assets["role_idle"])
+	worker_sprite.set_meta("walk_frames_front", _assets[bank + "walk_front"])
+	worker_sprite.set_meta("walk_frames_back", _assets[bank + "walk_back"])
 	if display_name.is_empty():
 		display_name = WorkerNamePool.get_random_name()
 	_worker_manager.register_worker(worker_id, worker_sprite, cell, display_name, initial_cell)
@@ -3956,6 +3975,10 @@ func _sprite_hit_at(sprite: Sprite2D, world_position: Vector2) -> bool:
 		pixel.x = frame_size.x - 1 - pixel.x
 	if sprite.flip_v:
 		pixel.y = frame_size.y - 1 - pixel.y
+	# 跑步裁区逐帧变化，拾取共用整张图集的透明遮罩。
+	if sprite.texture is AtlasTexture and sprite.has_meta("run_frame"):
+		var frame := sprite.texture as AtlasTexture
+		return _texture_metrics.alpha_hit(frame.atlas, Vector2i(frame.region.position) + pixel)
 	# 逐像素命中走 BitMap 缓存：帧循环禁止 get_image 回读。
 	return _texture_metrics.alpha_hit(sprite.texture, sprite.frame_coords * frame_size + pixel)
 
