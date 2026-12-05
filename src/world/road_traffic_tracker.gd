@@ -8,6 +8,13 @@ var _arrivals: Dictionary = {}
 var _candidate_cells: Array[Vector2i] = []
 var _claimed_cells: Dictionary = {}
 var _total_steps := 0
+var _saved_candidates := []
+var _saved_claimed := []
+
+
+func _init() -> void:
+	_saved_candidates.make_read_only()
+	_saved_claimed.make_read_only()
 
 
 ## Spawn and restore establish position without counting as a footstep.
@@ -48,23 +55,36 @@ func get_snapshot() -> Dictionary:
 
 ## 存档导出：只保留候选/认领格；60 秒滚动窗口内的抵达样本不落盘。
 func export_state() -> Dictionary:
-	var candidates: Array = []
-	for cell in _candidate_cells:
-		candidates.append([cell.x, cell.y])
-	var claimed: Array = []
-	for cell in _claimed_cells:
-		claimed.append([cell.x, cell.y])
-	return {"candidates": candidates, "claimed": claimed, "total_steps": _total_steps}
+	# 候选格在两次读档之间只追加。旧快照保留原数组，步数变化不重建整张坐标表。
+	if _saved_candidates.size() != _candidate_cells.size():
+		var updated := _saved_candidates.duplicate()
+		for index in range(updated.size(), _candidate_cells.size()):
+			updated.append(_saved_pair(_candidate_cells[index]))
+		updated.make_read_only()
+		_saved_candidates = updated
+	return {"candidates": _saved_candidates, "claimed": _saved_claimed, "total_steps": _total_steps}
+
+
+func _saved_pair(cell: Vector2i) -> Array:
+	var pair := [cell.x, cell.y]
+	pair.make_read_only()
+	return pair
 
 
 func import_state(state: Dictionary) -> void:
 	_candidate_cells.clear()
 	_claimed_cells.clear()
+	_saved_candidates = []
+	_saved_candidates.make_read_only()
+	_saved_claimed = []
 	_total_steps = int(state.get("total_steps", 0))
 	for pair in state.get("candidates", []):
 		_candidate_cells.append(Vector2i(int(pair[0]), int(pair[1])))
 	for pair in state.get("claimed", []):
 		_claimed_cells[Vector2i(int(pair[0]), int(pair[1]))] = true
+	for cell in _claimed_cells:
+		_saved_claimed.append(_saved_pair(cell))
+	_saved_claimed.make_read_only()
 
 
 func _record_arrival(cell: Vector2i, elapsed: float) -> void:

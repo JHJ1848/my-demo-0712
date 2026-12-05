@@ -184,9 +184,9 @@ func _setup_top_bar() -> void:
 	_zoom_toggle_button.text = "1x"
 	_zoom_toggle_button.custom_minimum_size = Vector2(28.0, 22.0)
 	TownUiTheme.apply_text_style(_zoom_toggle_button, TownUiTheme.FONT_SMALL, TownUiTheme.TEXT_ACCENT)
-	_zoom_toggle_button.add_theme_stylebox_override("normal", _button_style(Color("#3c2613"), Color("#b07931")))
-	_zoom_toggle_button.add_theme_stylebox_override("hover", _button_style(Color("#5a3c1f"), Color("#f0c664")))
-	_zoom_toggle_button.add_theme_stylebox_override("pressed", _button_style(Color("#211408"), Color("#7a4f1a")))
+	_zoom_toggle_button.add_theme_stylebox_override("normal", _button_style(Color("283647F0"), Color("4E6985")))
+	_zoom_toggle_button.add_theme_stylebox_override("hover", _button_style(Color("334A63F5"), TownUiTheme.ACCENT_AMBER))
+	_zoom_toggle_button.add_theme_stylebox_override("pressed", _button_style(Color("18212BF5"), TownUiTheme.BORDER_BRASS))
 	_zoom_toggle_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_zoom_toggle_button.pressed.connect(_on_zoom_toggle_pressed)
 	_top_bar.add_child(_zoom_toggle_button)
@@ -196,9 +196,9 @@ func _setup_top_bar() -> void:
 	_recenter_button.text = "回城"
 	_recenter_button.custom_minimum_size = Vector2(36.0, 22.0)
 	TownUiTheme.apply_text_style(_recenter_button, TownUiTheme.FONT_SMALL, TownUiTheme.TEXT_PRIMARY)
-	_recenter_button.add_theme_stylebox_override("normal", _button_style(Color("#3c2613"), Color("#b07931")))
-	_recenter_button.add_theme_stylebox_override("hover", _button_style(Color("#5a3c1f"), Color("#f0c664")))
-	_recenter_button.add_theme_stylebox_override("pressed", _button_style(Color("#211408"), Color("#7a4f1a")))
+	_recenter_button.add_theme_stylebox_override("normal", _button_style(Color("283647F0"), Color("4E6985")))
+	_recenter_button.add_theme_stylebox_override("hover", _button_style(Color("334A63F5"), TownUiTheme.ACCENT_AMBER))
+	_recenter_button.add_theme_stylebox_override("pressed", _button_style(Color("18212BF5"), TownUiTheme.BORDER_BRASS))
 	_recenter_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_recenter_button.pressed.connect(_on_recenter_pressed)
 	_top_bar.add_child(_recenter_button)
@@ -300,7 +300,7 @@ func _draw() -> void:
 		return
 		
 	# 1. 暗色地衬底板
-	draw_rect(map_rect, Color("#15100a"), true)
+	draw_rect(map_rect, Color("#13171D"), true)
 	
 	# 2. 计算等距菱形参数
 	var center := map_rect.get_center()
@@ -340,8 +340,10 @@ func _draw() -> void:
 	# 5. 真实视口相机线框绘制
 	_draw_camera_frame(map_rect, center, rx, ry, cam_iso)
 	
-	# 视窗金棕色内边框
-	draw_rect(map_rect, Color("#8c6430"), false, 1.2)
+	# 视窗冷铸铁与暗黄铜双层内边框
+	draw_rect(map_rect, TownUiTheme.BORDER_IRON, false, 1.5)
+	if map_rect.size.x > 6.0 and map_rect.size.y > 6.0:
+		draw_rect(map_rect.grow(-2.0), TownUiTheme.BORDER_BRASS, false, 1.0)
 
 
 func _draw_cached_elements(map_rect: Rect2, center: Vector2, rx: float, ry: float, cam_iso: Vector2) -> void:

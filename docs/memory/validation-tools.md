@@ -5,6 +5,29 @@
 `game-验证工具` owns repeatable checks and evidence collection. It does not own gameplay
 rules or content.
 
+## 小镇实机对照
+
+角色动作、角色详情、自动建镇与读档沿用同一套独立存档复验。记录里附有可执行烟测入口、修复前后的同路线抽样和下一轮的通过条件。[2026-12-02 实机巡检](../change/validation-tools/2026-12-02_小镇实机巡检.md)
+
+## 资源物流与调度回归（2026-12-02）
+
+八个已有入口在 Godot 4.7.1 RC1 无窗口模式下共通过 489 项断言。每个进程使用独立临时 `APPDATA`、`LOCALAPPDATA` 和 `user://`，以 `--headless --audio-driver Dummy --path <隔离工程> --script res://tools/<脚本>.gd` 启动。以下记录对应本轮[资源物流与调度约定](../change/core-building-loop/2026-12-02_资源物流与调度约定.md)。
+
+| 验收入口 | 通过 | 核对内容 |
+| --- | ---: | --- |
+| `smoke_game_save` | 91 | 从旧农场和仓库工地读档，工人完成施工、升级和 10 木分仓订单。再次读档后逐项核对资源、建筑、道路、工人和装饰。 |
+| `smoke_game_save_slots` | 59 | 覆盖坏槽、异步存盘、覆写、重启保槽和散料堆。旧档无运单的 4 份果实随工人回广场，新档工人携带的 10 石恢复原运单并送到加工厂工地。 |
+| `smoke_foundation_loop` | 207 | 从零木石板和十名工人开局，同时使用自主采集和额外手动标记。验证在途重载、两页真实建造卡、住宅→加工厂→矿井、十批 2 木制 1 板、矿种选择及实际卸货、40 木运抵后住宅升至 2 级。 |
+| `smoke_marked_resource_collection` | 31 | 有限来源按剩余量分配背包，取消单个标记后保留已采货物，另一个手动标记继续交付。 |
+| `smoke_kitchen_fruit_flow` | 31 | 经正式读档恢复旧厨房，核对两个工位的果树预约、厨房卸货与加工、取消返仓和拆除后散料回收。 |
+| `smoke_town_automation` | 31 | 验证固定种子 480 个木石点的占地、标记、居民任务、解锁和 223 点旧地图的恢复。旧档的采集关闭字段不再控制派工。 |
+| `smoke_town_task_priority` | 13 | 验证可执行工种的名额、认领失败后的重选、工位确认及实际库存从 119 木经两趟运回增至 144 木。 |
+| `smoke_placement` | 26 | 清场时 21 木、10 石留在散料堆，广场余额保持原值。覆盖放置与移动坐标、重复清场、读档及落盘失败回滚。 |
+
+守恒检查分别读取天然点余量、工人背包、厂内库存、广场余额和累计收支。同期自主采集可增加总量，搬运只改变货物位置。存档槽按 JSON 的数值和结构核对整张运单，包括来源、目的地、阶段及背包。
+
+八个进程均以 0 退出。放置用例故意用文件充当保存目录，引擎产生一次预期的 `open_temp_failed`，随后核对占地、装饰、散料和账本回滚。最终日志没有脚本异常或退出时的资源泄漏报告。
+
 ## Stable Direction
 
 - Run Godot headless startup after any scene or project configuration change.
@@ -62,6 +85,56 @@ try {
 Write-Host "Smoke data and logs: $smokeAppData"
 ```
 
+## Foundation loop smoke (2026-11-29)
+
+- `tools/smoke_foundation_loop.gd` uses the real Main scene, generated resource nodes,
+  collection actions, worker simulation, construction delivery and production selection.
+  It checks the zero-stock start, manual marking, cargo conservation, a save/reload during
+  wood transport, exact building costs, completion prerequisites, 2 wood to 1 plank, mine
+  recipes and persistence. After building the mine, it collects another real tree and
+  invokes the residence detail upgrade button, checking level 2 and an exact 40-wood debit.
+  The legacy economy fixture is separate from the resource loop.
+- The smoke uses the actual build tabs to check that 基础 shows `[0]` and 生产 shows
+  `[13, 10]`. It presses each visible card in its own tab before placing the building.
+  `BuildTabRail` must expose only `base` and `production` in that order, so a legacy
+  tab with no cards cannot pass on category content alone.
+- The independent default-path check creates old-path and old-slot copies inside the
+  isolated user directory. It checks that the new default creates only a plaza and preserves
+  those copies byte for byte, and that old indices and the old slot remain readable.
+- Each wait is limited to 6,000 worker steps of 0.2 seconds. The script has a 120-second
+  wall-clock watchdog and returns nonzero on assertion failure. It retains its test save.
+- This dispatch explicitly authorizes bounded headless checks with isolated `APPDATA`.
+  Run from the repository root with the registered Godot console binary, `--headless
+  --audio-driver Dummy --path <project> --script res://tools/smoke_foundation_loop.gd`.
+  Set `APPDATA` to a new temporary directory before starting the process and restore the
+  caller's environment afterwards. The real user directory is outside this test's scope.
+- The optional user argument `-- --capture-foundation` is for the coordinating chat's
+  visible run. It uses the real build-card and selector rectangles to open cost and recipe
+  UI, then writes `artifacts/screenshots/foundation-gathering.png`,
+  `artifacts/screenshots/foundation-plank-cost.png` and
+  `artifacts/screenshots/foundation-mine-recipes.png` from the real project viewport.
+  It keeps simulation advancement under script control. Gathering capture waits for the
+  drawer animation to finish and the full inspection rectangle to enter the viewport.
+  The mine selector must have
+  a stable rectangle before the click. Key navigation and confirmation enter through
+  the root window in the same frame so the embedded menu receives them and the row
+  focus stays on the intended option. The list screenshot requires coal selected.
+- With the final assets imported, the isolated headless smoke passed 200 checks and
+  the 1980×1080 foreground capture passed 216 checks, both with zero failures. The
+  foreground log is `capture-1904c73701c44bdda3fd3002d5923bb4/engine.log`. It confirms
+  the full [marked-tree panel](../../artifacts/screenshots/foundation-gathering.png),
+  [mine plank cost](../../artifacts/screenshots/foundation-plank-cost.png), and
+  [open recipe list with coal selected](../../artifacts/screenshots/foundation-mine-recipes.png).
+  These counts precede the visible-tab assertion added after the screenshots revealed
+  three legacy empty tabs.
+- Before the UI fix, the new assertion was the only failure in the isolated smoke
+  (200 passed, exit 1). It reported `base`, `production`, `storage`, `trade`, and
+  `decoration` as visible.
+- The coordinating chat also verified the normal 1000×720 player window using the
+  mouse. All three mining recipes switched successfully, iron stock rose from 2 to 4,
+  double-clicking a tree marked it for collection, and the plaza and sawmill each
+  displayed their plank icon. See the [narrow mine capture](../../artifacts/screenshots/foundation-mine-narrow.png).
+
 ## Screenshot Chain
 
 - `tools/validate-core-scene.ps1` is the reproducible capture entry point. It copies the
@@ -97,3 +170,11 @@ Write-Host "Smoke data and logs: $smokeAppData"
 - The user-owned Godot editor may remain open after validation. The script cleans all
   child/temp Godot processes; close the editor separately when a zero-process workspace
   gate is required.
+
+## Inspection Panel Vector UI Smoke Contracts
+
+- `tools/smoke_inspection_layout.gd`: verifies the vector inspection panel geometry (382x442),
+  dynamic industrial frame drawing, and Flat button skinning without static texture dependencies.
+- `tools/smoke_inspection_alignment.gd`: verifies row slot allocation (`STATUS_KEYS`), value label
+  overrun protection, and object-pooled inventory cells (checking `icon.visible` rather than node
+  presence). Both scripts pass headless execution cleanly.

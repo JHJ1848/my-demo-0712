@@ -28,7 +28,7 @@ static func prepare(sprite: Sprite2D) -> void:
 	sprite.set_meta(BASE_SCALE_META, sprite.scale)
 	if not sprite.has_meta(BASE_MODULATE_META):
 		sprite.set_meta(BASE_MODULATE_META, sprite.modulate)
-	_sync_hover_glow(sprite)
+	sync_hover_glow(sprite)
 
 
 static func set_hovered(sprite: Sprite2D, hovered: bool) -> void:
@@ -36,7 +36,7 @@ static func set_hovered(sprite: Sprite2D, hovered: bool) -> void:
 		return
 	if not sprite.has_meta(BASE_MODULATE_META):
 		return
-	_sync_hover_glow(sprite)
+	sync_hover_glow(sprite)
 	var base_modulate: Color = sprite.get_meta(BASE_MODULATE_META)
 	sprite.modulate = Color(base_modulate.r, base_modulate.g, base_modulate.b, base_modulate.a * HOVER_ALPHA_MULTIPLIER) if hovered else base_modulate
 	var glow := sprite.get_node_or_null(HOVER_GLOW_NAME) as Sprite2D
@@ -61,7 +61,13 @@ static func play(sprite: Sprite2D) -> void:
 	tween.tween_property(sprite, "scale", base_scale, 0.25).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
-static func _sync_hover_glow(sprite: Sprite2D) -> void:
+# 运转时拾取与轮廓共用机械层的当前帧。
+static func visible_frame(sprite: Sprite2D) -> Sprite2D:
+	var motion := sprite.get_node_or_null("BuildingActivity/Mechanism") as Sprite2D
+	return motion if motion and motion.visible else sprite
+
+
+static func sync_hover_glow(sprite: Sprite2D) -> void:
 	var glow := sprite.get_node_or_null(HOVER_GLOW_NAME) as Sprite2D
 	if glow == null:
 		glow = Sprite2D.new()
@@ -72,6 +78,7 @@ static func _sync_hover_glow(sprite: Sprite2D) -> void:
 		glow.material = material
 		glow.visible = false
 		sprite.add_child(glow)
+	sprite = visible_frame(sprite)
 	glow.texture = sprite.texture
 	glow.hframes = sprite.hframes
 	glow.vframes = sprite.vframes

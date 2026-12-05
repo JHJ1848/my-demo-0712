@@ -2,7 +2,7 @@ class_name ResourceNodeService
 extends RefCounted
 
 ## Incremental mine-resource index. Query snapshots contain only:
-## id, resource_key, cell (Vector2i), remaining, crop_remaining, marked, automatic, display_kind.
+## id, resource_key, cell (Vector2i), footprint (Vector2i), remaining, crop_remaining, marked, automatic, display_kind.
 
 const EconomyClass = preload("res://src/economy/economy.gd")
 
@@ -191,10 +191,19 @@ func _node_from_element(element: Dictionary) -> Dictionary:
 	var raw_cell: Array = element.get("cell", [])
 	if raw_cell.size() != 2:
 		return {}
+	# 占格尺寸默认 1x1，兼容旧档；新档顶层包含正整数对 [w, h]
+	var footprint := Vector2i.ONE
+	var raw_footprint = element.get("footprint", null)
+	if raw_footprint is Array and raw_footprint.size() == 2:
+		var fw := int(raw_footprint[0])
+		var fh := int(raw_footprint[1])
+		if fw > 0 and fh > 0:
+			footprint = Vector2i(fw, fh)
 	return {
 		"id": str(element["id"]),
 		"resource_key": resource_key,
 		"cell": Vector2i(int(raw_cell[0]), int(raw_cell[1])),
+		"footprint": footprint,
 		"remaining": int(metadata.get("resource_remaining", 0)),
 		# Crop stock is separate from generic resource stock and supports fruit dispatch queries.
 		"crop_remaining": int(metadata.get("crop_remaining", 0)),

@@ -1,30 +1,53 @@
 class_name TaskScheduler
 extends RefCounted
 
-const STRATEGY_PRIORITY = "priority"
-const STRATEGY_RANDOM = "random"
+const GameOptions := preload("res://src/world/town_game_options.gd")
 const UNLIMITED_GATHER_WORKERS := -1
+const QUEUE_KINDS := {"supply": "gather", "construct_build": "build", "construct_haul": "haul"}
 
-var strategy: String = STRATEGY_PRIORITY:
-	set(val):
-		strategy = val
-		_update_strategy_impl()
-
+var _rng := RandomNumberGenerator.new()
 var _tasks: Dictionary = {}
-var _strategy_impl: TaskStrategy
 
 
-func _init() -> void:
-	_update_strategy_impl()
+func set_dispatch_seed(value: int) -> void:
+	_rng.seed = value
 
 
-func _update_strategy_impl() -> void:
-	if strategy == STRATEGY_PRIORITY:
-		_strategy_impl = load("res://src/world/task_strategy_priority.gd").new()
-	elif strategy == STRATEGY_RANDOM:
-		_strategy_impl = load("res://src/world/task_strategy_random.gd").new()
-	else:
-		_strategy_impl = load("res://src/world/task_strategy_priority.gd").new()
+## 路线格数来自实际可走路径。用对数归一化，长距离候选也可单独获选。
+func candidate_log_weight(job: Dictionary, previous_kind: String) -> float:
+	var kind: String = job.kind
+	var resource: String = job.get("output_resource", "")
+	var preference := GameOptions.get_value("resource_priority_" + resource) if not resource.is_empty() else 1.0
+	var weight := GameOptions.get_value("priority_" + kind) * preference
+	weight *= 1.0 + GameOptions.get_value("scarcity_bonus") * job.get("pressure", 0.0)
+	if previous_kind == kind:
+		weight *= 1.0 + GameOptions.get_value("continue_bonus")
+	var wait: float = job.get("waiting", 0.0)
+	weight *= 1.0 + GameOptions.get_value("wait_bonus") * wait / (wait + GameOptions.get_value("wait_half_s"))
+	weight /= 1.0 + GameOptions.get_value("crowding_weight") * job.get("crowding", 0)
+	return log(weight) - log(2.0) * job.get("distance", 0) / GameOptions.get_value("distance_half_cells")
+
+
+## 全部工种共用一次比例抽样。调用方只提交能立即认领的任务。
+func choose_candidate(candidates: Array, previous_kind: String = "") -> Dictionary:
+	if candidates.is_empty():
+		return {}
+	var weights := PackedFloat64Array()
+	var largest := -INF
+	for job: Dictionary in candidates:
+		var weight := candidate_log_weight(job, previous_kind)
+		weights.append(weight)
+		largest = maxf(largest, weight)
+	var total := 0.0
+	for i in weights.size():
+		weights[i] = exp(weights[i] - largest)
+		total += weights[i]
+	var draw := _rng.randf() * total
+	for i in weights.size() - 1:
+		draw -= weights[i]
+		if draw < 0.0:
+			return candidates[i]
+	return candidates.back()
 
 
 func queue_task(task_id: String, type: String, target_id: String, max_workers: int = 1, extra: Dictionary = {}) -> void:
@@ -73,41 +96,30 @@ func _has_slot(task: Dictionary) -> bool:
 	return (task["type"] == "gather" and limit == UNLIMITED_GATHER_WORKERS) or (limit > 0 and task["assigned_workers"].size() < limit)
 
 
+## 保留独立队列调用接口。失败的认领可尝试本轮其余候选，同样只用比例抽样。
 func assign_tasks(idle_workers: Array, dispatch: Callable = Callable(), only_task_id: String = "") -> Array:
 	var assignments: Array = []
-	if idle_workers.is_empty() or _tasks.is_empty():
-		return assignments
-		
-	var available_tasks: Array = []
-	for task_id in _tasks:
-		var task: Dictionary = _tasks[task_id]
-		if (only_task_id.is_empty() or only_task_id == task_id) and _has_slot(task):
-			available_tasks.append(task)
-			
-	if available_tasks.is_empty():
-		return assignments
-		
-	if is_instance_valid(_strategy_impl):
-		_strategy_impl.sort_tasks(available_tasks)
-	
 	for worker_id in idle_workers:
-		for task in available_tasks:
-			var assigned: Array = task["assigned_workers"]
-			if not _tasks.has(task["id"]) or not _has_slot(task) or assigned.has(worker_id):
-				continue
-			assigned.append(worker_id)
-			# Dispatch may release the claim and pause the task before trying the next worker.
-			if dispatch.is_valid():
-				dispatch.call(worker_id, task["id"], task["type"], task["target_id"], task["extra"])
-				if not assigned.has(worker_id):
+		if _tasks.values().any(func(task): return task.assigned_workers.has(worker_id)):
+			continue
+		var rejected := {}
+		while true:
+			var candidates: Array = []
+			for task: Dictionary in _tasks.values():
+				if rejected.has(task.id) or not _has_slot(task) or task.assigned_workers.has(worker_id):
 					continue
-			assignments.append({
-				"worker_id": worker_id,
-				"task_id": task["id"],
-				"type": task["type"],
-				"target_id": task["target_id"],
-				"extra": task["extra"]
-			})
-			break
-				
+				if not only_task_id.is_empty() and task.id != only_task_id:
+					continue
+				candidates.append({"id": task.id, "kind": QUEUE_KINDS.get(task.type, task.type), "crowding": task.assigned_workers.size()})
+			var chosen := choose_candidate(candidates)
+			if chosen.is_empty():
+				break
+			var task: Dictionary = _tasks[chosen.id]
+			task.assigned_workers.append(worker_id)
+			if dispatch.is_valid():
+				dispatch.call(worker_id, task.id, task.type, task.target_id, task.extra)
+			if _tasks.has(task.id) and task.assigned_workers.has(worker_id):
+				assignments.append({"worker_id": worker_id, "task_id": task.id, "type": task.type, "target_id": task.target_id, "extra": task.extra})
+				break
+			rejected[task.id] = true
 	return assignments

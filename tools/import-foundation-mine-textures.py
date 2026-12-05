@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Import the mine textures or the two worker run sheets with scoped mipmap settings."""
+"""Import selected world textures and cards with scoped mipmap settings."""
 
 import argparse
 import re
@@ -29,7 +29,7 @@ texture={"mipmaps/generate": true}
 """
 
 
-def import_textures(godot: Path, asset_dir: Path = MINE_DIR, textures=TEXTURES) -> None:
+def import_textures(godot: Path, asset_dir: Path = MINE_DIR, textures=TEXTURES, mipmaps=True) -> None:
     """Apply import defaults only to the selected PNGs."""
     cache = ROOT / ".godot/imported"
     cache.mkdir(parents=True, exist_ok=True)
@@ -42,8 +42,9 @@ def import_textures(godot: Path, asset_dir: Path = MINE_DIR, textures=TEXTURES) 
         staged_dir.mkdir(parents=True)
         for name in textures:
             shutil.copyfile(source_dir / name, staged_dir / name)
-        (stage / "project.godot").write_text(IMPORT_PROJECT, encoding="utf-8")
-        subprocess.run([str(godot), "--headless", "--path", str(stage), "--import"], check=True)
+        setting = str(mipmaps).lower()
+        (stage / "project.godot").write_text(IMPORT_PROJECT.replace(": true", ": " + setting), encoding="utf-8")
+        subprocess.run([str(godot), "--headless", "--path", str(stage), "--import"], check=True, timeout=120)
 
         cache_files = []
         sidecars = []
@@ -53,8 +54,8 @@ def import_textures(godot: Path, asset_dir: Path = MINE_DIR, textures=TEXTURES) 
             sidecar = staged_dir / f"{name}.import"
             options = sidecar.read_text(encoding="utf-8")
             remap = TEXTURE_REMAP.search(options)
-            if remap is None or "mipmaps/generate=true" not in options.splitlines():
-                raise RuntimeError(f"Godot did not import {name} with mipmaps.")
+            if remap is None or f"mipmaps/generate={setting}" not in options.splitlines():
+                raise RuntimeError(f"Unexpected import settings for {name}.")
             texture = stage / ".godot/imported" / remap.group(1)
             checksum = texture.with_suffix(".md5")
             if not texture.is_file() or not checksum.is_file():
@@ -73,15 +74,24 @@ def import_textures(godot: Path, asset_dir: Path = MINE_DIR, textures=TEXTURES) 
             artifact.replace(cache / artifact.name)
         for sidecar in sidecars:
             sidecar.replace(source_dir / sidecar.name)
-            print(f"Imported res://{asset_dir.as_posix()}/{sidecar.stem} with mipmaps")
+            print(f"Imported res://{asset_dir.as_posix()}/{sidecar.stem} mipmaps={setting}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", type=Path, default=DEFAULT_GODOT, help="Godot console executable")
     parser.add_argument("--worker-run", action="store_true", help="Import only the male and female running sheets")
+    parser.add_argument("--building-views", action="store_true", help="Import oriented buildings, motion sheets and cards")
     args = parser.parse_args()
     if args.worker_run:
         import_textures(args.godot.resolve(), RUN_DIR, RUN_SHEETS)
+    elif args.building_views:
+        for directory, patterns, mipmaps in [
+            (MINE_DIR, ["*-mine*.png"], True),
+            (Path("assets/processed/main/building"), ["item-001*.png", "lumberjack*.png"], True),
+            (Path("assets/ui/processed/build-tray"), ["building-1[03]-*.png"], False),
+        ]:
+            names = sorted(p.name for pattern in patterns for p in (ROOT / directory).glob(pattern))
+            import_textures(args.godot.resolve(), directory, names, mipmaps)
     else:
         import_textures(args.godot.resolve())

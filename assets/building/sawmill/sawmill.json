@@ -1,0 +1,53 @@
+{
+  "frame_px": [
+    320,
+    272
+  ],
+  "fps": 8,
+  "columns": 8,
+  "loop": true,
+  "first_cell_is_still": true,
+  "coordinates": "UV from top left of an uncropped frame",
+  "directions": {
+    "0": {
+      "smoke_uv": [
+        0.4708003,
+        0.0786722
+      ],
+      "ground_uv": [
+        0.4999999,
+        0.6458028
+      ]
+    },
+    "90": {
+      "smoke_uv": [
+        0.7154466,
+        0.2051777
+      ],
+      "ground_uv": [
+        0.4999999,
+        0.6458028
+      ]
+    },
+    "180": {
+      "smoke_uv": [
+        0.5291997,
+        0.3713502
+      ],
+      "ground_uv": [
+        0.4999999,
+        0.6458028
+      ]
+    },
+    "270": {
+      "smoke_uv": [
+        0.2845534,
+        0.2448447
+      ],
+      "ground_uv": [
+        0.4999999,
+        0.6458028
+      ]
+    }
+  }
+}

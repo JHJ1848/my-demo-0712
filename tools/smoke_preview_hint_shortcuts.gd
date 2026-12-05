@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Preview-mode contract: the build readout follows the visible sprite top; H is visual only; Q cancels.
+## Preview-mode contract: the build readout follows the visible sprite top; H mirrors the planned entrance; Q cancels.
 const MainScene := preload("res://src/main.tscn")
 const HINT_GAP := 12.0
 
@@ -12,6 +12,7 @@ func _init() -> void:
 
 
 func _run() -> void:
+	node_added.connect(preload("res://tools/smoke_game_save.gd").silence_fixture_music)
 	root.size = Vector2i(1980, 1080)
 	root.content_scale_size = root.size
 	var main := MainScene.instantiate()
@@ -48,6 +49,7 @@ func _run() -> void:
 	_expect(not main.get("_preview_enabled") and not preview.visible, "Q clears preview and returns to browse mode")
 	var construction_info := main.get_node("HUD/ConstructionInfo") as Control
 	_expect(not construction_info.visible, "Q clears the construction hint")
+	main.free()
 	_finish()
 
 

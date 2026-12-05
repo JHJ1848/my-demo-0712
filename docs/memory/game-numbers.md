@@ -1,5 +1,9 @@
 # Game Numbers
 
+## 当前资源收支与派工口径（2026-12-02）
+
+全镇资源分别统计实际增加量与实际消耗量。5、10、30 个游戏秒的收支样本用于估算供需，人口单独按住房容量展示。建筑加工读取厂内实物，工人承担入料和成品运输。当前覆盖公式、五格边界、可调权重和结算时序见[资源物流与调度约定](../change/core-building-loop/2026-12-02_资源物流与调度约定.md)。
+
 ## Owner
 
 `game-游戏数值机制` owns the data-driven economy: resources, construction costs,
@@ -76,3 +80,19 @@ demolition refund. Verify snapshots, resource deltas, and event log entries agre
 
 - `place_building` 只登记工地，资源在工人取料时扣除。装饰清理保存失败发生在派发施工任务之前，`rollback_placed_building` 仅撤销工地登记并通知住房状态，资源账本保持原样。缺失登记与开局建筑仍拒绝回滚。
 - 独立回归脚本 `res://tools/smoke_placement_rollback.gd` 覆盖落位与回滚的账本和信号、重复回滚、开局建筑保护、施工取料及普通拆除。主会话已用 RC1 可见窗口和隔离 APPDATA 执行，全部断言 PASS、退出 0；日志见 [本轮验收](../change/ui-and-readiness-review-2026-11-12.md)。
+
+## 基础开拓经济（2026-11-29）
+
+- 本轮新局全部资源初值为 `0`，新增 `plank`（木板），旧存档资源数值原样导入，缺少木板字段时补 `0`。下述目录和解锁约定取代本专题前述阶段数值对新建的约束。
+- 保留目录 `0~12` 的索引与 id，追加 `sawmill` 于 `13`。`FOUNDATION_BUILDING_INDICES == [0, 13, 10]` 供主场景建造栏筛选；任务广场仍为 `task_square(12)`。旧目录项继续支持注册、恢复、生产和导入。
+- 居民房 `residence(0)` 造价 `20 wood`，完工即可在镇 Lv.1 用 `40 wood` 升至 2 级；后续等级沿用既有镇等级门控。加工厂 `sawmill(13)` 造价 `20 wood + 10 stone`，矿井 `underground_mine(10)` 造价 `20 stone + 10 plank`。成本仍在施工取料时扣账。
+- `validate_building_unlock` / `is_building_unlocked` 以首次完工链判断新建资格，居民房完工开放加工厂，加工厂完工开放矿井，镇等级与单独领取首建经验均不能替代完工。`place_building` 复核资格；历史注册与存档导入继续绕过新建筛选。
+- `complete_construction` 记录 `completed_building_ids` 并发布 `town_info_changed`，主场景据此刷新建造资格。该记录随存档导出，拆除前置建筑后仍保留。旧档缺字段时从首建历史和已有完工建筑迁移；在建工地不新增完工记录。
+- 加工厂每 1 秒在工人实际到岗、施工完成且输入足够时从全局账本消耗 `2 wood` 产出 `1 plank`。升级同时放大两端数值，持续保持 `2:1`。无工人、未到岗、未完工、缺材料时本周期不变账。
+- 矿井默认 `stone_mining`，三选一为石材、铁矿 `iron_mining`、煤炭 `coal_mining`，每周期只产所选资源 `2` 个，旧档矿井等级仍保留。旧 `copper_mining` 在导入时显式迁移为 `stone_mining` 并在下次导出中保存，现有铜矿资源数值保留。
+
+### 定向验证
+
+- `tools/smoke_foundation_economy.gd` 在 RC1 `4.7.1.rc1.mono.official.17e2686e0` 下完成 `73` 项断言，退出码 `0`，覆盖三种配方、全零新局、完工链、旧账本/旧建筑/旧铜矿、存档往返与非法导入原子性、居民房早期升级、木板输入守恒和复工。
+- 独立只读复核发现普通新建接口仍允许任务广场，已去除系统豁免并补测新建拒绝与开局注册成功。新建经济入口严格限定 `[0, 13, 10]`。
+- 在临时最小项目中仅复制经济脚本与烟测，隔离 `APPDATA` 后执行 `--headless --script res://tools/smoke_foundation_economy.gd`；原 `smoke_placement_rollback.gd` 同样通过，退出码 `0`。正式主场景与可见窗口由核心流程统筹统一验收。

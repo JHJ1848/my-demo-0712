@@ -37,6 +37,13 @@ func setup_alignment(y_adjustment: float = 0.0) -> void:
 	set_alignment_adjustment(y_adjustment)
 	_setup_floating_progress_bar()
 
+## 单帧工地切换视角/矿种时只替换外观，施工时钟和进度条继续沿用。
+func change_view(view: Texture2D) -> void:
+	texture = view
+	_frame_bounds = Metrics.get_frame_used_rects(texture, hframes, vframes)
+	_align_current_frame()
+
+
 func set_alignment_adjustment(value: float) -> void:
 	_y_adjustment = value
 	_align_current_frame()

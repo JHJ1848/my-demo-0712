@@ -9,6 +9,7 @@ const InspectionPanelScript = preload("res://src/ui/inspection_panel.gd")
 const UiLayoutEditorScript = preload("res://src/ui/ui_layout_editor.gd")
 const MusicPlayerPanelScript = preload("res://src/ui/music_player_panel.gd")
 const WorkerMonitorPanelScript = preload("res://src/ui/worker_monitor_panel.gd")
+const GameOptionsPanelScript = preload("res://src/ui/game_options_panel.gd")
 const SaveSlotsPanelScript = preload("res://src/ui/save_slots_panel.gd")
 const PanelAssets = preload("res://src/ui/panel_assets.gd")
 const TownUiTheme = preload("res://src/ui/ui_theme.gd")
@@ -17,7 +18,8 @@ const MousePointerManagerClass = preload("res://src/ui/mouse_pointer_manager.gd"
 
 # 第一行核心资源（决定存亡/扩张），第二行次级生产资源；顺序即网格填充顺序。
 const CORE_RESOURCE_ORDER := ["residents", "food", "water", "gold"]
-const SECONDARY_RESOURCE_ORDER := ["wood", "stone", "coal", "crop", "iron_ore", "copper_ore", "iron_ingot", "copper_ingot"]
+# 次级生产资源：木材加工厂产出木板，置于石材之后
+const SECONDARY_RESOURCE_ORDER := ["wood", "stone", "plank", "coal", "crop", "iron_ore", "copper_ore", "iron_ingot", "copper_ingot"]
 const RESOURCE_BAR_ORDER := CORE_RESOURCE_ORDER + SECONDARY_RESOURCE_ORDER
 const RESOURCE_ICON_FRAME := "resource-icon-frame.png"
 const HUD_BASELINE := Vector2(1980.0, 1080.0)
@@ -29,11 +31,12 @@ const TRAY_PANEL_ID := "ui.panel-kit-v2.build-tray"
 const MUSIC_PANEL_ID := "ui.panel-kit-v2.music"
 const DIALOG_PANEL_ID := "ui.panel-kit-v2.dialog"
 const ACTION_PANEL_ID := "ui.panel-kit-v2.action"
-# 五行 24px 标签和四道 2px 间隙，刚好占 128px。
-const BUILD_RAIL_SIZE := Vector2(114.0, 128.0)
+# 木石阶段只有这两类建筑，固定轨道与卡片区域共用托盘的垂直中心。
+const BUILD_TABS := {"基础": "base", "生产": "production"}
 const BUILD_TAB_SIZE := Vector2(114.0, 24.0)
 const BUILD_TAB_ICON_SIZE := Vector2(24.0, 24.0)
 const BUILD_TAB_GAP := 2
+const BUILD_RAIL_SIZE := Vector2(114.0, 128.0)
 const BUILD_CARD_SIZE := Vector2(120.0, 108.0)
 const BUILD_RAIL_INSET := 16.0
 const BUILD_RAIL_CARD_GAP := 16.0
@@ -64,15 +67,13 @@ const RESOURCE_BAR_CONFIG := {
 	"copper_ingot": {"name": "铜锭", "icon": "resource-icon-copper-ingot.png"},
 	"water": {"name": "水", "icon": "resource-icon-water.png"},
 	"stone": {"name": "石材", "icon": "resource-icon-stone.png"},
+	"plank": {"name": "木板", "icon": "resource-icon-plank.png"},
 	"residents": {"name": "居民", "icon": "resource-icon-residents.png"},
 }
 
 var _minimap: MinimapControl
 var _inspection_panel: InspectionPanel
 var _resource_bars: Dictionary = {}
-var _delta_history: Array[Dictionary] = []
-var _delta_sum: Dictionary = {}
-var _delta_head: int = 0
 var _menu_surface: Control
 var _minimap_surface: Control
 var _shortcut_button: Button
@@ -81,13 +82,8 @@ var _music_player_fits := false
 var _monitor_surface: Control
 var _worker_monitor: WorkerMonitorPanelScript
 var _save_slots_panel: SaveSlotsPanelScript
-var _auto_gather_button: Button
-var _auto_gather_enabled := true
-var _auto_gather_track: PanelContainer
-var _auto_gather_knob: Panel
-var _auto_gather_label: Label
-var _auto_gather_status_label: Label
-var _auto_gather_tween: Tween
+var _game_options_panel: GameOptionsPanelScript
+var _settings_are_compact := false
 var _title_plaque: PanelContainer
 var _town_title: Label
 var _town_progress: PanelContainer
@@ -131,7 +127,10 @@ func _ready() -> void:
 	_add_minimap()
 	_add_shortcut_menu()
 	_add_music_player()
-	_add_auto_gather_button()
+	_game_options_panel = GameOptionsPanelScript.new()
+	_game_options_panel.name = "GameOptionsPanel"
+	_game_options_panel.hide()
+	add_child(_game_options_panel)
 	_add_worker_monitor()
 	_add_save_slots_panel()
 	_add_build_tabs()
@@ -177,7 +176,7 @@ func _compose_fixed_shell() -> void:
 	title.custom_minimum_size = TownUiTheme.STATUS_PANEL_SIZE
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	title.mouse_filter = Control.MOUSE_FILTER_STOP
-	title.add_theme_stylebox_override("panel", _native_texture_style("panel_status.png", TownUiTheme.wood_panel()))
+	title.add_theme_stylebox_override("panel", TownUiTheme.industrial_panel(TownUiTheme.PANEL_HEADER_BG, TownUiTheme.BORDER_IRON, 4, 2))
 	_town_title = $TopBar/TitlePlaque/Margin/Title as Label
 	TownUiTheme.apply_label(_town_title, TownUiTheme.FONT_TITLE, TownUiTheme.TEXT_TITLE, HORIZONTAL_ALIGNMENT_CENTER)
 	_town_title.clip_text = true
@@ -185,6 +184,9 @@ func _compose_fixed_shell() -> void:
 
 	var resource_surface := _panel_surface("TopResourceBoard", RESOURCE_PANEL_ID)
 	_top_resource_board = resource_surface
+	# 工业矢量框按 2x7 布局扩展至 400 高度，容纳木板且防裁切
+	resource_surface.custom_minimum_size = TownUiTheme.TOP_RESOURCE_SIZE
+	resource_surface.size = TownUiTheme.TOP_RESOURCE_SIZE
 	add_child(resource_surface)
 	resource_surface.set_meta("content", resource_surface.get_node("Content"))
 	$TopBar/GridStatus.visible = false
@@ -334,9 +336,11 @@ func _add_resource_strip() -> void:
 	var strip := GridContainer.new()
 	strip.name = "ResourceStrip"
 	strip.columns = TownUiTheme.TOP_RESOURCE_COLUMNS
-	# 2 × 6 项连同间隙占 190 × 296，收在清单规定的 190 × 298 安全区。
+	# 2 × 7 项连同间隙占 190 × 346，收在工业矢量面板 242 × 400（安全边距 26px，安全高 348）区域内。
 	strip.add_theme_constant_override("h_separation", 4)
 	strip.add_theme_constant_override("v_separation", 4)
+	strip.draw.connect(_draw_resource_dividers.bind(strip))
+	strip.sort_children.connect(strip.queue_redraw)
 	content.add_child(strip)
 	for resource in RESOURCE_BAR_ORDER:
 		var value_bar := ResourceValueBarScript.new()
@@ -352,15 +356,27 @@ func _add_resource_strip() -> void:
 		strip.add_child(value_bar)
 
 
+## Draw only shared edges so the resource cells do not read as boxed cards.
+func _draw_resource_dividers(strip: GridContainer) -> void:
+	var half_gap := Vector2(strip.get_theme_constant("h_separation"), strip.get_theme_constant("v_separation")) * 0.5
+	var color := TownUiTheme.RESOURCE_DIVIDER
+	for i in strip.get_child_count():
+		var cell := strip.get_child(i) as Control
+		var rect := cell.get_rect()
+		if i + strip.columns < strip.get_child_count():
+			var y := rect.end.y + half_gap.y
+			strip.draw_line(Vector2(rect.position.x + 4.0, y), Vector2(rect.end.x - 4.0, y), color)
+		if i % strip.columns < strip.columns - 1 and i + 1 < strip.get_child_count():
+			var x := rect.end.x + half_gap.x
+			strip.draw_line(Vector2(x, rect.position.y + 5.0), Vector2(x, rect.end.y - 5.0), color)
+
+
 func bind_economy(economy) -> void:
 	_economy = economy
 	economy.town_info_changed.connect(_refresh_town_progress)
 	_refresh_town_progress(economy.get_town_snapshot())
-	economy.resources_changed.connect(_on_economy_resources_changed)
-	economy.housing_changed.connect(_on_housing_changed)
-	economy.production_ticked.connect(_on_production_ticked)
-	_on_economy_resources_changed(economy.get_snapshot())
-	_refresh_resident_amount()
+	economy.resource_display_changed.connect(set_resource_scarcity)
+	set_resource_scarcity(economy.get_resource_display_snapshot())
 
 
 func _add_town_progress() -> void:
@@ -368,7 +384,7 @@ func _add_town_progress() -> void:
 	_town_progress.name = "TownProgress"
 	_town_progress.custom_minimum_size = Vector2(TownUiTheme.STATUS_PANEL_SIZE.x, 48)
 	_town_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_town_progress.add_theme_stylebox_override("panel", TownUiTheme.wood_panel())
+	_town_progress.add_theme_stylebox_override("panel", TownUiTheme.industrial_panel(TownUiTheme.PANEL_BG, TownUiTheme.BORDER_IRON, 4, 1))
 	add_child(_town_progress)
 	var stack := VBoxContainer.new()
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -390,12 +406,14 @@ func _add_town_progress() -> void:
 	_town_exp.show_percentage = false
 	_town_exp.custom_minimum_size.y = 8.0
 	_town_exp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var track := TownUiTheme.wood_panel()
+	var track := TownUiTheme.inset_panel(3)
 	track.set_content_margin_all(0)
-	track.set_corner_radius_all(3)
 	_town_exp.add_theme_stylebox_override("background", track)
-	var fill := track.duplicate() as StyleBoxFlat
-	fill.bg_color = TownUiTheme.WOOD_BORDER
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = TownUiTheme.ACCENT_AMBER
+	fill.border_color = TownUiTheme.BORDER_BRASS
+	fill.set_border_width_all(1)
+	fill.set_corner_radius_all(3)
 	_town_exp.add_theme_stylebox_override("fill", fill)
 	stack.add_child(_town_exp)
 	_title_plaque.item_rect_changed.connect(_layout_town_progress)
@@ -430,39 +448,19 @@ func bind_registry(registry, scenario_id: String) -> void:
 	_minimap.set_registry(registry, scenario_id)
 
 
-func _on_economy_resources_changed(snapshot: Dictionary) -> void:
+## The simulation timer publishes both turnover counters and scarcity in one snapshot.
+func set_resource_scarcity(snapshot: Dictionary) -> void:
 	for resource in RESOURCE_BAR_ORDER:
-		if resource == "residents":
-			continue
-		var bar: ResourceValueBar = _resource_bars[resource]
-		var amount: int = snapshot[resource]
-		bar.set_amount(_format_amount(amount))
-	_refresh_resident_amount()
-
-
-func _on_production_ticked(delta: Dictionary, _snapshot: Dictionary) -> void:
-	if _delta_history.size() < 5:
-		_delta_history.append(delta)
-		for key in delta:
-			_delta_sum[key] = int(_delta_sum.get(key, 0)) + int(delta[key])
-	else:
-		var old_delta: Dictionary = _delta_history[_delta_head]
-		for key in old_delta:
-			_delta_sum[key] = int(_delta_sum.get(key, 0)) - int(old_delta[key])
-		_delta_history[_delta_head] = delta
-		for key in delta:
-			_delta_sum[key] = int(_delta_sum.get(key, 0)) + int(delta[key])
-		_delta_head = (_delta_head + 1) % 5
-	
-	var divisor := float(_delta_history.size())
-	for resource in RESOURCE_BAR_ORDER:
-		if _resource_bars.has(resource):
+		if resource != "residents":
 			var bar: ResourceValueBar = _resource_bars[resource]
-			var avg_delta: float = float(_delta_sum.get(resource, 0)) / divisor
-			bar.set_delta(avg_delta)
-
-
-func _on_housing_changed(_capacity: int) -> void:
+			var row: Dictionary = snapshot.get(resource, {})
+			if row.has("square_stock"):
+				var amount := int(row["square_stock"])
+				var formatted := _format_amount(amount)
+				if bar.amount_text != formatted:
+					bar.set_amount(formatted)
+				bar.set_stock_amount(amount)
+			bar.set_scarcity_snapshot(row)
 	_refresh_resident_amount()
 
 
@@ -477,6 +475,7 @@ func _refresh_resident_amount() -> void:
 		return
 	# 住房满员时数字标红预警，有空位恢复正常色。
 	bar.set_amount_color(TownUiTheme.PAPER_LOSS if capacity > 0 and worker_count >= capacity else TownUiTheme.PAPER_INK)
+	bar.set_capacity_meter(worker_count, capacity)
 	if bar.amount_text != amount:
 		bar.set_amount(amount)
 
@@ -536,9 +535,9 @@ func _add_shortcut_menu() -> void:
 	button.text = "设置"
 	button.custom_minimum_size = TownUiTheme.SHORTCUT_SIZE
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	# The old shortcut texture is a backpack. Use a labelled wood action button so the
-	# entry is unambiguously settings even when no dedicated gear sprite is available.
-	_apply_native_button_art(button, "button_action.png", TownUiTheme.SHORTCUT_SIZE)
+	TownUiTheme.apply_button_theme(button)
+	button.add_theme_stylebox_override("normal", TownUiTheme.button_accent())
+	_attach_press_feedback(button)
 	button.pressed.connect(_toggle_menu)
 	add_child(button)
 	_shortcut_button = button
@@ -559,131 +558,20 @@ func _add_shortcut_menu() -> void:
 	grid.add_theme_constant_override("h_separation", TownUiTheme.GAP_LARGE)
 	grid.add_theme_constant_override("v_separation", TownUiTheme.GAP_MEDIUM)
 	menu.get_node("Content").add_child(grid)
-	for action in [["商店", "shop"], ["科技", "technology"], ["重新开始", "restart"], ["存档", "slots"], ["关闭", "settings"]]:
+	for action in [["商店", "shop"], ["科技", "technology"], ["重新开始", "restart"], ["存档", "slots"], ["游戏选项", "game_options"], ["关闭", "settings"]]:
 		var action_button := Button.new()
-		action_button.name = action[1].capitalize()
+		action_button.name = "GameOptions" if action[1] == "game_options" else action[1].capitalize()
 		action_button.text = action[0]
 		_apply_dialog_button(action_button)
 		if action[1] == "settings":
 			action_button.pressed.connect(_toggle_menu)
+		elif action[1] == "game_options":
+			action_button.pressed.connect(func() -> void: _game_options_panel.open())
 		elif action[1] == "slots":
 			action_button.pressed.connect(_open_save_slots)
 		else:
 			action_button.pressed.connect(_dispatch_action.bind(action[1], null))
 		grid.add_child(action_button)
-
-
-func _add_auto_gather_button() -> void:
-	var button := Button.new()
-	button.name = "AutoGatherToggle"
-	button.text = ""
-	var button_size := Vector2(136.0, 36.0)
-	button.custom_minimum_size = button_size
-	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_apply_native_button_art(button, "button_action.png", button_size)
-	button.mouse_force_pass_scroll_events = false
-	
-	var hbox := HBoxContainer.new()
-	hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hbox.add_theme_constant_override("separation", 5)
-	button.add_child(hbox)
-	
-	_auto_gather_label = Label.new()
-	_auto_gather_label.text = "自动采集"
-	_auto_gather_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	TownUiTheme.apply_label(_auto_gather_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_TITLE)
-	hbox.add_child(_auto_gather_label)
-	
-	# 标准胶囊形滑块轨道 (40×20)
-	_auto_gather_track = PanelContainer.new()
-	_auto_gather_track.custom_minimum_size = Vector2(40.0, 20.0)
-	_auto_gather_track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_auto_gather_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hbox.add_child(_auto_gather_track)
-	
-	var knob_wrap := Control.new()
-	knob_wrap.custom_minimum_size = Vector2(40.0, 20.0)
-	knob_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_auto_gather_track.add_child(knob_wrap)
-	
-	# 标准圆形滑块 (16×16，居中 y=2.0)
-	_auto_gather_knob = Panel.new()
-	_auto_gather_knob.custom_minimum_size = Vector2(16.0, 16.0)
-	_auto_gather_knob.size = Vector2(16.0, 16.0)
-	_auto_gather_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	knob_wrap.add_child(_auto_gather_knob)
-	
-	_auto_gather_status_label = Label.new()
-	_auto_gather_status_label.name = "Status"
-	_auto_gather_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hbox.add_child(_auto_gather_status_label)
-	
-	button.pressed.connect(_on_auto_gather_toggled)
-	add_child(button)
-	_auto_gather_button = button
-	
-	_update_auto_gather_switch_visual(false)
-
-
-func _update_auto_gather_switch_visual(animate: bool = true) -> void:
-	if _auto_gather_track == null or _auto_gather_knob == null or _auto_gather_status_label == null:
-		return
-		
-	var is_on := _auto_gather_enabled
-	
-	# 标准胶囊型轨道 Style
-	var track_style := StyleBoxFlat.new()
-	track_style.set_corner_radius_all(10)
-	track_style.set_border_width_all(1)
-	if is_on:
-		track_style.bg_color = Color("#386c22") # 激活经典暖绿色
-		track_style.border_color = Color("#6eb543")
-	else:
-		track_style.bg_color = Color("#261a12") # 暗暖木棕色
-		track_style.border_color = Color("#583c27")
-	_auto_gather_track.add_theme_stylebox_override("panel", track_style)
-	
-	# 标准圆形滑块 Style
-	var knob_style := StyleBoxFlat.new()
-	knob_style.set_corner_radius_all(8)
-	knob_style.set_border_width_all(1)
-	knob_style.shadow_size = 2
-	knob_style.shadow_offset = Vector2(0, 1)
-	if is_on:
-		knob_style.bg_color = Color("#ffffff")
-		knob_style.border_color = Color("#d8f5c8")
-		knob_style.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
-	else:
-		knob_style.bg_color = Color("#bcae99")
-		knob_style.border_color = Color("#ded5c9")
-		knob_style.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
-	_auto_gather_knob.add_theme_stylebox_override("panel", knob_style)
-	
-	# 状态文本
-	_auto_gather_status_label.text = "开" if is_on else "关"
-	_auto_gather_button.accessibility_name = "自动采集 · " + _auto_gather_status_label.text
-	var status_color := Color("#78c74a") if is_on else Color("#bcae99")
-	TownUiTheme.apply_label(_auto_gather_status_label, TownUiTheme.FONT_SMALL, status_color)
-	
-	# Leave the same inset on both ends of the 40px track.
-	var target_x: float = 22.0 if is_on else 2.0
-	var target_pos := Vector2(target_x, 2.0)
-	
-	if _auto_gather_tween and _auto_gather_tween.is_running():
-		_auto_gather_tween.kill()
-		
-	if animate:
-		_auto_gather_tween = create_tween()
-		_auto_gather_tween.tween_property(_auto_gather_knob, "position", target_pos, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	else:
-		_auto_gather_knob.position = target_pos
-
-
-func _on_auto_gather_toggled() -> void:
-	_dispatch_action("toggle_auto_gather", {"enabled": not _auto_gather_enabled})
-	refresh_town_monitor()
 
 
 func _add_worker_monitor() -> void:
@@ -699,16 +587,12 @@ func _add_worker_monitor() -> void:
 	_monitor_surface.add_child(timer)
 
 
-## Read one world snapshot per refresh. Toggle art follows the committed backend value.
+## Read one world snapshot per monitor refresh.
 func refresh_town_monitor() -> void:
 	var main := get_parent()
 	if not main.has_method("get_town_automation_state"):
 		return
 	var automation: Dictionary = main.get_town_automation_state()
-	var gathering: bool = automation["auto_gather_enabled"]
-	if _auto_gather_enabled != gathering:
-		_auto_gather_enabled = gathering
-		_update_auto_gather_switch_visual(true)
 	_worker_monitor.refresh(automation, main.get_worker_monitor_rows())
 
 
@@ -739,7 +623,7 @@ func set_construction_tray_visible(is_visible: bool) -> void:
 
 
 func _add_build_tabs() -> void:
-	# Backdrop 以托盘安全区为坐标基准，五个标签垂直居中。
+	# Backdrop 以托盘安全区为坐标基准，开放的标签垂直居中。
 	var tabs := Panel.new()
 	tabs.name = "BuildTabs"
 	tabs.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -757,22 +641,24 @@ func _add_build_tabs() -> void:
 	var rail := VBoxContainer.new()
 	rail.name = "BuildTabRail"
 	rail.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rail.alignment = BoxContainer.ALIGNMENT_CENTER
 	rail.add_theme_constant_override("separation", BUILD_TAB_GAP)
 	rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tabs.add_child(rail)
-	for tab in [["基础", "base"], ["生产", "production"], ["存储", "storage"], ["贸易", "trade"], ["装饰", "decoration"]]:
+	for category: String in BUILD_TABS:
+		var action: String = BUILD_TABS[category]
 		var button := Button.new()
 		# Dynamic nodes need stable paths so saved editor layouts cannot bind an old
 		# @Button@ instance ID to a different tab after a restart.
-		button.name = "BuildTab_%s" % tab[1]
+		button.name = "BuildTab_%s" % action
 		button.custom_minimum_size = BUILD_TAB_SIZE
 		button.size = BUILD_TAB_SIZE
 		# meta 存英文 action，与 main 派发/回放所用标识一致，避免中英文双套契约。
-		button.set_meta("build_category", tab[1])
-		_add_build_tab_content(button, tab[0], tab[1])
+		button.set_meta("build_category", action)
+		_add_build_tab_content(button, category, action)
 		_apply_build_tab_appearance(button, false)
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		button.pressed.connect(_on_build_tab_pressed.bind(tab[1], button))
+		button.pressed.connect(_on_build_tab_pressed.bind(action, button))
 		rail.add_child(button)
 		if _selected_build_tab == null:
 			_select_build_tab(button)
@@ -791,16 +677,10 @@ func _select_build_tab(button: Button) -> void:
 
 
 ## Main owns category selection; this keeps visual state correct for every action source.
-## meta 统一为英文 action；中文类目名做一层兼容映射，外部传入哪种都能命中。
-const BUILD_CATEGORY_ALIASES := {
-	"基础": "base", "生产": "production", "存储": "storage", "贸易": "trade", "装饰": "decoration",
-}
-
-
 func select_build_tab(category: String) -> void:
 	if _build_tabs == null:
 		return
-	var action: String = BUILD_CATEGORY_ALIASES.get(category, category)
+	var action: String = BUILD_TABS.get(category, category)
 	var rail := _build_tabs.get_node("BuildTabRail") as VBoxContainer
 	for child in rail.get_children():
 		if child is Button and str(child.get_meta("build_category", "")) == action:
@@ -810,7 +690,15 @@ func select_build_tab(category: String) -> void:
 
 func _apply_build_tab_appearance(button: Button, is_selected: bool) -> void:
 	TownUiTheme.apply_button_theme(button)
-	button.add_theme_stylebox_override("normal", TownUiTheme.button_hover() if is_selected else TownUiTheme.button_normal())
+	if is_selected:
+		var sel_style := TownUiTheme.button_accent()
+		sel_style.border_width_left = 3
+		sel_style.border_color = TownUiTheme.ACCENT_AMBER
+		button.add_theme_stylebox_override("normal", sel_style)
+		button.add_theme_stylebox_override("hover", sel_style)
+	else:
+		button.add_theme_stylebox_override("normal", TownUiTheme.button_normal())
+		button.add_theme_stylebox_override("hover", TownUiTheme.button_hover())
 	var focus := TownUiTheme.button_hover()
 	focus.draw_center = false
 	focus.set_border_width_all(2)
@@ -862,6 +750,7 @@ func _add_construction_info() -> void:
 	add_child(_construction_info)
 	_menu_surface.visibility_changed.connect(_update_construction_info_visibility)
 	_save_slots_panel.visibility_changed.connect(_update_construction_info_visibility)
+	_game_options_panel.visibility_changed.connect(_update_construction_info_visibility)
 	
 	var margin := MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -904,7 +793,7 @@ func _finalize_bottom_panel_visuals() -> void:
 
 
 func _center_layout_root_pivots() -> void:
-	for root: Control in [_title_plaque, _top_resource_board, _minimap_surface, _auto_gather_button, _shortcut_button, _menu_surface, _inspection_panel, $HintPanel, $BottomPanel]:
+	for root: Control in [_title_plaque, _top_resource_board, _minimap_surface, _shortcut_button, _menu_surface, _inspection_panel, $HintPanel, $BottomPanel]:
 		if root == null: continue
 		# Preserve the authored rect while changing the scale origin used by the layout editor.
 		var authored_position := root.global_position
@@ -934,21 +823,7 @@ func _apply_compact_root_defaults() -> void:
 		viewport_size.x - safe_margin - TownUiTheme.MINIMAP_SIZE.x * MINIMAP_DEFAULT_SCALE * layout_scale,
 		safe_margin + TownUiTheme.TOP_RESOURCE_SIZE.y * TOP_RESOURCE_DEFAULT_SCALE * layout_scale + TownUiTheme.GAP_MEDIUM * layout_scale,
 	))
-	_auto_gather_button.scale = Vector2.ONE * layout_scale
-	_set_root_rect_position(_auto_gather_button, Vector2(
-		_minimap_surface.get_global_rect().position.x,
-		_top_resource_board.get_global_rect().end.y - _auto_gather_button.size.y * layout_scale,
-	))
-	_shortcut_button.scale = Vector2.ONE * SHORTCUT_DEFAULT_SCALE * layout_scale
-	_set_root_rect_position(_shortcut_button, Vector2(
-		viewport_size.x - safe_margin - TownUiTheme.SHORTCUT_SIZE.x * SHORTCUT_DEFAULT_SCALE * layout_scale,
-		_minimap_surface.get_global_rect().end.y + TownUiTheme.GAP_MEDIUM * layout_scale,
-	))
-	_menu_surface.scale = Vector2.ONE * SHORTCUT_DEFAULT_SCALE * layout_scale
-	_set_root_rect_position(_menu_surface, Vector2(
-		viewport_size.x - safe_margin - _menu_surface.size.x * SHORTCUT_DEFAULT_SCALE * layout_scale,
-		_minimap_surface.get_global_rect().position.y,
-	))
+	_layout_settings(viewport_size, layout_scale, safe_margin)
 	_inspection_panel.scale = Vector2.ONE * layout_scale
 	_set_root_rect_position(_inspection_panel, Vector2(safe_margin, 216.0 * layout_scale))
 	var inspection_rect := _inspection_panel.get_global_rect()
@@ -971,6 +846,34 @@ func _apply_compact_root_defaults() -> void:
 	assert(hint_panel.get_global_rect().end.y <= ($BottomPanel as Control).get_global_rect().position.y)
 	_refresh_compact_visibility()
 	_layout_town_progress()
+
+
+## Narrow windows keep a touch-sized settings entry and fit the six menu actions together.
+func _layout_settings(viewport_size: Vector2, layout_scale: float, safe_margin: float) -> void:
+	_settings_are_compact = _uses_compact_settings()
+	var scale_factor := SHORTCUT_DEFAULT_SCALE * layout_scale
+	var button_top := _minimap_surface.get_global_rect().end.y + TownUiTheme.GAP_MEDIUM * layout_scale
+	var button_right := viewport_size.x - safe_margin
+	var menu_top := _minimap_surface.get_global_rect().position.y
+	if _settings_are_compact:
+		var canvas_scale := get_viewport().get_final_transform().get_scale().abs()
+		scale_factor = minf(1.0 / canvas_scale.x, (viewport_size.x - 2.0 * safe_margin) / _menu_surface.size.x)
+		button_top = safe_margin
+		if viewport_size.x > 900.0:
+			button_right = _top_resource_board.get_global_rect().position.x - TownUiTheme.GAP_MEDIUM / canvas_scale.x
+		menu_top = button_top + TownUiTheme.SHORTCUT_SIZE.y * scale_factor + TownUiTheme.GAP_MEDIUM / canvas_scale.y
+	_shortcut_button.scale = Vector2.ONE * scale_factor
+	_set_root_rect_position(_shortcut_button, Vector2(button_right - _shortcut_button.size.x * scale_factor, button_top))
+	if _settings_are_compact:
+		scale_factor = minf(scale_factor, (viewport_size.y - menu_top - safe_margin) / _menu_surface.size.y)
+	_menu_surface.scale = Vector2.ONE * scale_factor
+	_set_root_rect_position(_menu_surface, Vector2(viewport_size.x - safe_margin - _menu_surface.size.x * scale_factor, menu_top))
+
+
+## The production game stretches a 1980-wide canvas even in a small desktop window.
+func _uses_compact_settings() -> bool:
+	var viewport := get_viewport()
+	return viewport.get_visible_rect().size.x * minf(1.0, viewport.get_final_transform().get_scale().x) <= 900.0
 
 
 func _set_root_rect_position(root: Control, desired_top_left: Vector2) -> void:
@@ -1016,6 +919,9 @@ func _layout_worker_monitor() -> void:
 	if viewport_rect.end.x - panel_size.x * preferred_scale < tray.end.x:
 		bottom = tray.position.y - gap
 	var top := _music_player.get_global_rect().end.y + gap if _minimap_surface.visible or _menu_surface.visible else viewport_rect.position.y
+	if _settings_are_compact:
+		var menu_or_button := _menu_surface if _menu_surface.visible else _shortcut_button
+		top = menu_or_button.get_global_rect().end.y + gap
 	var fit := minf(preferred_scale, maxf(0.0, (bottom - top) / panel_size.y))
 	_monitor_surface.visible = fit > 0.0
 	if fit > 0.0:
@@ -1076,8 +982,6 @@ func _register_layout_roots() -> void:
 	_layout_editor.register_root("SettingsEntry", _shortcut_button)
 	_layout_music_player()
 	_layout_editor.register_root("MusicPlayer", _music_player)
-	if _auto_gather_button:
-		_layout_editor.register_root("AutoGatherToggle", _auto_gather_button)
 	_layout_editor.register_root("ShortcutMenuOverlay", _menu_surface)
 	_layout_editor.register_root("InspectionPanel", _inspection_panel)
 	_layout_editor.register_root("HintPanel", $HintPanel)
@@ -1090,8 +994,9 @@ func _refresh_compact_visibility() -> void:
 	var narrow := get_viewport().get_visible_rect().size.x <= 900.0
 	_top_resource_board.visible = not narrow
 	_minimap_surface.visible = not narrow and not _menu_surface.visible
-	_shortcut_button.visible = not narrow
-	_auto_gather_button.visible = not narrow
+	if _uses_compact_settings() or _settings_are_compact:
+		var layout_scale := _layout_scale()
+		_layout_settings(get_viewport().get_visible_rect().size, layout_scale, HUD_BASE_SAFE_MARGIN * layout_scale)
 	_inspection_panel.set_compact_hidden(narrow)
 	($HintPanel as Control).visible = not narrow
 	_layout_music_player()
@@ -1114,11 +1019,11 @@ func _make_resource_icon(res_key: String) -> TextureRect:
 	var icon := TextureRect.new()
 	var config: Dictionary = RESOURCE_BAR_CONFIG.get(res_key, {})
 	var icon_filename: String = str(config.get("icon", "resource-icon-%s.png" % res_key.replace("_", "-")))
-	var res_name: String = str(config.get("name", res_key))
+	var res_name: String = "木板" if res_key == "plank" else str(config.get("name", res_key))
 	
-	var texture := _load_ui_texture(icon_filename)
-	if texture == null:
-		texture = load("res://assets/ui/processed/resource-icon-%s.png" % res_key.replace("_", "-")) as Texture2D
+	var texture := PanelAssets.resourceIcon(res_key) if res_key == "plank" else _load_ui_texture(icon_filename)
+	if texture == null and res_key != "plank":
+		texture = PanelAssets.resourceIcon(res_key, false)
 	
 	icon.texture = texture
 	icon.custom_minimum_size = Vector2(18.0, 18.0)
@@ -1184,6 +1089,9 @@ func show_build_card_tooltip(definition: Dictionary, anchor: Control) -> void:
 			_tooltip_cost_row.add_child(icon)
 			var amount_label := Label.new()
 			amount_label.text = str(int(cost_dict[res_key]))
+			if res_key == "plank" and icon.texture == null:
+				icon.hide()
+				amount_label.text = "木板 %s" % amount_label.text
 			amount_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			TownUiTheme.apply_label(amount_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
 			_tooltip_cost_row.add_child(amount_label)
@@ -1284,10 +1192,14 @@ func show_construction_info(definition: Dictionary, footprint: Vector2i, _is_val
 		else:
 			for res_key in cost_dict:
 				var amount: int = int(cost_dict[res_key])
-				cost_row.add_child(_make_resource_icon(str(res_key)))
+				var cost_icon := _make_resource_icon(str(res_key))
+				cost_row.add_child(cost_icon)
 				var val_label := Label.new()
 				val_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				val_label.text = " %d  " % amount
+				if res_key == "plank" and cost_icon.texture == null:
+					cost_icon.hide()
+					val_label.text = " 木板 %d  " % amount
 				TownUiTheme.apply_label(val_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
 				cost_row.add_child(val_label)
 				
@@ -1409,14 +1321,14 @@ func show_construction_info(definition: Dictionary, footprint: Vector2i, _is_val
 
 
 func hide_construction_info() -> void:
-	_last_construction_info_signature = ""
+	# 保留已生成的内容，同建筑再次提起只恢复显示。
 	_construction_info_requested = false
 	_update_construction_info_visibility()
 
 
 ## Keep tracking the preview while a dialog is open so closing it shows the current state.
 func _update_construction_info_visibility() -> void:
-	_construction_info.visible = _construction_info_requested and not _menu_surface.visible and not _save_slots_panel.visible
+	_construction_info.visible = _construction_info_requested and not _menu_surface.visible and not _save_slots_panel.visible and not _game_options_panel.visible
 
 
 ## 将带时间戳的消息追加进左下角滚动历史列表，并同步更新底部单行状态提示
@@ -1588,12 +1500,15 @@ func _panel_surface(surface_name: String, panel_id: String) -> Control:
 	surface.mouse_force_pass_scroll_events = false
 	var artwork := TextureRect.new()
 	artwork.name = "Artwork"
-	artwork.texture = PanelAssets.texture(panel_id)
+	artwork.texture = null
 	artwork.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	artwork.set_anchors_preset(Control.PRESET_FULL_RECT)
 	artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	artwork.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	artwork.draw.connect(func() -> void:
+		TownUiTheme.draw_industrial_frame(artwork, Rect2(Vector2.ZERO, artwork.size))
+	)
 	surface.add_child(artwork)
 	var content := MarginContainer.new()
 	content.name = "Content"
@@ -1619,60 +1534,25 @@ func _apply_fixed_panel(panel: PanelContainer, panel_id: String) -> void:
 	spacing.content_margin_bottom = insets.w
 	panel.add_theme_stylebox_override("panel", spacing)
 	panel.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var artwork := PanelAssets.texture(panel_id)
 	panel.draw.connect(func() -> void:
-		panel.draw_texture(artwork, (panel.size - artwork.get_size()) * 0.5)
+		TownUiTheme.draw_industrial_frame(panel, Rect2(Vector2.ZERO, panel.size))
 	)
 
 
-func _native_texture_style(file_name: String, fallback: StyleBoxFlat) -> StyleBox:
-	var texture := _load_ui_texture(file_name)
-	if not texture:
-		return fallback
-	var style := StyleBoxTexture.new()
-	style.texture = texture
-	style.texture_margin_left = 12
-	style.texture_margin_top = 12
-	style.texture_margin_right = 12
-	style.texture_margin_bottom = 12
-	style.content_margin_left = 10
-	style.content_margin_top = 6
-	style.content_margin_right = 10
-	style.content_margin_bottom = 6
-	return style
+func _native_texture_style(_file_name: String, fallback: StyleBoxFlat) -> StyleBox:
+	return fallback
 
 
 func _apply_dialog_button(button: Button) -> void:
 	TownUiTheme.apply_button_theme(button)
-	var insets := PanelAssets.insets(ACTION_PANEL_ID)
-	var style := StyleBoxTexture.new()
-	style.texture = PanelAssets.texture(ACTION_PANEL_ID)
-	style.content_margin_left = insets.x
-	style.content_margin_top = insets.y
-	style.content_margin_right = insets.z
-	style.content_margin_bottom = insets.w
 	button.custom_minimum_size = PanelAssets.size(ACTION_PANEL_ID)
-	button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	button.add_theme_stylebox_override("normal", style)
-	var hover := style.duplicate() as StyleBoxTexture
-	hover.modulate_color = Color(1.16, 1.12, 1.04)
-	button.add_theme_stylebox_override("hover", hover)
-	var pressed := style.duplicate() as StyleBoxTexture
-	pressed.modulate_color = Color(0.84, 0.82, 0.78)
-	button.add_theme_stylebox_override("pressed", pressed)
-	var focus := TownUiTheme.button_hover()
-	focus.draw_center = false
-	button.add_theme_stylebox_override("focus", focus)
+	_attach_press_feedback(button)
 
 
-func _apply_native_button_art(button: Button, file_name: String, source_size: Vector2) -> void:
+func _apply_native_button_art(button: Button, _file_name: String, source_size: Vector2) -> void:
 	button.custom_minimum_size = source_size
 	button.clip_contents = true
-	TownUiTheme.apply_text_style(button, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
-	button.add_theme_stylebox_override("normal", _native_texture_style(file_name, TownUiTheme.button_normal()))
-	button.add_theme_stylebox_override("hover", _native_texture_style(file_name, TownUiTheme.button_hover()))
-	button.add_theme_stylebox_override("pressed", TownUiTheme.button_pressed())
-	button.add_theme_stylebox_override("focus", TownUiTheme.button_hover())
+	TownUiTheme.apply_button_theme(button)
 	_attach_press_feedback(button)
 
 

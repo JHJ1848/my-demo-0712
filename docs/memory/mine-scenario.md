@@ -39,6 +39,13 @@
 - 维护矿区独占建筑与资源的场景布置、归属和挂载约定。
 - 为其他专题提供稳定的场景节点、空间边界和逻辑资源标识交接信息。
 
+## 木石开局矿井贴图
+
+- `src/world/foundation_art.gd` 按 `stone_mining`、`iron_mining`、`coal_mining` 读取 `assets/processed/mine/foundation/` 下的 `stone-mine.png`、`iron-mine.png`、`coal-mine.png`。未指定配方时使用石矿图。
+- 三图与基础空车版 `assets/processed/main/building/item-011.png` 均基于全新高清透明母图 `assets/source/main/building/underground-mine.png`（1014 × 938 RGBA，原图归档于 `underground-mine-raw.jpg`，井架内部镂空与白边已彻底清理）合成烘焙；矿料取自 `assets/source/ui/` 下的 `resource-icon-stone.png`、`resource-icon-iron-ore.png`、`resource-icon-coal.png`，在高清母图车斗内完成前框遮挡合成后统一降采样。可用 `python tools/compose-foundation-mine-sprites.py` 重新烘焙。
+- 四图均为 320 × 296 px 的 RGBA（2× 清晰度，适配相机 `max_zoom = 2.0`），共享透明轮廓和底部脚点。5 × 5 格在 1 倍镜头下投影宽 160 px。`assets/processed/manifest.json` 已为三矿种图与 `item-011.png` 登记 `display_px: [160, 148]`、实际 PNG 哈希和 Mipmap 要求（缩放审计 `scale = 0.50`，OK）。
+- 项目忽略本地 `.import` 和 `.godot/`。在新工作区开发或导出前，从仓库根运行 `python tools/import-foundation-mine-textures.py`。引擎路径不同时可加 `--godot <控制台执行文件>`。命令只导入这三张图；`item-011.png` 与建造栏缩略图随常规无头导入更新。已在 Godot 4.7.1 RC1 完成重导入与无头加载核验。
+
 ## 与 static-assets/core-building-loop 的交接边界
 
 - `static-assets` 负责源素材、导入产物、逻辑资源 ID、动画定义和授权元数据；本专题只消费其稳定资源契约，不替代资源清单、导入规则或授权记录。

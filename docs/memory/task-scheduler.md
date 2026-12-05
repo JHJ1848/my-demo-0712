@@ -2,65 +2,42 @@
 
 ## Owner
 
-`game-任务队列` owns 工人任务队列（TaskScheduler）、派遣节流、自动分配闸门条件的决策与变更记录。
-边界交接：工位注册与生产结算归 `game-核心流程`（core-building-loop.md）；道路涌现归 `game-道路`（road-system.md）；自动采集标记的库存滞回参数归 `game-游戏数值机制`（game-numbers.md）。
+`game-任务队列` 负责工人派工、工位认领、逐件采集、实物运输和移动步态。Main 注册资源点、工地与生产工位，经济层维护各处库存并发布稀缺度，道路系统提供脚下成熟度。
 
-## 架构总览（2026-11-12 更新）
+## 当前派工方式
 
-工人任务系统是**字典队列 + 脏标记节流轮询**，不是纯信号驱动，main.gd 不持有任何任务队列：
+工人管理器每 0.5 个模拟秒复核现场。标记、工地登记、工位变更和任务完成会唤醒派工。空手且可派的工人通过 `_collect_jobs`、`_eligible_job` 和 `TaskScheduler.choose_candidate` 从同一批采集、加工、建造和运输候选中选择一项。确认已有工位也复用这些入口。持货者先交付。加工以工人实际到岗、厂内原料齐备为条件，一次生产周期结束后才重新参与派工。
 
-- `src/world/task_scheduler.gd`（`class_name TaskScheduler`，RefCounted）
-  - `_tasks: Dictionary`，task_id → `{id, type, target_id, max_workers, assigned_workers[], extra, queued_at}`（task_scheduler.gd:12、:29-39）。
-  - task_id 语义化且**天然去重**：`supply_<kitchen>`、`gather_<node>`、`construct_<placement>`，同 id 重复 `queue_task` 不入队（:30）。
-  - `assign_tasks` 按策略排队，每个工人接受一项任务。试派失败会释放当前认领，当前轮继续派下一个可用任务。`0` 暂停，只有 `gather` 可以用 `-1` 表示无限名额。
-  - 策略可插拔：`STRATEGY_PRIORITY`（默认）/ `STRATEGY_RANDOM`（:4-26）。
-- `src/world/task_strategy_priority.gd`：优先级 supply=1 > construct_build=2 > construct_haul=3 > gather=4。采集按实时库存缺口从大到小、现存库存从低到高、到基地的曼哈顿距离从近到远、节点 ID 排序。其他类型同级按 `queued_at` FIFO。
-- `src/world/worker_manager.gd`：
-  - 派遣泵：外部调用 `mark_dispatch_pending()` 置脏。每 `DISPATCH_INTERVAL = 0.5s` 复评待建工地、队列和缺粮厨房。
-  - 动态调速：每轮按建造状态改写任务 `type`/`max_workers`——材料齐转 `construct_build`、无材料需求 `max_workers=0` 暂停派人（:1128-1140）；清理标记已消失的 gather 任务（:1104-1107）。
-  - 认领登记簿：`_kitchen_tasks` / `_claimed_fruit_trees` / `_claimed_resource_nodes` / `_claimed_construction_sites` / `_claimed_material_haulers`（:25-30），释放与认领对称。
-  - 工位补位**不走任务队列**：`_refresh_assignments()`（:636-684）独立即时补位，每帧 `_sync_all_worksite_presence()` 扫描回写 `assigned_workers`（:386-398）。
-- `src/world/auto_gather_coordinator.gd` 通过 `ResourceNodeService` 为每个稀缺种类选择最近有余量的资源点。同距按节点 ID 排序。默认库存 `<30` 开始、`>=120` 停止，手动标记可与自动标记同时存在。两种标记都通过同一条派工流程且每点不限人数。
-- 修路**无任务**：踩踏流量涌现，`RoadTrafficTracker` 60s 窗口 ≥10 次成路（road-system.md 为准）。
+- 默认采集、加工、建造和运输权重分别为 1、2、3 和 2.5。实际可走路线每 12 格权重减半，搬运包含到来源和到目的地两段。续作默认加 60%。目标资源偏好乘以 `1 + 3 × pressure`。工人从经济层已发布的 `get_scarcity_snapshot()` 读取小数压力，等待时间提高权重，已有认领降低权重。测试可用 `set_dispatch_seed` 重放。
+- 工位需要可达的空闲站位。采集按剩余件数和已认领工人背包剩余容量派人。工地材料齐后派施工工人。原料与成品的取送订单均来自 `Economy.get_logistics_jobs()`。计算可领件数时，在来源的 `available` 扣除未取货量，在目的地的 `needed` 扣除全部待到货量。广场、注册仓库、生产建筑、升级住宅和负编号散料堆使用各自的实际取送位置。
+- 先复核在途运单，再向空闲工人派单。去取货的工人可将订单补足至 20 件。新单按扣除两端预约后的余量和经济层的 `batch_ready`、`batch_min_amount` 判断。普通补料或成品低于批量时，余量连续稳定 8 个模拟秒便放行。已能开单但广场供给不足时，新单留 1 秒合并来货。能满足当趟实际缺口的急单和尾单直接派发。
+- 工人在广场入口进入 `loading_at_plaza`，按“实际件数 ÷ 20”个模拟秒装货。此阶段只占预约。存档记录 `loading_elapsed`，读档续用剩余时间。完成取货后一次扣库、入包，并发出一次 `plaza_material_picked(at, amount, capacity)`。装货等待帧直接返回，沿用派工轮次复核数量，实际出库当帧再核对实时供需。
+- 手动标记与内置自动采集共享采集状态。默认每 0.25 秒从资源点取一件，保留不足一件的模拟时间。同一帧可完成多个逐件事件。果树直供厨房也逐件采，已认领的果实与送往同一厨房的原料共用待到货量。采集期间使用待机姿势。
+- 每件自然采出物通过 `register_collected_cargo` 计入全镇实物和收入。已有物资只在来源取货点调用 `take_logistics_goods`，到目的地才调用 `put_logistics_goods`。取消标记后已采出的货物继续送达。目的地拆除后载货工人改走广场，暂时断路时保留背包。
+- `export_worker_logistics` 与 `restore_worker_logistics` 随工人记录保存、恢复尚未提货的预约与在途货物，包括数量、来源、目的地及可序列化的端点坐标。保存中途采集的背包后，恢复时先完成交付。旧档由 Main 用 `register_carried_goods` 补一次期初在途余额，再用 `restore_marked_delivery` 恢复返程。恢复本身不产生收入。
+- 移动速度沿用出发格的成熟度倍率。动画按精灵实际脚下路面判断，默认连续进入两个相邻且成熟度至少为 0.5 的格子才跑，离开合格路面切回走，站定清空连续格计数并播放待机。步相按实际位移推进。走 80 像素推进 14 帧，跑 160 像素推进 105 帧，均为素材原速的 1.75 倍。工人走跑均静音，闲聊与广场装货各自保留空间音效。
+- HUD 可用 `get_worker_ids()` 与 `get_worker_snapshot(worker_id, false)` 读取载货、任务、目标和实际到岗情况。`false` 省略路线复制。
+- 工人与派工共用 `BuildGrid.find_worker_path` 的四邻接导航图。进入道路花 1，进入空地花 8。建筑、道路放置和移除同步更新占地与路线版本。查询先检查起点能否走出，再从终点倒查，断路时双向缓存不可达结果。取消标记仍按活跃任务撤销认领。
 
-## 限制自动分配的闸门条件
-
-改任务分配行为前先核对这份清单（全部位于 worker_manager.gd，除注明外）：
-
-1. 派遣节流：脏标记 + 0.5s 轮询（:281-284）。
-2. 空闲判定（候选池）：`worksite_id == -1` ∧ 非拖拽 ∧ `task_state == "worksite"` ∧ 无 cargo（:1142-1146）。
-3. 岗位上限：补位不超过 `required_workers`（:670-672）；手动指派同限（:1074-1075）。
-4. 岗位冷却：停产建筑白站 10s 自行离岗，该工位 15s 自动分配冷却（:294-303、:673-674）。
-5. 入口可达性：入口格不可走则零分配，不绕路（:659-661，规则见 emergent-town-simulation.md）。
-6. 任务并发上限：每厨房供果 1、每工地施工/运料 2、每个采集点无限名额。断料、不可达冷却等情况仍用 `max_workers=0` 暂停。
-7. 材料冷却：取料失败 3s `_construction_material_cooldowns`（:886、:1195-1197）。
-8. 厨房去重：`_kitchen_tasks` 占位锁，一厨房一条供给任务（:253-256）。
-9. 距离过滤：仅厨房果树有 `FRUIT_SEARCH_RANGE_CELLS = 48` 半径（:9、:1161），找不到即取消防死循环；标记资源走最近可用节点，无硬上限。
-10. 任务存活校验：标记消失/provider 失效/建造停止的任务每轮清理或取消（:1104-1126）。
-11. 产出饱和滞回（2026-08-02 新增）：任一产出资源库存 >= `PRODUCTION_SATURATION_HIGH`(120) 即饱和——工位停止自动补员、在岗工人白站 10s 自行离岗；库存 < `PRODUCTION_SATURATION_LOW`(30) 才恢复（`_update_resource_saturation` / `_is_output_saturated`）。补员顺序按"最稀缺产出库存"升序（`_scarcest_output_stock`），同级按 placement_id。手动派遣（preferred_worksite_id）不受饱和闸门限制。
-12. 缺料停产与防全员洗牌闸门（2026-11-08 新增）：非厨房建筑若缺少运行原料且全局仓库不足以支撑消耗，自动补员跳过该缺料工位；在岗工人站定入口后若遇缺料停产 3.0s 快速离岗回广场（气泡"缺少原料，先去干别的活咯。"），工位冷却 15s；`_refresh_assignments()` 优先保留已在岗且工位正常的工人，杜绝全局重排洗牌震荡；全局资源进账解除缺料时 0.5s 周期自动触发回填。
-13. 工地建材短缺与暂停派单闸门（2026-11-08 新增）：工地在材料未齐时，若仓库无任何所需建材或在冷却期，`t["max_workers"] = 0` 暂停派搬运工，把工人槽位让给采集砍树；取货点统一为广场中心，原地取料为空立即设 3s 冷却并退出，杜绝原地刷单；建材入库后 0.5s 周期复评自动恢复搬运派单。
-14. 不可达目标冷却：寻路失败立即释放认领，并暂停该任务 5s。同轮其他工人跳过该任务，当前工人继续尝试下一任务，冷却结束后按任务类型恢复名额。
-15. 建筑四周外圈完整入口遍历（2026-11-08 新增）：`get_construction_entry_cell` 顺时针遍历四周完整紧邻外圈，优先返回可行走格，杜绝角点不可走导致的假不可达。
-16. 食物 `<30` 时，已完工且入口可达的厨房优先填补正常岗位。先用空闲工人，仍有空缺时才从产出库存较高的普通工位借人，跳过拖拽、显式岗位偏好和携货人员。缺果时保留低粮厨房工位。没有空闲工人时，厨房最多派一名本岗厨工取果并返岗，供料沿用厨房输入库存。
-
-## Main 与 HUD 接入
-
-main.gd 只做事件入口与服务回调，无队列数据结构：
-
-- 事件驱动（main.gd 主动调 WorkerManager）：`mark_dispatch_pending()`、`add_construction_task`（放置 :2056 / 读档 :1043）、`cancel_marked_resource_task`、`assign_worker_to_worksite`（拖放 :562）、`refresh_assignments`、`request_kitchen_supply`（:756）。
-- 拉取式服务（WorkerManager 调 main.gd）：`find_nearest_marked_resource`、`harvest_marked_resource`、`find_nearest_fruit_tree`、`get_construction_status`（:2224）、`pickup_construction_material`（:2269）、`deliver_construction_material`、`refund_construction_material`、`advance_building_construction`。
-- 手动标记不受库存滞回影响：只有 `gather_mark_auto=true` 的标记会被自动取消（main.gd:1726）。
-- 持久化约定：任务/运输状态**不持久化**，读档统一归为空闲（main.gd:996 注释）；存档恢复时对 `is_constructing` 建筑重新 `add_construction_task`。
-- Main 创建并连接 `AutoGatherCoordinator` 后调用 `WorkerManager.set_auto_gather_coordinator(coordinator: AutoGatherCoordinator)`，派工由此读取 `get_stock_target(resource_key: String) -> int`。没有绑定时按实时库存、距离、ID 排序。
-- `AutoGatherCoordinator.is_enabled() -> bool` 读取当前开关。`set_required_stock(goals: Dictionary) -> void` 整体替换现有资源键的建材最低库存目标。触发点为 `max(30, goal)`，停止点为 `max(120, goal)`，传 `{}` 恢复原阈值。相同目标重复设置无需重评。
-- 读档先恢复注册表和经济，读取已保存的自动采集开关后调用 `set_enabled(...)`，再对恢复后的经济库存调用首次 `apply_snapshot(snapshot)`。开启时首次快照把已有自动标记纳入滞回，在上限及以上的标记立即撤掉。关闭时首次快照清掉加载后才出现的旧自动标记，已有手动标记继续有效。运行期间关闭或达到上限后，已采出的在途货物照常入库。
-- HUD 可以用 `WorkerManager.get_worker_ids() -> Array` 依登记顺序枚举，再用 `get_worker_snapshot(worker_id: String, include_route: bool = true) -> Dictionary`。每次刷新传 `false` 避免复制路线。读取 `task_state`、`target_cell`、`resource_node_id`、`kitchen_id`、`construction_placement_id`、`worksite_id` 和 `at_worksite` 可区分临时任务、前往岗位、实际到岗和闲置。
+跨专题的配置键、稀缺度与物流接口见[资源物流与调度约定](../change/core-building-loop/2026-12-02_资源物流与调度约定.md)。
 
 ## 优化 / 改动记录
 
 按时间倒序追加，每条记：改动点、文件:行号、验证证据（smoke 脚本 / 截图 / 退出码）。
 
+- （2026-12-02）修复交互后派工的多秒停顿。种子 1、11 人、第二栋住宅落下时，原 GDScript 堆对多个候选反复搜索，第三帧实测 2605.613 ms。`worker_navigation_grid.gd` 使用原生 AStarGrid2D 搜索，以横纵轴的道路分布计算代价下界；`worker_manager.gd` 用外围格距离下界裁去无法获选的查询。原 `profile_building_actions.gd` 在隔离用户目录连跑三次，第三帧为 6.767、5.811、5.678 ms。所有操作各观察三帧，跨三轮峰值 9.680 ms，搬迁峰值 8.694 ms，取消标记峰值 2.625 ms。额外铺一格道路后，住宅第三帧三轮为 7.186–10.208 ms。
+- （同次验证）`profile_worker_routes.gd` 的 70/110/140 步首次寻路由 59.701/153.859/257.014 ms 降到 0.065/0.097/0.106 ms。四面封闭目标由 844.699 ms 降到 0.019 ms，打开一侧后路线恢复为 136 步。另测双向道路绕行、覆盖起点、先恢复占地再首查，以及 300 次固定种子混合地图采样，与原生保守估价的最低通行代价一致。调度、采集、物流、建造、站位、存读档和步态共 13 组烟测，754 条通过。引擎参数和进入格权重见只读官方文档 `classes/class_astargrid2d.rst`。
+
+- （2026-12-02）移除工人走跑的脚步声。原声来自 `worker_manager.gd` 的接地帧信号，经 Main 连到 `worker-sounds.gd`；道路落成仅登记和保存。已移除接地帧计算、信号、两段脚步音的预载及四个专用播放器。男女各四组方向的行走 PNG 每组均有 9 张不同像素帧。按[美术帧率约定](../rule/prerender-camera-light.md)，原速为 8 FPS，实测正式男女工人各走 80 像素均顺序推进 14 帧，倍率已达 1.75。`smoke_worker_idle_animation.gd` 173 项通过，含闲聊和装料分别触发自己的播放器。另跑 `smoke_worker_speed.gd`、`smoke_emerging_road_gait.gd`、`verify-worker-run.gd`、`smoke_unit_gather_and_haul.gd`，五组隔离无窗口回归均退出 0。同期 MCP 的 9090 端口已占用，烟测通过本地场景直接执行。
+
+- （2026-12-02）修复已有运单只缩不增，以及在途补货期间重复派小单。四人处理增长至 20 木的同一订单，实际载量由 1、1、1、1、16 变为单趟 20。五人给一座锯木厂供料 60 秒，最终 11 趟各 10 木。`worker_manager.gd:273` 按到仓后的模拟时间装货，`worker_manager.gd:1576` 跟踪扣预约后的尾量。`smoke_unit_gather_and_haul.gd` 98 项通过，覆盖 23 件分成 20+3、装货中读档、音效事件计数、低帧率抵达和停产尾货。`smoke_foundation_loop.gd` 207 项通过，含矿井停止生产后运回 2 石及后续配方切换。
+
+- （2026-12-02）采集、加工、施工和搬运共用比例派工。入口见 `worker_manager.gd:1662`，权重和抽样见 `task_scheduler.gd:17`。用同一种子抽取 12,000 次，四类分别获选 1,348、2,856、4,314 和 3,482 次。`smoke_weighted_dispatch.gd` 的 16 项检查覆盖实际工位、阻断绕路、有效认领和同一显示档内的小数压力。
+- （2026-12-02）`worker_manager.gd:1158` 按采集时钟逐件入包，`worker_manager.gd:258` 在实际端点取送，`export_worker_logistics` 与 `restore_worker_logistics` 恢复预约和在途货。`smoke_unit_gather_and_haul.gd` 63 项通过，含两处各需 4 木时按 4+2 分配现有 6 木、分帧与合帧采集、断路后恢复配送、多种投入与产物、散料和拆除。`worker_manager.gd:720` 按脚下连续成熟路格切换步态。`smoke_emerging_road_gait.gd` 7 项与 `smoke_worker_speed.gd` 29 项通过，四档实测速度为 80、88、120、160 像素/秒，走跑步频保留 1.75 倍。上述四组及基础搬运、工位、厨房、标记采集和双外观跑步等七组回归均使用 Godot 4.7.1 RC1、独立用户目录和无窗口模式，退出码均为 0。
+
+- （2026-11-29）工人工作态移至目标贴图中心靠下 2/3 处（不站在路上）。在 `worker_manager.gd` 引入 `WORK_SPOT_VERTICAL_RATIO := 2.0 / 3.0` 与 `_building_sprite_cache` / `_decoration_sprite_cache`，新增 `_get_work_visual_spot`、`_compute_sprite_work_anchor` 与 `_update_resting_visual_position`。工人抵达入口并进入生产值守（worksite）、施工（constructing_building）、采集（gathering_marked_resource / gathering）或厨房卸货（unloading）工作态时，平滑移至目标贴图可见区域水平中心、垂直 2/3 处（距底边 1/3），多人同目标对称微分散防重叠，渲染深度设为 `target_sprite.z_index + 1`；离岗或非工作态平滑走回逻辑格中心并恢复 `_apply_worker_render_depth`。保持 `worker["cell"]`、寻路及道路流量契约 100% 不变，零 `get_image()` 回读。Gate 3 驳回后二次修复：①重构工位同行判定，按各自 `other_standing` 统计真实在岗同伴，彻底根除多人同工位重叠；②累加 `walk_animation_time` 并回写 `_workers` 字典，根除平滑移动时的滑步与动画卡帧；③路径耗尽分支重新获取最新 `worker` 字典并守卫路线长度，防止误处理刚启程工人，并在 `_compute_sprite_work_anchor` 增加 `texture == null` 守卫防崩溃。Godot 4.7.1 RC1 `--check-only` 验证 `worker_manager.gd` 与 `main.gd` 均零错误退出 0。
+- （2026-11-29）适配多格资源点（1×1 / 2×2 / 4×4）采集外围停靠。在 `worker_manager.gd:1567` 构造 `gather` 任务 `extra` 时解析并注入 `"footprint": node_footprint`（兼容数组 `[w, h]` 与缺省 `Vector2i.ONE`）；在 `_execute_task_assignment`（`:1673` 与 supply 分支 `:1655`）传入真实占格调用 `get_construction_entry_cell`，工人始终停靠在多格矩形四周相邻外围格，杜绝进入大树/大矿内部穿模。Godot 4.7.1 RC1 无头脚本解析与轻量调度回归退出码均为 0。
+- （2026-11-29）修复木石采集提前入账、共享入口堵塞与工位空缺不补员。关键逻辑见 `worker_manager.gd` 的 `_can_enter_cell`、`_retry_marked_deliveries`、`_unload_marked_resource`、`_fill_worksite_vacancies`。Godot 4.7.1 RC1 隔离 `%APPDATA%` 和 `%LOCALAPPDATA%`，无窗口运行 `tools/smoke_foundation_haul.gd`，原逻辑复现 8 项失败，修复后 28 项通过并退出 0。用实际寻路、经济与派工验证断路等待、入口迁移、多人采尽 45 石、库存触顶取消后交付剩余货物、恢复在途货物、施工和加工厂补员。测试隔离了 Main 的资源节点和施工回调。引擎自加载的 9090 端口报告已占用，定向测试仍完成。
 - （2026-11-12）修复厨房卸货完成时的认领泄漏。`worker_manager.gd` 的 `_process` 保留路线结束后的 `unloading` 状态，由 `_advance_kitchen_task` 在卸货计时到期后释放厨房与果树认领。旧烟测复现 11 项失败，其中夹具的厨房未完工、未等真实派工且写死单果产出。重建为两座完工并实际到岗的厨房，调用真实经济结算，等待 `SceneTree.process_frame` 驱动派工和移动，按调度结果捕获实际运果人，产出按当前配方断言。取消回树夹具保留正数余量，因为全采空会注销果树。独立 `%APPDATA%`、`%LOCALAPPDATA%` 下按序运行 Godot 4.7.1 RC1 三组，`smoke_kitchen_fruit_flow.gd`（`--fixed-fps 60`）34 项、`smoke_town_task_priority.gd` 24 项、`smoke_town_automation.gd` 44 项通过，均退出 0。厨房烟测仍打印基线已有的退出清理告警。
 - （2026-11-12）实现采集不限人数、库存缺口与基地距离排序、建材库存目标、旧自动标记校准、缺粮厨房优先补员与全员在岗时本岗供果。关键逻辑在 `worker_manager.gd` 的 `_staff_priority_kitchens`、`_run_task_scheduler`、`_pause_unreachable_task`，以及 `auto_gather_coordinator.gd` 的 `apply_snapshot` / `set_required_stock`。Godot 4.7.1 RC1 独立 `%APPDATA%`、`%LOCALAPPDATA%`，使用 `--headless --quit-after 240 --script` 跑 `smoke_marked_resource_collection.gd`、`smoke_town_task_priority.gd`、`smoke_worksite_saturation.gd`，三组断言均通过且退出 0。
   复跑定位：自动采集派工前，worker-1 至 worker-6 都已空手、`task_state=worksite`、`worksite_id=-1`。煤库存升越 120 触发工位刷新，解除夹具给其余四人设置的虚拟工位，实际派出了 10 人。六人夹具改为先移除其余工人及精灵。隔离用户目录下 `--quit-after 1800` 连跑三次，六人自动认领断言及全组均通过，退出码均为 0。引擎退出时仍打印对象与资源清理告警。
@@ -81,6 +58,4 @@ main.gd 只做事件入口与服务回调，无队列数据结构：
 
 - 标记资源点后每秒一次的卡顿，根因未确认（2026-08-01 记于 core-building-loop.md「工人视觉与空闲行为」节）。排查方向：0.5s 派遣泵 × `find_nearest_marked_resource` 全表扫描 × 每帧 `_sync_all_worksite_presence` 的叠加。
 - `_sync_all_worksite_presence()` 每帧全量扫描 `_workers`（worker_manager.gd:386-398），工人数增长后是已知潜在热点。
-- 任务队列不持久化是刻意约定；若未来需要在途任务存档恢复，需同步改 main.gd:996 约定与本篇记录。
 - 悬停拾取启动竞态（2026-08-02 观察）：场景首帧若鼠标悬停在角色精灵上，main.gd:3232 可能对尚未注册进 `_workers` 的精灵取快照报 `cell` 键错误。真实游戏中仅开局瞬间可能触发，尚未修复。
-- 采集不限人数时，同轮空闲工人可以全部认领排名第一的采集点。每轮根据库存重排，较低优先级的采集点等待新一轮可用工人。

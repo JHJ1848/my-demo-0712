@@ -61,9 +61,9 @@ CODE_DERIVATIONS: Dict[str, Tuple[List[int], str, str]] = {
         "footprint 10x10 -> (10+10)*16=320px宽等比",
     ),
     "assets/processed/main/building/lumberjack.png": (
-        [160, 107],
-        "src/main.gd:181,2507",
-        "footprint 5x5 -> (5+5)*16=160px宽等比",
+        [168, 143],
+        "src/main.gd:_anim_building_scale",
+        "5x5 投影宽 160px，乘加工厂比例 1.05",
     ),
     "assets/processed/main/building/building_anim.png": (
         [128, 96],
@@ -228,7 +228,7 @@ def load_manifest_display_map(manifest_path: Path) -> Dict[str, Tuple[List[int],
     with open(manifest_path, "r", encoding="utf-8") as f:
         data = json.load(f)
 
-    for item in data.get("items", []):
+    for item in data.get("items", []) + data.get("worker_animation_frames", []):
         out_rel = item.get("output", "").replace("\\", "/")
         if "display_px" in item and len(item["display_px"]) == 2:
             display_map[out_rel] = (item["display_px"], f"manifest.json (id={item.get('id', '')})")

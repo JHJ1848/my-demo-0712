@@ -26,7 +26,18 @@ static func size(id: String) -> Vector2:
 
 ## Both art tiers use the same saved definition and avatar indices as their world sprites.
 static func buildingThumbnail(definitionIndex: int, compact: bool = false) -> Texture2D:
-	return texture("%s%d.%s" % [BUILDING_PREFIX, definitionIndex, _variantName(compact)])
+	var entry := _entry("%s%d.%s" % [BUILDING_PREFIX, definitionIndex, _variantName(compact)])
+	if entry.is_empty():
+		return null
+	return load("res://" + entry["runtime_path"]) as Texture2D
+
+
+static func resourceIcon(resourceId: String, compact: bool = true) -> Texture2D:
+	var suffix := "-sm" if compact else ""
+	var path := "res://assets/ui/processed/resource-icon-%s%s.png" % [resourceId.replace("_", "-"), suffix]
+	if not ResourceLoader.exists(path, "Texture2D"):
+		return null
+	return load(path) as Texture2D
 
 
 static func categoryIcon(categoryKey: String, compact: bool = false) -> Texture2D:
@@ -51,4 +62,4 @@ static func _entry(id: String) -> Dictionary:
 					or logical_id.begins_with(BUILD_TRAY_PREFIX)
 					or logical_id.begins_with(PORTRAIT_PREFIX)):
 				_entries[logical_id] = item
-	return _entries[id]
+	return _entries.get(id, {})

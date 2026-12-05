@@ -30,7 +30,7 @@ func _ready() -> void:
 	_surface.get_node("Content").add_child(stack)
 	var heading := Label.new()
 	heading.text = title
-	TownUiTheme.apply_paper_label(heading, TownUiTheme.FONT_TITLE)
+	TownUiTheme.apply_label(heading, TownUiTheme.FONT_TITLE, TownUiTheme.TEXT_TITLE)
 	stack.add_child(heading)
 	for slot in range(1, 4):
 		_rows.append(_add_row(stack, slot))

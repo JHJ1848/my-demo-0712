@@ -14,6 +14,7 @@ artifacts/
 # Godot 导入缓存与生成侧车。
 .godot/
 *.import
+/assets/source/blender/**/*.blend[0-9]*
 
 # Python 与编辑器缓存。
 __pycache__/

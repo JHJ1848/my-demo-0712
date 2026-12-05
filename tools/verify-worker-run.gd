@@ -1,5 +1,6 @@
 extends SceneTree
 
+const SaveFixture := preload("res://tools/smoke_game_save.gd")
 const IDS := ["worker-1", "worker-2"]
 const STEP := 1.0 / 60.0
 const LENGTH := 13
@@ -12,6 +13,7 @@ func _initialize() -> void:
 
 ## 同一正式场景从独立存档读回两种外观，再验证连续路段；不会写入玩家存档位。
 func _verify() -> void:
+	node_added.connect(SaveFixture.silence_fixture_music)
 	var main = load("res://src/main.tscn").instantiate()
 	main.save_path = "user://worker-run-check-%d.json" % Time.get_ticks_usec()
 	root.add_child(main)
@@ -30,14 +32,14 @@ func _verify() -> void:
 	print("worker-road-run: ", "PASS" if passed else "FAIL")
 	current_scene.queue_free()
 	await process_frame
-	await process_frame
+	await create_timer(0.15).timeout
 	quit(0 if passed else 1)
 
 
 static func _standing_at_spawn(main) -> bool:
 	for id in IDS:
 		var sprite: Sprite2D = main._worker_manager._workers[id].sprite
-		if sprite.texture != sprite.get_meta("walk_frames_front")[0] or sprite.has_meta("idle_frames"):
+		if sprite.texture != sprite.get_meta("idle_frame"):
 			return false
 	return true
 
@@ -122,22 +124,22 @@ static func exercise(main, capture: bool) -> bool:
 		manager._process(STEP)
 		var first: Sprite2D = manager._workers[IDS[0]].sprite
 		var stage := "walk"
-		if first.texture is AtlasTexture:
+		if first.texture == first.get_meta("run_frame"):
 			stage = "run"
 			var col := int((first.texture as AtlasTexture).region.position.x / 72)
 			wrapped = wrapped or col < last_column
 			last_column = col
-		elif manager._workers[IDS[0]].task_state == "worksite":
+		elif first.texture == first.get_meta("idle_frame"):
 			stage = "stop"
 		for i in IDS.size():
 			var sprite: Sprite2D = manager._workers[IDS[i]].sprite
 			if stage == "run":
 				var frame := sprite.texture as AtlasTexture
-				if frame == null or int(frame.region.position.y / 84) != (1 if i == 0 else 5) or not sprite.offset.is_equal_approx(Vector2(0, -27.07)):
+				if frame != sprite.get_meta("run_frame") or int(frame.region.position.y / 84) != (1 if i == 0 else 5) or not sprite.offset.is_equal_approx(Vector2(0, -27.07)):
 					return false
-			elif sprite.texture is AtlasTexture or not sprite.offset.is_equal_approx(Vector2(0, -30.07)):
+			elif not sprite.offset.is_equal_approx(Vector2(0, -30.07)):
 				return false
-			elif stage == "stop" and not sprite.texture.resource_path.ends_with("/%s/001.png" % ("front" if i == 0 else "back")):
+			elif stage == "stop" and (sprite.texture != sprite.get_meta("idle_frame") or int((sprite.texture as AtlasTexture).region.position.y / 84) != (1 if i == 0 else 5)):
 				return false
 		if stages.is_empty() or stages.back() != stage:
 			stages.append(stage)
@@ -168,6 +170,8 @@ static func _check_distance_and_stop(main, start: Vector2i) -> bool:
 		var key := "run_animation_time" if road else "walk_animation_time"
 		for budget in [1.2, 12.5]:
 			sprite.position = origin
+			if road:
+				manager._can_run_on_cell(w, cell + Vector2i.LEFT)
 			w[key] = 0.0
 			while sprite.position != target:
 				manager._move_worker_toward(w, target, budget)
@@ -181,7 +185,7 @@ static func _check_distance_and_stop(main, start: Vector2i) -> bool:
 			manager._move_worker_toward(w, target, 100.0)
 			if not is_equal_approx(w[key], expected):
 				return false
-			if sprite.texture != sprite.get_meta("walk_frames_front")[0]:
+			if sprite.texture != sprite.get_meta("idle_frame"):
 				return false
 	return true
 
@@ -196,11 +200,11 @@ static func _check_blocked_and_worksite(main, start: Vector2i) -> bool:
 		w.sprite.position = main.grid.cell_to_world_center(road)
 		w.route = [road, road + Vector2i.RIGHT]
 		w.route_index = 1
-		w.last_move_direction = Vector2(-1, -1)
+		w.facing_row = 5
 	var before: Vector2 = second.sprite.position
 	var phase: float = second.run_animation_time
 	manager._process(STEP)
-	if before != second.sprite.position or phase != second.run_animation_time or second.sprite.texture != second.sprite.get_meta("walk_frames_back")[0]:
+	if before != second.sprite.position or phase != second.run_animation_time or second.sprite.texture != second.sprite.get_meta("idle_frame") or int(second.sprite.texture.region.position.y) != 5 * 84:
 		printerr("Blocked worker moved, changed phase or lost its heading")
 		return false
 	# 从道路靠近生产建筑、驻留，再从道路上的偏移位置归格。
@@ -212,19 +216,19 @@ static func _check_blocked_and_worksite(main, start: Vector2i) -> bool:
 	second.cell = road
 	second.worksite_standing_cell = road
 	manager._update_resting_visual_position(IDS[1], second, STEP)
-	if not second.sprite.texture is AtlasTexture or second.sprite.position == before:
-		printerr("Worksite approach did not use the road underneath the worker")
+	if second.sprite.texture in [second.sprite.get_meta("run_frame"), second.sprite.get_meta("idle_frame")] or second.sprite.position == before:
+		printerr("Approaching a worksite after a stop must walk on the first road cell")
 		return false
 	var spot: Dictionary = manager._get_work_visual_spot(IDS[1], second)
 	second.sprite.position = spot.position
 	manager._update_resting_visual_position(IDS[1], second, STEP)
-	if not second.sprite.texture.resource_path.ends_with("/001.png"):
+	if second.sprite.texture != second.sprite.get_meta("idle_frame"):
 		printerr("Stationary worksite worker: ", second.sprite.texture.resource_path)
 		return false
 	second.worksite_id = -1
 	second.sprite.position = before + Vector2(5, 0)
 	manager._update_resting_visual_position(IDS[1], second, STEP)
-	return second.sprite.texture is AtlasTexture
+	return second.sprite.texture not in [second.sprite.get_meta("idle_frame"), second.sprite.get_meta("run_frame")]
 
 
 static func _find_lanes(grid) -> Vector2i:

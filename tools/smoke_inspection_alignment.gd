@@ -26,9 +26,11 @@ func _run() -> void:
 	_expect((panel.get("_category_badge") as Label).horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER, "category badge is centered")
 	_expect((panel.get("_name_label") as Label).horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT, "name is left aligned beside the badge")
 	var long_rows := panel.get("_long_rows") as VBoxContainer
-	# 长贴纸按 keys 白名单渲染：rows 里有"占地"一张，"升级消耗"不在白名单内。
-	_expect(long_rows.get_child_count() == 1, "only whitelisted long rows render")
-	_expect((long_rows.get_child(0) as HBoxContainer).alignment == BoxContainer.ALIGNMENT_BEGIN, "footprint row is left aligned")
+	# 长行槽位按 STATUS_KEYS 白名单预留：有效字段渲染为 HBoxContainer，非白名单字段（如"升级消耗"）不渲染。
+	_expect(long_rows.get_child_count() == 3, "long rows allocate slots for STATUS_KEYS")
+	var footprint_row := long_rows.get_node_or_null("Field_占地") as HBoxContainer
+	_expect(footprint_row != null, "footprint row is rendered")
+	_expect(footprint_row.alignment == BoxContainer.ALIGNMENT_BEGIN, "footprint row is left aligned")
 	_check_all_stickers(panel, "kitchen")
 	_check_storage_grid(panel, 20, 3, "kitchen")
 	# 主广场快照覆盖任务要求必须完整显示的取值：不需要/运行中/10×10m/空存储网格。
@@ -73,9 +75,9 @@ func _check_storage_grid(panel: InspectionPanel, capacity: int, used: int, conte
 	var icon_cells := 0
 	for cell_index in range(grid.get_child_count()):
 		var cell := grid.get_child(cell_index) as Panel
-		if cell.has_node("Icon"):
+		var icon := cell.get_node_or_null("Icon") as TextureRect
+		if icon != null and icon.visible:
 			icon_cells += 1
-			var icon := cell.get_node("Icon") as TextureRect
 			_expect(icon.texture != null, "%s occupied cell %d resolves a bare resource icon" % [context, cell_index])
 			_expect(icon.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED, "%s cell %d icon is centered" % [context, cell_index])
 			_expect(cell_index < used, "%s items fill cells left-to-right from the first slot" % context)
@@ -87,50 +89,30 @@ func _find_storage_grid(panel: InspectionPanel) -> GridContainer:
 	return storage_box.find_child("StorageGrid", true, false) as GridContainer
 
 
-## 遍历短贴纸与长贴纸：文字必须落在撕边内侧，长贴纸宽度必须一致。
+## 遍历短行与长行：验证行内文本截断保护、tooltip 完整性及槽位高度。
 func _check_all_stickers(panel: InspectionPanel, context: String) -> void:
 	var rows_box := panel.get("_rows_box") as HBoxContainer
 	for column in rows_box.get_children():
-		for sticker in (column as VBoxContainer).get_children():
-			if sticker is OptionButton:
+		for slot in (column as VBoxContainer).get_children():
+			if slot is OptionButton:
 				continue
-			_check_sticker(sticker as Control, "%s short" % context)
+			_check_row_slot(slot as Control, "%s short" % context)
 	var long_rows := panel.get("_long_rows") as VBoxContainer
-	var long_width := -1.0
-	for wrapper in long_rows.get_children():
-		var sticker := (wrapper as HBoxContainer).get_child(0) as Control
-		if long_width < 0.0:
-			long_width = sticker.custom_minimum_size.x
-		_expect(sticker.custom_minimum_size.x == long_width, "%s long stickers share one width" % context)
-		_check_sticker(sticker, "%s long" % context)
+	for slot in long_rows.get_children():
+		_check_row_slot(slot as Control, "%s long" % context)
 
 
-func _check_sticker(sticker: Control, context: String) -> void:
-	var content := sticker.get_child(1) as HBoxContainer
-	# 可用内宽 = 贴纸宽 - 撕边内缩（offset_right 为负值）。
-	var inner_width := sticker.custom_minimum_size.x - content.offset_left + content.offset_right
-	var separation := content.get_theme_constant("separation")
-	var used := 0.0
-	for child_index in range(content.get_child_count()):
-		var child := content.get_child(child_index) as Control
-		var label := child as Label
-		if label == null:
-			used += child.custom_minimum_size.x
-		else:
-			used += maxf(child.custom_minimum_size.x, _text_width(label))
-		if child_index > 0:
-			used += separation
-	_expect(used <= inner_width, "%s sticker content fits inner width (%.1f <= %.1f, key=%s value=%s)" % [
-		context, used, inner_width, (content.get_child(1) as Label).text, (content.get_child(2) as Label).text,
-	])
-	var key_label := content.get_child(1) as Label
-	# 压缩键为 2 个汉字，键位最小宽度必须容得下 2 个当前字号的汉字。
-	_expect(key_label.custom_minimum_size.x >= 2.0 * key_label.get_theme_font_size("font_size"), "%s key width holds two CJK glyphs" % context)
-
-
-func _text_width(label: Label) -> float:
-	var font := label.get_theme_font("font")
-	return font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, label.get_theme_font_size("font_size")).x
+func _check_row_slot(slot: Control, context: String) -> void:
+	if not (slot is HBoxContainer):
+		return
+	var row := slot as HBoxContainer
+	_expect(row.custom_minimum_size.y >= 20.0, "%s row slot has standard height" % context)
+	var value_label: Label = null
+	for child in row.get_children():
+		if child is Label:
+			value_label = child
+	if value_label != null:
+		_expect(value_label.clip_text and value_label.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS, "%s value label has text overrun protection" % context)
 
 
 func _expect(condition: bool, message: String) -> void:

@@ -45,30 +45,36 @@ func _run() -> void:
 	var settings := hud.find_child("SettingsEntry", true, false) as Button
 	_expect(settings != null and settings.text == "设置", "right rail exposes a settings entry instead of backpack art")
 	var bottom := hud.find_child("BottomPanel", true, false) as Control
-	# 分类标签为竖排文字列：BuildTabs 面板内的 BuildTabRail 容纳五个带 Label 的按钮。
 	var tabs := hud.find_child("BuildTabs", true, false) as Panel
 	var rail := tabs.get_node("BuildTabRail") as VBoxContainer
-	_expect(rail != null and rail.get_child_count() == 5, "construction module contains five tabs")
-	var expected_tabs := ["基础", "生产", "存储", "贸易", "装饰"]
-	for index in expected_tabs.size():
-		var tab_label := (rail.get_child(index) as Button).get_node("Label") as Label
-		_expect(tab_label.text == expected_tabs[index], "tab %s is labelled" % expected_tabs[index])
-	for index in 4:
-		(rail.get_child(index) as Button).emit_signal("pressed")
-		await process_frame
-		_expect(main.get("_active_build_category") == expected_tabs[index], "%s tab switches the construction catalog" % expected_tabs[index])
+	var expected_tabs := ["基础", "生产"]
+	_expect(rail.get_child_count() == expected_tabs.size(), "construction module exposes the two foundation categories")
 	var item_bar := main.get_node_or_null("HUD/BottomPanel/Margin/Content/ItemBarScrollerWrapper/ItemBarScroller/ItemBar") as HBoxContainer
 	if item_bar == null:
 		item_bar = main.get_node_or_null("HUD/BottomPanel/Margin/Content/ItemBar") as HBoxContainer
-	_expect(item_bar != null and item_bar.get_child_count() > 0, "active category has construction cards")
-	for card in item_bar.get_children():
-		_expect(card.get_child_count() == 1 and card.get_node("Artwork") is TextureRect and card.modulate == Color.WHITE, "construction card shows full-color artwork")
+	for index in expected_tabs.size():
+		var tab := rail.get_child(index) as Button
+		var tab_label := tab.get_node("Label") as Label
+		_expect(tab.is_visible_in_tree() and not tab.disabled and tab_label.text == expected_tabs[index], "tab %s is visible and clickable" % expected_tabs[index])
+		tab.pressed.emit()
+		await process_frame
+		_expect(main.get("_active_build_category") == expected_tabs[index], "%s tab switches the construction catalog" % expected_tabs[index])
+		_expect(item_bar.get_child_count() > 0, "active category has construction cards")
+		for card in item_bar.get_children():
+			var art := card.get_node("Artwork") as TextureRect
+			var status := card.get_node("ProgressLabel") as Label
+			var unlock: Dictionary = main._economy.validate_building_unlock(card.get_meta("definition_index"))
+			_expect(art.texture != null and card.modulate == Color.WHITE, "construction card shows full-color artwork")
+			_expect(not status.text.is_empty() and card.disabled == (not unlock.ok)
+				and (unlock.ok or str(unlock.reason) in status.text), "construction card shows its current unlock status")
 	var resources: Dictionary = hud.get("_resource_bars")
-	_expect(resources.size() == 12, "resource board projects eleven economy resources and residents")
+	var economy: Node = main.get("_economy")
+	var resource_keys: Array = economy.get_snapshot().keys()
+	_expect(resources.has_all(resource_keys) and resources.has("residents") and resources.size() == resource_keys.size() + 1, "resource board projects every stocked resource and residents")
 	for resource in ["gold", "food", "water", "residents"]:
 		var bar: Control = resources[resource]
 		_expect(bar.get("icon_size") == Vector2(40.0, 40.0), "%s core resource card uses enlarged icon geometry" % resource)
-	for resource in ["wood", "stone", "coal", "crop", "iron_ore", "copper_ore", "iron_ingot", "copper_ingot"]:
+	for resource in ["wood", "stone", "plank", "coal", "crop", "iron_ore", "copper_ore", "iron_ingot", "copper_ingot"]:
 		var bar: Control = resources[resource]
 		_expect(bar.get("icon_size") == Vector2(36.0, 36.0), "%s secondary resource card uses compact icon geometry" % resource)
 	# 初始快照：资源栏卡片统一保持全彩 (Color.WHITE)，居民容量未满保持主题色。
@@ -82,8 +88,26 @@ func _run() -> void:
 	var expected_color: Color = TownUiTheme.PAPER_LOSS if capacity > 0 and worker_count >= capacity else TownUiTheme.PAPER_INK
 	_expect(residents_label.get_theme_color("font_color") == expected_color, "resident ink reflects live housing capacity")
 	_expect(residents_label.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT, "resource amounts align left beside their icons")
+	var wood_bar := resources["wood"] as ResourceValueBar
+	var wood_meter := wood_bar.get_stock_meter()
+	economy.refund({"wood": 20})
+	economy.run_production_tick()
+	var current_wood: int = economy.get_snapshot()["wood"]
+	var previous_level := wood_meter.get_lit_segments()
+	_expect(economy.charge({"wood": current_wood}), "test consumes the current wood stock")
+	_expect(wood_meter.get_lit_segments() == previous_level, "inventory signal preserves the last timed scarcity level")
+	economy.run_production_tick()
+	_expect(wood_meter.change_direction == -1, "the next sample shows a down arrow for wood spending")
+	_expect(wood_meter.get_lit_segments() == 1 and wood_meter.get_lit_color() == TownUiTheme.STOCK_METER_LOW, "zero wood after spending shows a one-bar shortage at refresh")
+	economy.refund({"wood": 1})
+	economy.run_production_tick()
+	_expect(wood_meter.change_direction == 1, "resource receipt makes the wood arrow point up")
+	economy.refund({"wood": 1000})
+	economy.run_production_tick()
+	_expect(wood_meter.get_lit_segments() == 6 - economy.get_resource_display_snapshot()["wood"]["level"], "the refreshed meter uses current stock and demand")
+	_expect(wood_bar.amount_text == "1.0K", "surplus wood still shows its compact stock amount")
 	var strip := hud.find_child("ResourceStrip", true, false) as GridContainer
-	_expect(strip != null and strip.columns == 2, "resource board wraps twelve cards in a two-column grid")
+	_expect(strip != null and strip.columns == 2, "resource board wraps its cards in a two-column grid")
 	var inspection := hud.find_child("InspectionPanel", true, false) as Control
 	hud.call("show_inspection", {"name": "工坊", "category": "生产", "texture": null, "rows": [["每秒产出", "木材 2"]], "actions": []})
 	inspection.call("set_expanded", true, false)

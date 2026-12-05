@@ -1,0 +1,64 @@
+{
+  "schema_version": 2,
+  "actor": "female-worker",
+  "action": "idle",
+  "fps": 4,
+  "loop": true,
+  "frame_count": 8,
+  "source": {
+    "file": "female-worker-humanoid-v1.blend",
+    "sha256": "d5d6efc40f49ad5003798cdb66c60768378b31a7b128d1bf96cbb0a626c30be0"
+  },
+  "processing": {
+    "output_frame_size": [
+      72,
+      84
+    ],
+    "pivot_px": [
+      36,
+      72.07
+    ]
+  },
+  "frames": [
+    {
+      "index": 1,
+      "path": "res://assets/processed/main/role_anim/female-worker/idle/001.png",
+      "output_sha256": "c7391cb07e30cfeb7fd5b0b9613aa2ee16e952b5b2531792a32f5b12092ef9a2"
+    },
+    {
+      "index": 2,
+      "path": "res://assets/processed/main/role_anim/female-worker/idle/002.png",
+      "output_sha256": "352267e65b8ee08af3f2e3697dd8dada0a2f0601c4fc024646a77ace8e4cbdf0"
+    },
+    {
+      "index": 3,
+      "path": "res://assets/processed/main/role_anim/female-worker/idle/003.png",
+      "output_sha256": "c4da552681c4c4623ce901c78f1b3f1e11d117dee16f51f949f1e9a102c0f545"
+    },
+    {
+      "index": 4,
+      "path": "res://assets/processed/main/role_anim/female-worker/idle/004.png",
+      "output_sha256": "352267e65b8ee08af3f2e3697dd8dada0a2f0601c4fc024646a77ace8e4cbdf0"
+    },
+    {
+      "index": 5,
+      "path": "res://assets/processed/main/role_anim/female-worker/idle/005.png",
+      "output_sha256": "c7391cb07e30cfeb7fd5b0b9613aa2ee16e952b5b2531792a32f5b12092ef9a2"
+    },
+    {
+      "index": 6,
+      "path": "res://assets/processed/main/role_anim/female-worker/idle/006.png",
+      "output_sha256": "2a77071904477b6c3f791b8f41881ee5b206d22931672894385cfd4c4fef598c"
+    },
+    {
+      "index": 7,
+      "path": "res://assets/processed/main/role_anim/female-worker/idle/007.png",
+      "output_sha256": "6ff453e791001b87f9e66e5c44e762f056ed631c7338bc7e39eea85d33bf8068"
+    },
+    {
+      "index": 8,
+      "path": "res://assets/processed/main/role_anim/female-worker/idle/008.png",
+      "output_sha256": "2a77071904477b6c3f791b8f41881ee5b206d22931672894385cfd4c4fef598c"
+    }
+  ]
+}

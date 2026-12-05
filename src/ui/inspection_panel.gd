@@ -34,6 +34,14 @@ const SUMMARY_ICONS := {
 	"工人": "res://assets/ui/processed/resource-icon-residents-sm.png",
 }
 const STATUS_KEYS := ["状态", "每秒消耗", "占地"]
+const FACTORY_STATUS_KEYS := ["状态", "厂内原料", "待运成品", "每秒消耗", "占地"]
+const TOWN_STOCK_FIELDS := {"wood": "全镇木材", "stone": "全镇石材", "plank": "全镇木板"}
+const RESOURCE_NAMES := {
+	"gold": "金币", "wood": "木材", "plank": "木板", "coal": "煤炭", "crop": "农作物",
+	"food": "食物", "iron_ore": "铁矿", "copper_ore": "铜矿", "iron_ingot": "铁锭",
+	"copper_ingot": "铜锭", "water": "水", "stone": "石材",
+}
+const MINE_RECIPE_NAMES := {"stone_mining": "石矿", "iron_mining": "铁矿", "coal_mining": "煤矿"}
 const ACTION_UPGRADE_TEXTURE := "res://assets/ui/processed/button_action_07.png"
 const ACTION_MOVE_TEXTURE := "res://assets/ui/processed/button_action_02.png"
 const ACTION_DELETE_TEXTURE := "res://assets/ui/processed/button_action_06.png"
@@ -59,6 +67,10 @@ var _category_badge: Label
 var _summary_row: HBoxContainer
 var _thumbnail_frame: PanelContainer
 var _texture_rect: TextureRect
+var _portrait_source: Sprite2D
+var _worker_position_value: Label
+var _worker_cell: Vector2i
+var _portrait_region := AtlasTexture.new()
 var _rows_box: HBoxContainer
 var _production_row: HBoxContainer
 var _long_rows: VBoxContainer
@@ -83,6 +95,8 @@ var managed_visibility := false
 
 
 func _ready() -> void:
+	# 工人先更新世界精灵，再同步本次绘制所用的头像。
+	process_priority = 1
 	# panel_detail 的圆角区域为透明；清除 Panel 默认底色，避免它从透明边缘露出黑框。
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	# 以可用工作区中心作为锚点，固定原生尺寸避开顶部栏和底部建造栏。
@@ -99,11 +113,14 @@ func _ready() -> void:
 
 	var backdrop := TextureRect.new()
 	backdrop.name = "PanelBackdrop"
-	backdrop.texture = PanelAssets.texture(DETAIL_PANEL_ID)
+	backdrop.texture = null
 	backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	backdrop.stretch_mode = TextureRect.STRETCH_KEEP
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backdrop.draw.connect(func() -> void:
+		TownUiTheme.draw_industrial_frame(backdrop, Rect2(Vector2.ZERO, backdrop.size))
+	)
 	add_child(backdrop)
 
 	var margin := MarginContainer.new()
@@ -248,19 +265,21 @@ func _bind_custom_tooltip(control: Control, text: String) -> void:
 
 func _apply_toggle_style(btn: Button) -> void:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#5d351fe6")
-	style.border_color = Color("#b07931")
+	style.bg_color = Color("283647F0")
+	style.border_color = TownUiTheme.BORDER_BRASS
 	style.set_border_width_all(2)
 	style.corner_radius_top_left = 0
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_right = 6
+	style.corner_radius_top_right = 4
+	style.corner_radius_bottom_right = 4
 	style.corner_radius_bottom_left = 0
 	btn.add_theme_stylebox_override("normal", style)
 	var hover_style := style.duplicate() as StyleBoxFlat
-	hover_style.bg_color = Color("#8d5f2c")
-	hover_style.border_color = Color("#f0c664")
+	hover_style.bg_color = Color("334A63F5")
+	hover_style.border_color = TownUiTheme.ACCENT_AMBER
 	btn.add_theme_stylebox_override("hover", hover_style)
-	btn.add_theme_color_override("font_color", Color("#f2dfac"))
+	btn.add_theme_stylebox_override("pressed", style)
+	btn.add_theme_stylebox_override("focus", hover_style)
+	btn.add_theme_color_override("font_color", TownUiTheme.TEXT_TITLE)
 	btn.add_theme_font_size_override("font_size", 12)
 
 
@@ -326,17 +345,33 @@ func show_inspection(snapshot: Dictionary, reveal: bool = true) -> void:
 		set_expanded(true)
 	if not reveal and snapshot == _snapshot:
 		return
+	var production_options: Array = snapshot.get("production_options", [])
+	var selected_id := str(snapshot.get("selected_production_id", ""))
+	var is_mine := MINE_RECIPE_NAMES.has(selected_id)
+	# 产出库存会持续刷新，配方未变时保留矿种控件及已展开的菜单。
+	var keep_mine_selector: bool = is_mine \
+			and snapshot.get("id") == _snapshot.get("id") \
+			and selected_id == _snapshot.get("selected_production_id") \
+			and production_options == _snapshot.get("production_options")
 	_snapshot = snapshot.duplicate(true)
 	_empty_label.visible = false
 	_details.visible = true
 	_name_label.text = str(snapshot.get("name", "—"))
 	_bind_custom_tooltip(_name_label, _name_label.text)
 	_category_badge.text = str(snapshot.get("category", "—"))
+	_portrait_source = snapshot.get("portrait_source")
+	_worker_position_value = null
+	set_process(is_instance_valid(_portrait_source))
+	_texture_rect.flip_h = snapshot.get("flip_h", false)
+	_texture_rect.flip_v = false
 	_texture_rect.texture = snapshot.get("texture", null)
+	if is_instance_valid(_portrait_source):
+		_sync_portrait()
 	_thumbnail_frame.self_modulate = Color.WHITE if _texture_rect.texture != null else Color.TRANSPARENT
 	_clear_section(_rows_box)
 	_clear_section(_long_rows)
-	_clear_section(_production_row)
+	if not keep_mine_selector:
+		_clear_section(_production_row)
 	_clear_section(_actions_row)
 	var fields := {}
 	for row: Array in snapshot["rows"]:
@@ -356,18 +391,35 @@ func show_inspection(snapshot: Dictionary, reveal: bool = true) -> void:
 		for index in range(column_index, summary_keys.size(), 2):
 			_add_field_slot(column, summary_keys[index], fields, DETAIL_SUMMARY_FONT_SIZE)
 
-	var production_options: Array = snapshot.get("production_options", [])
-	if production_options.size() > 1:
-		_production_row.add_child(_make_production_selector(production_options, str(snapshot.get("selected_production_id", ""))))
+	var is_sawmill := str(snapshot.get("building_type", "")) == "sawmill"
+	if fields.has("全镇木板"):
+		_production_row.add_child(_make_town_stock_row(fields))
+	elif production_options.size() > 1:
+		if not keep_mine_selector:
+			if is_mine:
+				_production_row.add_child(_make_label("开采矿种", DETAIL_ROW_FONT_SIZE, DETAIL_SECONDARY_INK))
+			_production_row.add_child(_make_production_selector(production_options, selected_id, is_mine))
+	elif is_sawmill:
+		# 主场景的消耗与产出行保留实时单项数量，工坊只有木材输入和木板输出。
+		var recipe := _make_amount_row("加工配方")
+		recipe.add_child(_make_resource_amount("wood", fields["每秒消耗"]))
+		recipe.add_child(_make_label("→", DETAIL_ROW_FONT_SIZE, DETAIL_SECONDARY_INK))
+		recipe.add_child(_make_resource_amount("plank", fields["每秒产出"]))
+		_production_row.add_child(recipe)
+		fields.erase("每秒消耗")
 	else:
 		_add_field_slot(_production_row, "每秒产出", fields, DETAIL_ROW_FONT_SIZE)
 
 	# 资源点在未标记时也保留状态槽，避免新增一行推移库存和操作。
 	var has_status := false
-	for key in STATUS_KEYS:
-		has_status = _add_field_slot(_long_rows, key, fields, DETAIL_ROW_FONT_SIZE) or has_status
+	var has_factory_stock := fields.has("厂内原料")
+	for key: String in (FACTORY_STATUS_KEYS if has_factory_stock else STATUS_KEYS):
+		if has_factory_stock and not fields.has(key):
+			continue
+		var height := DETAIL_ICON_SIZE if has_factory_stock else DETAIL_ROW_HEIGHT
+		has_status = _add_field_slot(_long_rows, key, fields, DETAIL_ROW_FONT_SIZE, height) or has_status
 	_status_frame.self_modulate = Color.WHITE if has_status else Color.TRANSPARENT
-	_update_storage(snapshot.get("storage", {}))
+	_update_storage(snapshot.get("storage", {}), "独立货仓" if has_factory_stock else "存储")
 
 	var actions: Array = snapshot.get("actions", [])
 	for action_info: Dictionary in actions:
@@ -390,7 +442,54 @@ func _clear_section(section: Container) -> void:
 		child.queue_free()
 
 
+## 头像逐帧跟随选中精灵的绘制数据；原地更新的 AtlasTexture 可直接共享。
+func _process(_delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	if is_instance_valid(_portrait_source):
+		_sync_portrait()
+		if _worker_position_value:
+			_sync_worker_position()
+	else:
+		clear_inspection()
+
+
+## 只在抵达新格时改原标签、提示和快照，保留工人详情中的货格与头像。
+func _sync_worker_position() -> void:
+	var cell: Vector2i = _snapshot["read_worker_cell"].call()
+	if cell == _worker_cell:
+		return
+	_worker_cell = cell
+	var value := "%d, %d" % [cell.x, cell.y]
+	_worker_position_value.text = value
+	_bind_custom_tooltip(_worker_position_value.get_parent(), "位置 · " + value)
+	for row: Array in _snapshot["rows"]:
+		if row[0] == "位置":
+			row[1] = value
+			break
+
+
+func _sync_portrait() -> void:
+	var source := _portrait_source
+	var texture := source.texture
+	if texture != null and (source.hframes > 1 or source.vframes > 1 or source.region_enabled):
+		var region := source.region_rect if source.region_enabled else Rect2(Vector2.ZERO, texture.get_size())
+		var size := region.size / Vector2(source.hframes, source.vframes)
+		var frame := Rect2(region.position + Vector2(source.frame_coords) * size, size)
+		if _portrait_region.atlas != texture:
+			_portrait_region.atlas = texture
+		if _portrait_region.region != frame:
+			_portrait_region.region = frame
+		texture = _portrait_region
+	_texture_rect.texture = texture
+	_texture_rect.flip_h = source.flip_h
+	_texture_rect.flip_v = source.flip_v
+
+
 func clear_inspection() -> void:
+	_portrait_source = null
+	_worker_position_value = null
+	set_process(false)
 	_snapshot.clear()
 	_empty_label.visible = true
 	_details.visible = false
@@ -419,18 +518,18 @@ func _make_row_column() -> VBoxContainer:
 	return column
 
 
-func _add_field_slot(parent: Container, key: String, fields: Dictionary, font_size: int) -> bool:
+func _add_field_slot(parent: Container, key: String, fields: Dictionary, font_size: int, height := DETAIL_ROW_HEIGHT) -> bool:
 	var value: String = fields.get(key, "")
 	var slot := Control.new() if value.is_empty() else _make_detail_row(key, value, font_size)
 	if value.is_empty():
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	slot.name = "Field_%s" % key
-	slot.custom_minimum_size.y = DETAIL_ROW_HEIGHT
+	slot.custom_minimum_size.y = height
 	parent.add_child(slot)
 	return not value.is_empty()
 
 
-func _make_production_selector(options: Array, selected_id: String) -> OptionButton:
+func _make_production_selector(options: Array, selected_id: String, is_mine: bool) -> OptionButton:
 	var selector := OptionButton.new()
 	selector.name = "ProductionSelector"
 	selector.custom_minimum_size.y = DETAIL_ROW_HEIGHT
@@ -438,23 +537,39 @@ func _make_production_selector(options: Array, selected_id: String) -> OptionBut
 	selector.fit_to_longest_item = false
 	selector.clip_text = true
 	selector.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	TownUiTheme.apply_text_style(selector, DETAIL_ROW_FONT_SIZE, DETAIL_INK)
+	TownUiTheme.apply_text_style(selector, DETAIL_ROW_FONT_SIZE, TownUiTheme.TEXT_PRIMARY)
 	selector.add_theme_constant_override("outline_size", 0)
-	selector.add_theme_color_override("font_hover_color", DETAIL_INK)
-	selector.add_theme_color_override("font_pressed_color", DETAIL_INK)
-	selector.add_theme_stylebox_override("normal", _action_style(Color("#ead196"), Color("#7a4b1e")))
-	selector.add_theme_stylebox_override("hover", _action_style(Color("#f5e1aa"), Color("#ad7631")))
-	selector.add_theme_stylebox_override("pressed", _action_style(Color("#d9b87a"), Color("#7a4b1e")))
+	selector.add_theme_color_override("font_hover_color", TownUiTheme.TEXT_TITLE)
+	selector.add_theme_color_override("font_pressed_color", TownUiTheme.TEXT_ACCENT)
+	selector.add_theme_stylebox_override("normal", TownUiTheme.button_normal())
+	selector.add_theme_stylebox_override("hover", TownUiTheme.button_hover())
+	selector.add_theme_stylebox_override("pressed", TownUiTheme.button_pressed())
+	var tooltip_title := "开采矿种" if is_mine else "选择生产对象"
+	if is_mine:
+		selector.add_theme_constant_override("icon_max_width", int(DETAIL_ICON_SIZE))
+		var popup := selector.get_popup()
+		popup.add_theme_constant_override("icon_max_width", int(DETAIL_ICON_SIZE))
+		popup.add_theme_stylebox_override("panel", TownUiTheme.button_normal())
+		popup.add_theme_stylebox_override("hover", TownUiTheme.button_hover())
+		popup.add_theme_color_override("font_color", TownUiTheme.TEXT_PRIMARY)
+		popup.add_theme_color_override("font_hover_color", TownUiTheme.TEXT_TITLE)
 	for option: Dictionary in options:
-		var output := _format_output(option.get("output_per_second", {}))
+		var amounts: Dictionary = option.get("output_per_second", {})
 		var option_name := str(option.get("name", "生产"))
-		selector.add_item(option_name if output.is_empty() else "%s · %s" % [option_name, output])
-		selector.set_item_metadata(selector.item_count - 1, option["id"])
-		if str(option["id"]) == selected_id:
+		var option_id := str(option["id"])
+		if is_mine:
+			var resource := str(amounts.keys()[0])
+			var icon := PanelAssets.resourceIcon(resource)
+			selector.add_icon_item(icon, "%s · %s/s" % [MINE_RECIPE_NAMES[option_id], amounts[resource]])
+		else:
+			var output := _format_output(amounts)
+			selector.add_item(option_name if output.is_empty() else "%s · %s" % [option_name, output])
+		selector.set_item_metadata(selector.item_count - 1, option_id)
+		if option_id == selected_id:
 			selector.select(selector.item_count - 1)
-	_bind_custom_tooltip(selector, "选择生产对象 · %s" % selector.get_item_text(selector.selected))
+	_bind_custom_tooltip(selector, "%s · %s" % [tooltip_title, selector.get_item_text(selector.selected)])
 	selector.item_selected.connect(func(index: int) -> void:
-		_bind_custom_tooltip(selector, "选择生产对象 · %s" % selector.get_item_text(index))
+		_bind_custom_tooltip(selector, "%s · %s" % [tooltip_title, selector.get_item_text(index)])
 		production_selected.emit(str(selector.get_item_metadata(index)))
 	)
 	return selector
@@ -462,11 +577,47 @@ func _make_production_selector(options: Array, selected_id: String) -> OptionBut
 
 func _format_output(amounts: Dictionary) -> String:
 	var labels: Array[String] = []
-	var names := {"gold": "金币", "wood": "木材", "coal": "煤炭", "crop": "农作物", "food": "食物", "iron_ore": "铁矿", "copper_ore": "铜矿", "iron_ingot": "铁锭", "copper_ingot": "铜锭", "water": "水", "stone": "石材"}
 	for resource in amounts:
-		var res_name = names.get(resource, resource)
+		var res_name = RESOURCE_NAMES.get(resource, resource)
 		labels.append("%s %s/s" % [res_name, str(amounts[resource])])
 	return " · ".join(labels)
+
+
+func _make_town_stock_row(fields: Dictionary) -> HBoxContainer:
+	var row := _make_amount_row("全镇库存")
+	for resource: String in TOWN_STOCK_FIELDS:
+		row.add_child(_make_resource_amount(resource, fields[TOWN_STOCK_FIELDS[resource]]))
+	return row
+
+
+func _make_amount_row(title: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = title
+	row.add_theme_constant_override("separation", TownUiTheme.GAP_MEDIUM)
+	row.add_child(_make_label(title, DETAIL_ROW_FONT_SIZE, DETAIL_SECONDARY_INK))
+	return row
+
+
+func _make_resource_amount(resource: String, amount: String) -> HBoxContainer:
+	var pair := HBoxContainer.new()
+	pair.name = resource
+	pair.mouse_filter = Control.MOUSE_FILTER_PASS
+	var resource_name: String = RESOURCE_NAMES[resource]
+	_bind_custom_tooltip(pair, "%s %s" % [resource_name, amount])
+	var texture := PanelAssets.resourceIcon(resource)
+	if texture == null:
+		pair.add_child(_make_label(resource_name, TownUiTheme.FONT_SMALL, DETAIL_SECONDARY_INK))
+	else:
+		var icon := TextureRect.new()
+		icon.texture = texture
+		icon.custom_minimum_size = Vector2(DETAIL_ICON_SIZE, DETAIL_ICON_SIZE)
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pair.add_child(icon)
+	pair.add_child(_make_label(amount, DETAIL_ROW_FONT_SIZE, DETAIL_INK))
+	return pair
 
 
 func _make_detail_row(key: String, value: String, font_size: int) -> HBoxContainer:
@@ -487,8 +638,15 @@ func _make_detail_row(key: String, value: String, font_size: int) -> HBoxContain
 	else:
 		row.add_child(_make_label(_compact_key(key), TownUiTheme.FONT_BODY, DETAIL_SECONDARY_INK))
 
+	if key == "厂内原料" or key == "待运成品":
+		row.add_child(_make_factory_stock(value))
+		return row
+
 	# 经济快照可能含多种资源，整串保留，溢出时由悬浮提示补全。
 	var value_label := _make_label(value, font_size, DETAIL_INK)
+	if key == "位置" and _snapshot.has("read_worker_cell"):
+		_worker_position_value = value_label
+		_worker_cell = _snapshot["read_worker_cell"].call()
 	value_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	value_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	value_label.clip_text = true
@@ -496,8 +654,27 @@ func _make_detail_row(key: String, value: String, font_size: int) -> HBoxContain
 	return row
 
 
+## 主场景按「资源名 数量」列出当前配方及换配方后的余货，长清单可横向滚动。
+func _make_factory_stock(value: String) -> ScrollContainer:
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_bind_custom_tooltip(scroll, value)
+	var amounts := HBoxContainer.new()
+	amounts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	scroll.add_child(amounts)
+	for item in value.split("、"):
+		var resource = RESOURCE_NAMES.find_key(item.get_slice(" ", 0))
+		if resource == null:
+			amounts.add_child(_make_label(item, DETAIL_ROW_FONT_SIZE, DETAIL_INK))
+		else:
+			amounts.add_child(_make_resource_amount(resource, item.get_slice(" ", 1)))
+	return scroll
+
+
 ## 统一存储网格：采用节点池复用，杜绝频繁清空与重建 200 个槽位节点引发的性能卡顿。
-func _update_storage(storage: Dictionary) -> void:
+func _update_storage(storage: Dictionary, title: String = "存储") -> void:
 	var capacity := int(storage.get("capacity", 0))
 	_storage_box.visible = capacity > 0
 	_storage_frame.self_modulate = Color.WHITE if _storage_box.visible else Color.TRANSPARENT
@@ -509,7 +686,7 @@ func _update_storage(storage: Dictionary) -> void:
 	if _storage_title_label == null:
 		_storage_title_label = _make_label("", DETAIL_SUMMARY_FONT_SIZE, DETAIL_INK, HORIZONTAL_ALIGNMENT_CENTER)
 		_storage_box.add_child(_storage_title_label)
-	_storage_title_label.text = "存储 %d/%d" % [items.size(), capacity]
+	_storage_title_label.text = "%s %d/%d" % [title, items.size(), capacity]
 
 	if _storage_scroll == null:
 		_storage_scroll = ScrollContainer.new()
@@ -578,8 +755,8 @@ func _sync_storage_cell_state(cell: Control, resource_id: String) -> void:
 			cell.add_child(icon)
 		var tex_path := "res://assets/ui/processed/resource-icon-%s-sm.png" % resource_id.replace("_", "-")
 		if icon.texture == null or icon.texture.resource_path != tex_path:
-			icon.texture = load(tex_path) as Texture2D
-		icon.visible = true
+			icon.texture = PanelAssets.resourceIcon(resource_id)
+		icon.visible = icon.texture != null
 
 
 func _make_storage_cell() -> Panel:
@@ -591,9 +768,8 @@ func _make_storage_cell() -> Panel:
 
 func _storage_cell_style(empty: bool) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	# 空格降低存在感，与已占格形成空/满对比。
-	style.bg_color = STORAGE_EMPTY_FILL if empty else Color("#3c251480")
-	style.border_color = STORAGE_EMPTY_BORDER if empty else Color("#9f6d3266")
+	style.bg_color = Color("#181E26") if empty else Color("#283647")
+	style.border_color = Color("#374454") if empty else TownUiTheme.BORDER_BRASS
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(2)
 	return style
@@ -636,7 +812,7 @@ func _make_action_button(action_info: Dictionary) -> Button:
 	button.add_theme_constant_override("outline_size", 0)
 	button.add_theme_color_override("font_hover_color", TownUiTheme.TEXT_ACCENT)
 	button.add_theme_color_override("font_pressed_color", TownUiTheme.TEXT_TITLE)
-	button.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.5))
+	button.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.4))
 
 	button.focus_mode = Control.FOCUS_ALL
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -648,19 +824,7 @@ func _make_action_button(action_info: Dictionary) -> Button:
 
 
 func _apply_action_skin(button: Button) -> void:
-	var texture := PanelAssets.texture(ACTION_PANEL_ID)
-	var insets := PanelAssets.insets(ACTION_PANEL_ID)
-	var tones := {"normal": Color.WHITE, "hover": Color(1.12, 1.12, 1.12), "pressed": Color(0.8, 0.8, 0.8), "disabled": Color(0.55, 0.55, 0.55)}
-	for state: String in tones:
-		var style := StyleBoxTexture.new()
-		style.texture = texture
-		style.content_margin_left = insets.x
-		style.content_margin_top = insets.y
-		style.content_margin_right = insets.z
-		style.content_margin_bottom = insets.w
-		style.modulate_color = tones[state]
-		button.add_theme_stylebox_override(state, style)
-	button.add_theme_stylebox_override("focus", _action_style(Color.TRANSPARENT, TownUiTheme.TEXT_ACCENT))
+	TownUiTheme.apply_button_theme(button)
 
 
 func _action_texture_path(action: String) -> String:
@@ -679,18 +843,13 @@ func _action_texture_path(action: String) -> String:
 
 
 func _frame_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#3c2514cc")
-	style.border_color = Color("#9f6d32")
-	style.set_border_width_all(TownUiTheme.BORDER_WIDTH)
-	style.set_corner_radius_all(3)
-	return style
+	return TownUiTheme.inset_panel(3)
 
 
 func _badge_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#3c2514cc")
-	style.border_color = Color("#9f6d32")
+	style.bg_color = TownUiTheme.ACCENT_COBALT
+	style.border_color = TownUiTheme.BORDER_BRASS
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(3)
 	return style
@@ -700,13 +859,7 @@ func _make_paper_section(section_name: String) -> PanelContainer:
 	var section := PanelContainer.new()
 	section.name = section_name
 	section.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := StyleBoxFlat.new()
-	style.bg_color = DETAIL_INK * Color(1.0, 1.0, 1.0, 0.07)
-	style.border_color = DETAIL_SECONDARY_INK * Color(1.0, 1.0, 1.0, 0.28)
-	style.set_border_width_all(TownUiTheme.BORDER_WIDTH)
-	style.set_corner_radius_all(4)
-	style.set_content_margin_all(8.0)
-	section.add_theme_stylebox_override("panel", style)
+	section.add_theme_stylebox_override("panel", TownUiTheme.subcard_panel(4))
 	return section
 
 

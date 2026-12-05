@@ -65,11 +65,7 @@ func _check_monitor(main: Node, hud: Node, economy: Node) -> void:
 	hud.call("refresh_town_monitor")
 	_expect(not (list.get_child(14) as Control).visible, "unused worker rows are returned to the pool")
 
-	var gather := hud.get_node("AutoGatherToggle") as Button
-	var gather_status := gather.find_child("Status", true, false) as Label
-	_expect(gather_status.text == "开" and gather.focus_mode != Control.FOCUS_NONE, "auto-gather defaults on and is keyboard reachable")
-	gather.pressed.emit()
-	_expect(gather_status.text == "关" and not main.call("get_town_automation_state")["auto_gather_enabled"], "auto-gather renders the committed off state")
+	_expect(not hud.has_node("AutoGatherToggle"), "worker monitor opens independently of gathering settings")
 	(monitor.get_node("Tabs/Todos") as Button).pressed.emit()
 	var todo := monitor.get_node("TodosPage/Rows")
 	var auto_build := todo.get_node("AutoBuild") as Button
@@ -182,9 +178,8 @@ func _check_save_slots(main: Node, hud: Node, economy: Node) -> void:
 		await process_frame
 	var restored := current_scene
 	var title := restored.get_node("HUD/TitlePlaque/Margin/Title") as Label
-	var gather := restored.get_node("HUD/AutoGatherToggle") as Button
 	_expect(restored.get_instance_id() != previous_id and title.text == "覆盖后", "confirmed load replaces the scene and restores the saved HUD snapshot")
-	_expect((gather.find_child("Status", true, false) as Label).text == "关", "loading syncs the saved auto-gather state immediately")
+	_expect(not restored.has_node("HUD/AutoGatherToggle"), "loading preserves the current HUD controls")
 
 
 func _expect(condition: bool, message: String) -> void:

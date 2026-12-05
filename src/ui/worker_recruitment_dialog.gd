@@ -99,6 +99,7 @@ func _ready() -> void:
 
 	_filter_option = OptionButton.new()
 	_filter_option.custom_minimum_size = Vector2(160, 28)
+	TownUiTheme.apply_button_theme(_filter_option)
 	_filter_option.add_item("全部候选人", 0)
 	_filter_option.add_item("普通工人", 1)
 	_filter_option.add_item("特种工匠", 2)

@@ -9,6 +9,7 @@ var _failures := 0
 
 func _init() -> void:
 	_delete_save()
+	node_added.connect(preload("res://tools/smoke_game_save.gd").silence_fixture_music)
 	var main = MainScene.instantiate()
 	main.save_path = SAVE_PATH
 	root.add_child(main)
@@ -16,6 +17,7 @@ func _init() -> void:
 	main.set_process(false)
 	main._worker_manager.set_process(false)
 	_verify_animation_cache(main)
+	_verify_traffic_snapshots()
 	await _verify_batched_resource_persistence(main)
 	if _failures == 0:
 		print("smoke_stutter_fixes: all checks passed")
@@ -25,7 +27,7 @@ func _init() -> void:
 
 func _verify_animation_cache(main) -> void:
 	var manager = main._worker_manager
-	_expect(not main._assets.has("role_idle"), "idle art is not loaded")
+	_expect(not main._assets.has("role_idle"), "idle does not load loose frames")
 	_expect(main._assets["role_walk_front"].size() == 9 and main._assets["role_walk_back"].size() == 9, "walking keeps both 9-frame art sets")
 	_expect(manager._animation_foot_offsets.size() == 36, "worker setup caches the 36 male and female walk animation-frame foot offsets once")
 	var worker_id: String = manager.get_worker_ids()[0]
@@ -40,12 +42,40 @@ func _verify_animation_cache(main) -> void:
 	_expect(sprite.offset.is_equal_approx(Vector2(0, -30.07)), "prepared walk art keeps its baked ground pivot")
 	var poses := {}
 	for tick in 8:
-		manager._elapsed = float(tick)
-		manager._set_standing_frame({"sprite": sprite, "last_move_direction": Vector2(-1, 1)})
-		poses[sprite.texture.resource_path] = true
-	_expect(poses.size() == 1 and sprite.flip_h, "standing holds one directional walk frame")
+		manager._elapsed = tick * 0.25
+		manager._set_standing_frame({"sprite": sprite, "facing_row": 7})
+		poses[(sprite.texture as AtlasTexture).region] = true
+	_expect(poses.size() == 8 and not sprite.flip_h, "idle cycles eight native-lit frames without growing the cache")
 	_expect(manager._animation_foot_offsets.size() == 36, "animation updates reuse the setup cache without growing it")
 	_expect(main.role_layer.y_sort_enabled, "worker role layer keeps y-sort enabled")
+
+
+func _verify_traffic_snapshots() -> void:
+	var tracker = preload("res://src/world/road_traffic_tracker.gd").new()
+	var registry := RegistryClass.new()
+	var save_file := SAVE_PATH + ".traffic"
+	var town_name := '镇 "A" {材料}'
+	tracker.import_state({"candidates": [[1, 2]], "claimed": [[3, 4]], "total_steps": 7})
+	var first: Dictionary = tracker.export_state()
+	registry.store_game_state("state", "main", {"town_name": town_name}, first)
+	registry.save_async_if_dirty(save_file)
+	tracker.record_arrival("one", Vector2i(1, 2), 0.1, true)
+	var same: Dictionary = tracker.export_state()
+	_expect(is_same(first.candidates, same.candidates) and same.total_steps == 8, "existing road candidates share their immutable array while footsteps advance")
+	tracker.record_arrival("one", Vector2i(2, 2), 0.2, true)
+	var latest: Dictionary = tracker.export_state()
+	_expect(first.candidates == [[1, 2]] and latest.candidates == [[1, 2], [2, 2]], "a new road candidate preserves the snapshot already queued")
+	registry.store_game_state("state", "main", {"town_name": town_name}, latest)
+	registry.save_async_if_dirty(save_file)
+	var invalid := registry.store_game_state("state", "main", {"goods": {1: 3}}, latest)
+	_expect(not invalid.ok and invalid.reason == "invalid_metadata_key", "game metadata still rejects non-string goods keys")
+	registry.flush_async_saves()
+	var reader := RegistryClass.new()
+	_expect(reader.load(save_file).ok and reader.get_element("state").metadata == JSON.parse_string(JSON.stringify({"town_name": town_name, "traffic": latest})), "the last atomic file preserves both coordinate arrays, steps and escaped text")
+	tracker.import_state({"candidates": [[9, 8], [7, 6]], "claimed": [], "total_steps": 1})
+	registry.store_game_state("state", "main", {"town_name": town_name}, tracker.export_state())
+	_expect(registry.save_if_dirty(save_file).ok and reader.load(save_file).ok and reader.get_element("state").metadata.traffic.candidates == [[9.0, 8.0], [7.0, 6.0]], "same-length reload invalidates the previous coordinate cache")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
 
 
 func _verify_batched_resource_persistence(main) -> void:
@@ -63,12 +93,17 @@ func _verify_batched_resource_persistence(main) -> void:
 	_expect(not main._resource_stock_save_timer.is_stopped(), "partial harvests share one pending debounce timer")
 	await create_timer(main.RESOURCE_STOCK_SAVE_DEBOUNCE_SECONDS + 0.1).timeout
 	_expect(not registry.is_dirty(), "debounce timeout clears the registry dirty flag")
+	registry.flush_async_saves()
 	var restored = RegistryClass.new()
 	_expect(restored.load(SAVE_PATH)["ok"] and _remaining(restored, "test.resource.partial") == 60, "flush and reload retain the final batched stock")
 	_expect(main._persist_gather_mark_change("test.resource.partial", false, true), "explicit unmark still persists immediately")
 	_expect(not registry.is_dirty(), "explicit mark changes leave no pending dirty data")
+	_expect(restored.load(SAVE_PATH).ok and not restored.get_element("test.resource.partial").metadata.gather_marked, "a separate reader immediately sees manual cancellation")
 	var depletion: Dictionary = main.harvest_marked_resource("test.resource.deplete", 20)
-	_expect(depletion["ok"] and not registry.has_element("test.resource.deplete") and not registry.is_dirty(), "resource depletion removes and persists immediately")
+	_expect(depletion["ok"] and not registry.has_element("test.resource.deplete"), "depletion removes the resource in the harvesting callback")
+	await process_frame
+	registry.flush_async_saves()
+	_expect(restored.load(SAVE_PATH).ok and not restored.has_element("test.resource.deplete"), "a separate reader sees depletion after its deferred snapshot and atomic write finish")
 	_expect(main._persist_gather_mark_change("test.resource.partial", true, true), "resource can be marked again for exit-flush check")
 	var final_partial: Dictionary = main.harvest_marked_resource("test.resource.partial", 20)
 	_expect(final_partial["ok"] and final_partial["remaining"] == 40 and registry.is_dirty(), "final partial harvest is pending before scene reload")

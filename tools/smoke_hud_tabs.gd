@@ -16,16 +16,21 @@ func _run() -> void:
 	root.add_child(main)
 	for _frame in 8:
 		await process_frame
-	var expected_tabs := ["基础", "生产", "存储", "贸易", "装饰"]
-	var tab_actions := ["basic", "production", "storage", "trade", "decoration"]
+	var expected_tabs := {"basic": "基础", "production": "生产"}
 	var hud := main.get_node("HUD") as CanvasLayer
-	for index in tab_actions.size():
-		main.handle_ui_action(tab_actions[index])
+	var rail := hud.get_node("Backdrop/BuildTabs/BuildTabRail")
+	for action: String in expected_tabs:
+		main.handle_ui_action(action)
 		await process_frame
-		var hint_text := (hud.get_node("HintPanel/Hint") as Label).text
-		_expect(not hint_text.contains("未识别的 HUD 操作"), "%s tab action is recognized" % expected_tabs[index])
-		if index < 4:
-			_expect(main.get("_active_build_category") == expected_tabs[index], "%s tab action selects its category" % expected_tabs[index])
+		var selected := hud.get("_selected_build_tab") as Button
+		var label := selected.get_node("Label") as Label
+		_expect(main.get("_active_build_category") == expected_tabs[action] and label.text == expected_tabs[action], "%s action selects the matching visible tab" % action)
+	var production_cards: Array = main.get("_card_buttons").duplicate()
+	for action in ["storage", "trade", "decoration"]:
+		main.handle_ui_action(action)
+		await process_frame
+		_expect(not rail.has_node("BuildTab_%s" % action) and main.get("_active_build_category") == "生产"
+			and main.get("_card_buttons") == production_cards, "%s has no clickable tab and keeps the production cards" % action)
 	_finish()
 
 

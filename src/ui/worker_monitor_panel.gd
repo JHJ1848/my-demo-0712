@@ -37,7 +37,10 @@ func _ready() -> void:
 		tab.toggle_mode = true
 		tab.button_pressed = index == 0
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		TownUiTheme.apply_button_theme(tab)
+		_apply_monitor_tab_style(tab, index == 0)
+		tab.toggled.connect(func(pressed: bool) -> void:
+			_apply_monitor_tab_style(tab, pressed)
+		)
 		tab.pressed.connect(_show_page.bind(index))
 		header.add_child(tab)
 
@@ -56,6 +59,19 @@ func _ready() -> void:
 	_show_page(0)
 
 
+func _apply_monitor_tab_style(tab: Button, is_selected: bool) -> void:
+	TownUiTheme.apply_button_theme(tab)
+	if is_selected:
+		var sel := TownUiTheme.button_accent()
+		sel.border_width_bottom = 3
+		sel.border_color = TownUiTheme.ACCENT_AMBER
+		tab.add_theme_stylebox_override("normal", sel)
+		tab.add_theme_stylebox_override("hover", sel)
+	else:
+		tab.add_theme_stylebox_override("normal", TownUiTheme.button_normal())
+		tab.add_theme_stylebox_override("hover", TownUiTheme.button_hover())
+
+
 func _add_page(page_name: String) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
 	scroll.name = page_name
@@ -68,6 +84,7 @@ func _add_page(page_name: String) -> VBoxContainer:
 	var rows := VBoxContainer.new()
 	rows.name = "Rows"
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation", 3)
 	scroll.add_child(rows)
 	return rows
 
@@ -115,6 +132,7 @@ func _refresh_workers(workers: Array[Dictionary]) -> void:
 func _add_worker_row() -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.custom_minimum_size.y = 34.0
 	row.add_theme_constant_override("separation", TownUiTheme.GAP_MEDIUM)
 	_worker_list.add_child(row)
 	var avatar := TextureRect.new()

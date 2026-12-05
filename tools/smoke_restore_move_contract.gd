@@ -1,6 +1,7 @@
 extends SceneTree
 
 ## Exercises the formal scene with a private save file and paused simulation.
+const SaveFixture := preload("res://tools/smoke_game_save.gd")
 const MainScene := preload("res://src/main.tscn")
 const WORKER_ID := "worker-1"
 const CARGO_WOOD := 7
@@ -14,20 +15,20 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	node_added.connect(SaveFixture.silence_fixture_music)
 	paused = true
 	var main := _load_world()
+	main._economy.refund({"wood": 30})
 	var expected_wood: int = int(main._economy.get_snapshot()["wood"]) - 13
 	# Model 13 wood already spent and 7 wood deducted for a delivery still in flight.
-	if _expect(main._economy.charge({"wood": 13 + CARGO_WOOD}), "fixture debits spent and in-flight wood"):
-		var worker: Dictionary = main._worker_manager._workers[WORKER_ID]
-		worker["cargo"] = {"wood": CARGO_WOOD}
-		worker["task_state"] = "to_construction_delivery"
+	if _expect(main._economy.charge({"wood": 13}) and main._economy.take_logistics_goods(0, "wood", CARGO_WOOD) == CARGO_WOOD, "fixture spends 13 wood and physically picks up seven more"):
+		main._worker_manager.restore_marked_delivery(WORKER_ID, {"wood": CARGO_WOOD})
 		main.free() # Normal scene exit saves the debited stock and the in-flight cargo.
 
 		main = _load_world()
-		_expect(main._economy.get_snapshot()["wood"] == expected_wood, "restore returns exactly the in-flight wood")
 		var restored_worker: Dictionary = main._worker_manager.get_worker_snapshot(WORKER_ID)
-		_expect(restored_worker.get("task_state") == "worksite" and restored_worker.get("cargo") == {}, "restored worker is idle with empty cargo")
+		_expect(main._economy.get_snapshot().wood == expected_wood - CARGO_WOOD and main._economy.get_total_stock().wood == expected_wood and restored_worker.cargo.get("wood") == CARGO_WOOD, "reload retains exactly seven wood in the pack before delivery")
+		_expect(SaveFixture.step_until(main, func(): return main._economy.get_snapshot().wood == expected_wood) and main._worker_manager.get_worker_snapshot(WORKER_ID).cargo.is_empty(), "the carrier delivers exactly once and empties the pack")
 		main.free()
 
 		main = _load_world()
@@ -51,6 +52,9 @@ func _load_world() -> Node:
 
 
 func _check_move(main) -> void:
+	# 与工位夹具一致。暂停模拟后立即销毁场景，确认音没有时间自然结束。
+	for player: AudioStreamPlayer in main.ui_sound_effects.get_children():
+		player.stream = null
 	var footprint: Vector2i = main.BUILDING_FOOTPRINTS[0]
 	var plaza: Dictionary = main.get_town_square_placement()
 	if not _expect(not plaza.is_empty() and not main._building_definitions.is_empty(), "formal scene initialized for move checks"):

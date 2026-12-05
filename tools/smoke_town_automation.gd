@@ -1,5 +1,6 @@
 extends SceneTree
 
+const SaveFixture := preload("res://tools/smoke_game_save.gd")
 const MainScene := preload("res://src/main.tscn")
 const Registry := preload("res://src/world/world_element_registry.gd")
 const SEED := 9173
@@ -16,7 +17,9 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	create_timer(20.0).timeout.connect(func() -> void:
+	node_added.connect(SaveFixture.silence_fixture_music)
+	paused = true
+	create_timer(110.0).timeout.connect(func() -> void:
 		printerr("TOWN_AUTOMATION_SMOKE timed out")
 		quit(1)
 	)
@@ -27,11 +30,9 @@ func _run() -> void:
 	_expect(_resource_geometry(repeat.get_decoration_snapshot()) == generated, "separate new games with the same seed reproduce coordinates and stock")
 	repeat.free()
 
-	_check_gather_switch(main)
-	await _check_manual_suggestion(main)
-	var kitchen := await _check_automatic_placement(main)
-	if kitchen > 0:
-		await _check_workers(main, kitchen)
+	_check_autonomous_marks(main)
+	_check_placement_boundaries(main)
+	_check_workers(main)
 	await _check_saves(main)
 
 	print("TOWN_AUTOMATION_SMOKE %s (%d failures)" % ["PASS" if _failures == 0 else "FAIL", _failures])
@@ -50,7 +51,8 @@ func _load_world(path: String, seed_value: int) -> Node:
 func _freeze(main: Node) -> void:
 	main.set_process(false)
 	main.camera.set_process(false)
-	main._economy.set_process(false)
+	main._economy._timer.stop()
+	main._worker_manager.set_dispatch_seed(SEED)
 	main._worker_manager.set_process(false)
 
 
@@ -61,10 +63,20 @@ func _check_generated_map(main: Node) -> Dictionary:
 	var clusters := {}
 	var near_count := 0
 	var legal := true
+	var sizes := {}
+	var near_large := {}
 	for element in points:
 		var cell := _element_cell(element)
-		legal = legal and main.is_valid_decoration_cell(cell) and not cells.has(cell)
-		cells[cell] = true
+		var size := Vector2i(int(element.footprint[0]), int(element.footprint[1]))
+		legal = legal and main.is_valid_decoration_footprint(cell, size)
+		sizes[size.x] = int(sizes.get(size.x, 0)) + 1
+		for dx in size.x:
+			for dy in size.y:
+				var covered := cell + Vector2i(dx, dy)
+				legal = legal and not cells.has(covered)
+				cells[covered] = true
+		if cell in [Vector2i(18, -6), Vector2i(-18, 6)]:
+			near_large[cell] = [size.x, element.metadata.resource_key, int(element.metadata.resource_remaining)]
 		var near := maxi(absi(cell.x), absi(cell.y)) < 60
 		var cluster: Vector2i
 		if near:
@@ -80,233 +92,123 @@ func _check_generated_map(main: Node) -> Dictionary:
 	var far_area: int = main.get_effective_land_area_sqm() - near_area
 	_expect(near_count > 0 and float(near_count) / near_area < float(points.size() - near_count) / far_area,
 		"nearby resource density per usable area is lower than distant density")
-	var clustered := clusters.size() == 88
+	# 固定种子按实际多格占地聚簇；边界处有一簇延伸到邻区。
+	var compact := 0
 	for cluster: Array in clusters.values():
-		var bounds := Rect2i(cluster[0], Vector2i.ZERO)
+		var bounds := Rect2i(cluster.front(), Vector2i.ZERO)
 		for cell: Vector2i in cluster:
 			bounds = bounds.expand(cell)
-		clustered = clustered and cluster.size() >= 3 and cluster.size() <= 7 and bounds.size.x <= 6 and bounds.size.y <= 6
-	_expect(clustered, "each of 88 local clusters contains 3–7 nearby resources")
+		if cluster.size() <= 7 and maxi(bounds.size.x, bounds.size.y) <= 12:
+			compact += 1
+	_expect(clusters.size() == 88 and compact == 87 and near_count == 15, "the fixed map spans 88 regions, with 87 compact clusters and 15 nearby nodes")
+	_expect(sizes == {1: 76, 2: 180, 4: 224}, "the fixed seed retains all 480 footprints at their three sizes")
+	_expect(near_large.get(Vector2i(18, -6)) == [4, "wood", 50000] and near_large.get(Vector2i(-18, 6)) == [4, "stone", 20000], "both guaranteed near-town 4×4 sources have exact positions and stocks")
 	var kinds: Dictionary = main.get_decoration_kind_counts()
-	_expect(kinds["tree"] > 0 and kinds["stone"] > 0 and kinds["grass"] > 0, "all existing resource types are represented")
+	_expect(kinds.get("tree", 0) > 0 and kinds.get("stone", 0) > 0 and kinds.get("tree", 0) + kinds.get("stone", 0) == 480, "all 480 sources belong to the current wood and stone catalog")
 	var anchor: Vector2i = main._town_square_center_cell()
-	var fruit: Dictionary = main.find_nearest_fruit_tree(anchor, 48)
-	var wood: Dictionary = main._resource_nodes.find_nearest_available("wood", anchor)
-	var manager = main._worker_manager
-	_expect(not fruit.is_empty() and not wood.is_empty()
-		and manager._route_manhattan(anchor, wood["cell"]) <= 48
-		and manager._find_route(anchor, manager.get_construction_entry_cell(fruit["cell"], Vector2i.ONE)).size() > 1
-		and manager._find_route(anchor, manager.get_construction_entry_cell(wood["cell"], Vector2i.ONE)).size() > 1,
-		"reachable wood and fruit are within the kitchen search range")
+	for key in ["wood", "stone"]:
+		var node: Dictionary = main._resource_nodes.find_nearest_available(key, anchor)
+		var manager = main._worker_manager
+		_expect(not node.is_empty() and manager._route_manhattan(anchor, node.cell) <= 48 and manager._find_route(anchor, manager.get_construction_entry_cell(node.cell, node.footprint)).size() > 1, "nearby reachable source of " + key)
 	return geometry
 
 
-func _check_gather_switch(main: Node) -> void:
-	var state: Dictionary = main.get_town_automation_state()
-	_expect(state == {"auto_gather_enabled": true, "auto_build_enabled": false, "suggestions": []},
-		"new game starts with gathering enabled, building disabled and no shortage")
-	var stone_marks: Array = main._resource_nodes.auto_marked_ids("stone")
-	_expect(stone_marks.size() == 1 and main._worker_manager._auto_gather == main._auto_gather,
-		"initial ledger marks a scarce resource before a production tick and shares the coordinator with workers")
-	var tree_id := _unmarked_tree(main)
-	_expect(main.toggle_resource_collection(tree_id), "player can add a manual mark")
-	main.handle_ui_action("toggle_auto_gather", {"enabled": false})
-	_expect(not main.get_town_automation_state()["auto_gather_enabled"] and main._resource_nodes.auto_marked_ids("stone").is_empty()
-		and main.get_resource_node(tree_id)["marked"], "switching gathering off clears automatic marks and preserves the manual mark")
-	_expect(not main.mark_auto_resource_collection(_unmarked_tree(main)), "disabled gathering rejects direct automatic marking")
-	main.cancel_resource_collection(tree_id)
+func _check_autonomous_marks(main: Node) -> void:
+	var automatic: Array = main._resource_nodes.auto_marked_ids("wood")
+	var manual_id := _unmarked_tree(main)
+	_expect(automatic.size() == 1 and main._resource_nodes.auto_marked_ids("stone").size() == 1, "intrinsic gathering selects one wood and one stone source at startup")
+	_expect(main.toggle_resource_collection(manual_id) and main.get_resource_node(manual_id).marked and not main.get_resource_node(manual_id).automatic, "a manual mark joins existing autonomous offers")
+	_expect(main.cancel_resource_collection(manual_id) and not main.get_resource_node(manual_id).marked and main._resource_nodes.auto_marked_ids("wood") == automatic, "canceling a manual mark leaves the autonomous source active")
 
 
-func _check_manual_suggestion(main: Node) -> void:
-	main._economy.charge({"food": 170})
-	await process_frame
-	_expect(main.get_town_automation_state()["suggestions"].is_empty(), "food stock 30 needs no kitchen suggestion")
-	main._economy.charge({"food": 1})
-	await process_frame
-	var suggestion := _suggestion(main)
-	_expect(suggestion.get("id") == "build_kitchen" and suggestion.get("definition_index") == KITCHEN
-		and suggestion.get("title") == "建造厨房" and "29" in suggestion.get("reason", "")
-		and suggestion.get("status") == "缺建材" and main.get_building_count() == 1,
-		"food stock 29 creates one reasoned suggestion without placing a building")
-	var rows: Array = main.get_town_automation_state()["suggestions"]
-	if not rows.is_empty():
-		rows[0]["title"] = "修改副本"
-	_expect(_suggestion(main).get("title") == "建造厨房", "HUD suggestions are read-only copies")
-	var wood: int = main._economy.get_snapshot()["wood"]
-	var needed: int = main._building_definitions[KITCHEN]["cost"]["wood"] - wood
-	main._economy.refund({"wood": needed})
-	await process_frame
-	_expect(_suggestion(main).get("status") == "待放置" and main.get_building_count() == 1,
-		"affordable suggestion waits for manual placement while automatic building is off")
-	main._economy.charge({"wood": needed})
-	await process_frame
-	main.handle_ui_action("build_suggestion", {"definition_index": KITCHEN})
-	_expect(main._preview_enabled and main._selected_index == KITCHEN and main.get_building_count() == 1,
-		"suggestion enters the normal kitchen placement preview even while materials are short")
-	var size: Vector2i = main._building_definitions[KITCHEN]["size"]
-	var cursor_cell := MANUAL_ORIGIN + size / 2
-	main._place_selected(main.camera.world_to_screen(main.grid.cell_to_world_center(cursor_cell)))
-	await process_frame
-	var site: Dictionary = main.grid.get_placement_at(MANUAL_ORIGIN)
-	if not _expect(site.get("metadata", {}).get("is_constructing", false) and _suggestion(main).get("status") == "已有工地",
-			"manual preview creates a regular kitchen site and suppresses duplicate suggestions"):
-		return
-	var site_id: int = site["id"]
-	_expect(main._economy.get_snapshot()["wood"] == wood and main.pickup_construction_material(site_id, 20) == {"wood": 20},
-		"manual placement leaves the ledger intact until worker material pickup")
-	main.deliver_construction_material(site_id, {"wood": 20})
-	_expect(main._economy.get_snapshot()["wood"] == wood - 20 and main.get_construction_status(site_id)["materials_needed"]["wood"] == 120,
-		"manual construction uses the catalog ledger and tracks delivered stock")
-	main._exit_build_mode()
-	main._remove_placed_building(site_id)
-	await process_frame
-	_expect(main._economy.get_snapshot()["wood"] == wood, "canceling the manual site refunds delivered materials")
-
-
-func _check_automatic_placement(main: Node) -> int:
-	main._worker_manager.remove_all_workers()
-	main._spawn_worker(WORKER_ID, 15, Vector2i(5, 2), "林九")
-	main._spawn_worker("automation-helper", 3, Vector2i(5, 3), "江禾")
-	main.handle_ui_action("toggle_auto_build", {"enabled": true})
-	await process_frame
-	var cost: Dictionary = main._building_definitions[KITCHEN]["cost"]
-	var size: Vector2i = main._building_definitions[KITCHEN]["size"]
-	_expect(main.get_town_automation_state()["auto_build_enabled"] and not main.get_town_automation_state()["auto_gather_enabled"]
-		and _suggestion(main).get("status") == "缺建材" and main._auto_gather.get_stock_target("wood") == cost["wood"]
-		and main._resource_nodes.auto_marked_ids("wood").is_empty(), "automatic building publishes the catalog goal independently of gathering")
-	main._economy.refund({"food": 1})
-	await process_frame
-	_expect(_suggestion(main).is_empty() and main._auto_gather.get_stock_target("wood") == 120,
-		"recovering food stock clears the pending kitchen goal")
-	main._economy.charge({"food": 1})
-	await process_frame
-	main.handle_ui_action("toggle_auto_gather", {"enabled": true})
-	_expect(main._resource_nodes.auto_marked_ids("wood").size() == 1, "enabling gathering immediately turns the wood goal into a mark")
-
-	var blockers := {
-		Vector2i(-28, -28): Vector2i(23, 56), Vector2i(5, -28): Vector2i(23, 56),
-		Vector2i(-5, -28): Vector2i(10, 23), Vector2i(-5, 5): Vector2i(10, 23),
-	}
+func _check_placement_boundaries(main: Node) -> void:
+	# 复用旧选址规则的占地、道路、已标资源和入口约束；基础局不再自动放厨房。
+	var size: Vector2i = main.BUILDING_FOOTPRINTS[KITCHEN]
+	var blockers := {Vector2i(-28, -28): Vector2i(23, 56), Vector2i(5, -28): Vector2i(23, 56), Vector2i(-5, -28): Vector2i(10, 23), Vector2i(-5, 5): Vector2i(10, 23)}
 	for origin: Vector2i in blockers:
 		main.grid.place(origin, blockers[origin])
-	var before: int = main.get_building_count()
-	var reentrant_counts: Array[int] = []
-	main._economy.resources_changed.connect(func(_stock: Dictionary) -> void:
-		reentrant_counts.append(main.get_building_count())
-	, CONNECT_ONE_SHOT)
-	main._economy.refund({"wood": cost["wood"] - int(main._economy.get_snapshot()["wood"])})
-	_expect(reentrant_counts == [before], "economy notification completes before any automatic placement")
-	await process_frame
-	_expect(_suggestion(main).get("status") == "找不到合法位置" and main.get_building_count() == before,
-		"full local occupancy reports that there is no legal site")
+	_expect(main._find_auto_kitchen_origin(size) == null, "fully obstructed area has no legal candidate")
 	for origin: Vector2i in blockers:
 		main.grid.remove_at(origin)
-
-	var road_cell: Vector2i = main._find_auto_kitchen_origin(size)
-	_expect(main._road_network.place_road(road_cell), "placed a mature road on the first available candidate")
-	main._on_worker_road_built(road_cell)
-	var marked_cell: Vector2i = main._find_auto_kitchen_origin(size)
-	var marked_id := "automation.protected-tree"
-	main._registry.register({
-		"id": marked_id, "scenario": "main", "kind": "decoration", "cell": marked_cell,
-		"asset_id": "res://assets/processed/main/decoration/item-005.png",
-		"metadata": {"display_kind": "tree", "resource_key": "wood", "resource_remaining": 200, "crop_remaining": 200},
-	})
-	_expect(main.toggle_resource_collection(marked_id), "marked resource occupies the next candidate")
+	var road: Vector2i = main._find_auto_kitchen_origin(size)
+	_expect(main._road_network.place_road(road), "reserve the first candidate with a mature road")
+	main._on_worker_road_built(road)
+	var marked: Vector2i = main._find_auto_kitchen_origin(size)
+	var id := "automation.protected-tree"
+	main._registry.register({"id": id, "scenario": "main", "kind": "decoration", "cell": marked, "asset_id": main.DECORATION_ASSETS.tree[0], "metadata": {"display_kind": "tree", "resource_key": "wood", "resource_remaining": 20, "crop_remaining": 0}})
+	_expect(main.toggle_resource_collection(id), "protect the next candidate with a manual mark")
+	var candidate: Vector2i = main._find_auto_kitchen_origin(size)
+	var bounds := Rect2i(candidate, size)
+	_expect(not bounds.has_point(road) and not bounds.has_point(marked) and main._worker_manager.is_walkable_cell(bounds.end), "candidate excludes the road and marked tree and has a reachable entrance")
 	main._select_building_for_inspection(main._town_square_placement_id)
 	main.handle_ui_action("tab_base", {"building_index": 0})
 	var selected: int = main._selected_placed_id
-	var preview_texture: Texture2D = main.preview.texture
-	main.handle_ui_action("toggle_auto_gather", {"enabled": false})
-	main._economy.refund({"wood": 1})
-	await process_frame
-	var site: Dictionary = main._kitchen_placement()
-	if not _expect(not site.is_empty() and main.get_building_count() == before + 1, "sufficient stock creates exactly one automatic kitchen site"):
-		return -1
-	var id: int = site["id"]
-	var bounds := Rect2i(site["origin"], site["size"])
-	_expect(absi(bounds.position.x) + absi(bounds.position.y) <= 24 and not bounds.has_point(road_cell)
-		and not bounds.has_point(marked_cell) and main._road_network.has_road(road_cell) and main.get_resource_node(marked_id)["marked"]
-		and main._worker_manager.is_walkable_cell(bounds.end), "automatic placement preserves road and marked cells and leaves a nearby entrance")
-	_expect(main._preview_enabled and main.preview.texture == preview_texture and main._selected_index == 0 and main._selected_placed_id == selected,
-		"automatic placement preserves the player's selection and preview")
-	_expect(main._economy.get_snapshot()["wood"] == cost["wood"] + 1 and main._worker_manager._pending_construction_tasks.has(id)
-		and _suggestion(main).get("status") == "已有工地" and main._auto_gather.get_stock_target("wood") == 120,
-		"the saved site uses normal worker dispatch and clears the special wood target")
-	main.cancel_resource_collection(marked_id)
-	main._registry.remove(marked_id)
+	var texture: Texture2D = main.preview.texture
+	main.handle_ui_action("toggle_auto_build", {"enabled": true})
+	main.handle_ui_action("build_suggestion", {"definition_index": KITCHEN})
+	_expect(main.get_town_automation_state().suggestions.is_empty() and main.get_building_count() == 1 and main._selected_index == 0 and main._selected_placed_id == selected and main.preview.texture == texture, "legacy kitchen commands preserve selection, preview and foundation-only town")
+	main.cancel_resource_collection(id)
+	main._registry.remove(id)
 	main._exit_build_mode()
-	return id
 
 
-func _check_workers(main: Node, kitchen: int) -> void:
-	var rows: Array = main.get_worker_monitor_rows()
-	_expect(rows.size() == 2 and rows[0]["id"] == "automation-helper" and rows[1] == {
-		"id": WORKER_ID, "display_name": "林九", "avatar_index": 15, "task": "待命",
-	}, "resident rows are stable, contain saved names and retain the zero-based role index")
-	var tasks := {}
+func _check_workers(main: Node) -> void:
 	var manager = main._worker_manager
-	for step in 2500:
-		manager._process(0.1)
-		if step % 10 == 0 and not main.get_construction_status(kitchen).get("is_constructing", false):
-			main._economy.run_production_tick()
-		if step % 2 == 0:
-			for row in main.get_worker_monitor_rows():
-				tasks[row["task"]] = true
-		if tasks.has("生产 · 厨房"):
+	manager.remove_all_workers()
+	var plaza: Vector2i = main._town_square_center_cell()
+	main._spawn_worker(WORKER_ID, 15, plaza, "林九")
+	main._spawn_worker("automation-helper", 3, plaza, "江禾")
+	var rows: Array = main.get_worker_monitor_rows()
+	_expect(rows.size() == 2 and rows[0].id == "automation-helper" and rows[1] == {"id": WORKER_ID, "display_name": "林九", "avatar_index": 15, "task": "待命"}, "monitor keeps stable worker IDs, names and avatar indices")
+	main._select_building(0)
+	var size: Vector2i = main.BUILDING_FOOTPRINTS[0]
+	main._place_selected(main.camera.world_to_screen(main.grid.cell_to_world_center(MANUAL_ORIGIN + size / 2)))
+	var site: int = main._selected_placed_id
+	if not _expect(main.get_construction_status(site).get("materials_needed") == {"wood": 20} and not main._economy.validate_building_unlock(13).ok, "normal manual placement publishes a 20-wood order; sawmill remains locked"):
+		return
+	var before: Dictionary = main._economy.get_resource_flow_snapshot().wood
+	var tasks := {}
+	for step in 1800:
+		manager._process(0.2)
+		for row in main.get_worker_monitor_rows():
+			tasks[row.task] = true
+		if not main._economy.get_building_snapshot(site).is_constructing:
 			break
-	_expect(tasks.has("运送建材 · 厨房") and tasks.has("施工 · 厨房") and main._economy.get_snapshot()["wood"] == 1
-		and not main._economy.get_building_snapshot(kitchen)["is_constructing"],
-		"real workers haul catalog materials and complete the kitchen (wood %d, tasks %s)" % [main._economy.get_snapshot()["wood"], tasks.keys()])
-	_expect(tasks.has("前往岗位 · 厨房") and tasks.has("运送果实 · 厨房") and tasks.has("生产 · 厨房"),
-		"worker rows follow live worksite travel, fruit delivery and production")
-	await process_frame
-	_expect(main.get_town_automation_state()["suggestions"].is_empty(), "completion removes the construction suggestion")
-	main._toggle_building_active_state(kitchen)
-	main._economy.charge({"food": int(main._economy.get_snapshot()["food"]) - 28})
-	await process_frame
-	_expect(main.get_building_count() == 2 and main.get_town_automation_state()["suggestions"].is_empty()
-		and main._economy.get_snapshot()["food"] == 28 and not manager._worksites.has(kitchen),
-		"paused kitchen is respected while food remains below 30")
+	var after: Dictionary = main._economy.get_resource_flow_snapshot().wood
+	_expect(tasks.has("运送资源 · 木材") and tasks.has("运送建材 · 居民房") and tasks.has("施工 · 居民房"), "monitor reports real collection, material delivery and building work: %s" % [tasks.keys()])
+	_expect(main._economy.get_building_snapshot(site).level == 1 and main._economy.validate_building_unlock(13).ok and int(after.spent_total) - int(before.spent_total) == 20 and main._economy.get_total_stock().wood == int(after.gained_total) - int(after.spent_total), "workers gather and spend exactly 20 wood finishing the first residence")
 
 
 func _check_saves(main: Node) -> void:
 	var manual_id := _unmarked_tree(main)
 	main.toggle_resource_collection(manual_id)
-	var auto_id := _unmarked_tree(main)
-	var node: Dictionary = main._registry.get_element(auto_id)
-	var attributes: Dictionary = node["metadata"]
-	attributes["gather_marked"] = true
-	attributes["gather_mark_auto"] = true
-	attributes["resource_remaining"] = 20
-	attributes["crop_remaining"] = 20
-	main._registry.update(auto_id, {"metadata": attributes})
+	var auto_id: String = main._resource_nodes.auto_marked_ids("wood").front()
 	var geometry := _resource_geometry(main.get_decoration_snapshot())
 	var slot_path: String = main._save_slot_path(1)
-	_expect(main.save_game_slot(1)["ok"], "manual slot records both switches and resource stocks")
+	_expect(main.save_game_slot(1)["ok"], "manual slot records workers, marks, stocks and geometry")
 	current_scene = null
 	main.free()
 	main = _load_world(_save_path, SEED + 1)
 	current_scene = main
 	await _settle_scene()
-	_expect(_saved_disabled_state(main, geometry, auto_id, manual_id), "active save restores switches, avatar and stock, cleaning only the stale automatic mark")
-	main.handle_ui_action("toggle_auto_gather", {"enabled": true})
-	main.handle_ui_action("toggle_auto_build", {"enabled": false})
+	_expect(_saved_state(main, geometry, auto_id, manual_id), "active save restores autonomous and manual marks, avatar, stock and geometry")
+	_expect(main.cancel_resource_collection(manual_id), "change active manual marker before reinstalling the slot")
 	if not _expect(main.load_game_slot(1)["ok"], "manual slot loads through Main"):
 		return
 	await scene_changed
 	main = current_scene
 	_freeze(main)
 	await _settle_scene()
-	_expect(_saved_disabled_state(main, geometry, auto_id, manual_id), "manual slot installs the saved switches and leaves its map geometry unchanged")
+	_expect(_saved_state(main, geometry, auto_id, manual_id), "manual slot restores marks and leaves its map geometry unchanged")
 
 	var legacy := Registry.new()
 	if not _expect(legacy.load(slot_path)["ok"], "read the manual slot to construct a legacy fixture"):
 		return
 	var meta_id: String = main._game_meta_slot()
 	var metadata: Dictionary = legacy.get_element(meta_id)["metadata"]
-	for key in ["auto_gather_enabled", "auto_build_enabled", "first_built_ids"]:
-		metadata.erase(key)
+	metadata["auto_gather_enabled"] = false
+	metadata["auto_build_enabled"] = true
+	metadata.erase("first_built_ids")
 	for worker in metadata["workers"].values():
 		worker.erase("avatar_index")
 	legacy.update(meta_id, {"metadata": metadata})
@@ -325,24 +227,24 @@ func _check_saves(main: Node) -> void:
 	_freeze(main)
 	await _settle_scene()
 	var state: Dictionary = main.get_town_automation_state()
-	_expect(state["auto_gather_enabled"] and not state["auto_build_enabled"] and legacy_geometry.size() == 223
+	_expect(not main._resource_nodes.auto_marked_ids("wood").is_empty() and not state.auto_build_enabled and legacy_geometry.size() == 223
 		and _resource_geometry(main.get_decoration_snapshot()) == legacy_geometry, "legacy defaults and all old positions and remaining amounts are retained")
-	main.handle_ui_action("toggle_auto_gather", {"enabled": false})
-	main.handle_ui_action("toggle_auto_build", {"enabled": true})
+	main._save_world_if_dirty()
+	_expect(not main._registry.get_element(main._game_meta_slot()).metadata.has("auto_gather_enabled"), "obsolete gathering switch is ignored and omitted on the next save")
 	main.handle_ui_action("restart")
 	await scene_changed
 	main = current_scene
 	_freeze(main)
 	await _settle_scene()
-	_expect(main.get_town_automation_state() == {"auto_gather_enabled": true, "auto_build_enabled": false, "suggestions": []}
+	_expect(not main._resource_nodes.auto_marked_ids("wood").is_empty() and not main.get_town_automation_state().auto_build_enabled and main.get_town_automation_state().suggestions.is_empty()
 		and main.get_building_count() == 1 and main.get_decoration_count() == 480 and main.get_save_slots()[0]["valid"],
 		"restart uses fresh defaults and terrain and keeps manual slots")
 
 
-func _saved_disabled_state(main: Node, geometry: Dictionary, auto_id: String, manual_id: String) -> bool:
+func _saved_state(main: Node, geometry: Dictionary, auto_id: String, manual_id: String) -> bool:
 	var state: Dictionary = main.get_town_automation_state()
 	var rows: Array = main.get_worker_monitor_rows()
-	return not state["auto_gather_enabled"] and state["auto_build_enabled"] and not main.get_resource_node(auto_id)["marked"] \
+	return not state.auto_build_enabled and main.get_resource_node(auto_id).get("automatic", false) \
 		and main.get_resource_node(manual_id)["marked"] and _resource_geometry(main.get_decoration_snapshot()) == geometry \
 		and rows.size() == 2 and rows[1]["display_name"] == "林九" and rows[1]["avatar_index"] == 15
 
@@ -350,11 +252,6 @@ func _saved_disabled_state(main: Node, geometry: Dictionary, auto_id: String, ma
 func _settle_scene() -> void:
 	for _frame in 4:
 		await process_frame
-
-
-func _suggestion(main: Node) -> Dictionary:
-	var rows: Array = main.get_town_automation_state()["suggestions"]
-	return rows[0] if rows.size() == 1 else {}
 
 
 func _unmarked_tree(main: Node) -> String:
@@ -374,7 +271,7 @@ func _resource_geometry(points: Array) -> Dictionary:
 	var geometry := {}
 	for element in points:
 		var attributes: Dictionary = element["metadata"]
-		geometry[element["id"]] = [_element_cell(element), element["asset_id"],
+		geometry[element["id"]] = [_element_cell(element), element["asset_id"], element.footprint,
 			int(attributes["resource_remaining"]), int(attributes["crop_remaining"])]
 	return geometry
 

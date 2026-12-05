@@ -37,7 +37,7 @@ func _init() -> void:
 
 func _run() -> void:
 	_grid.configure(null, 100.0)
-	_manager.configure(_grid, _economy, _traffic, _network, null)
+	_manager.configure(_grid, _economy, _traffic, _network, self)
 	_manager.road_built.connect(func(cell: Vector2i) -> void: _built_cells.append(cell))
 	_sprite.set_meta("walk_frames_front", WALK_FRAMES)
 	var run_frame := AtlasTexture.new()
@@ -68,7 +68,7 @@ func _run() -> void:
 	_verify_expiration(road_cell)
 	_verify_building_cover()
 	_network.zero_bonus_cell = road_cell
-	_expect_movement(road_cell, 80.0, true)
+	_expect_movement(road_cell, 80.0, false)
 	_sprite.free()
 	_manager.free()
 	_economy.free()
@@ -91,7 +91,7 @@ func _verify_expiration(formed_cell: Vector2i) -> void:
 	_expect(is_equal_approx(_network.get_road_maturity(partial_cell), 0.2), "a 60-second-old sample still belongs to the rolling window")
 	_manager._process(0.5)
 	_expect(is_equal_approx(_network.get_road_maturity(partial_cell), 0.1) and is_equal_approx(overlay.modulate.a, 0.1), "expiry without an arrival reduces maturity and opacity together")
-	_expect_movement(partial_cell, 88.0, true)
+	_expect_movement(partial_cell, 88.0, false)
 	_set_leg(Vector2i.ZERO, Vector2i.ZERO)
 	_manager._elapsed = 80.0
 	_manager._process(0.5)
@@ -131,6 +131,15 @@ func _arrive_at(cell: Vector2i) -> void:
 
 func _expect_movement(cell: Vector2i, speed: float, running: bool) -> void:
 	_set_leg(cell, cell + Vector2i.RIGHT)
+	_manager._set_standing_frame(_manager._workers[WORKER_ID])
+	if running:
+		# 先在第一格内迈步，再从相同出发格的边缘走进第二个成熟格，保持原有测速条件。
+		var next := cell + Vector2i.RIGHT
+		_network.update_road_overlay(next, 5)
+		var boundary := _sprite.position.lerp(_grid.cell_to_world_center(next), 0.5)
+		_sprite.position = boundary.move_toward(_sprite.position, 1.0)
+		_manager._process(0.001)
+		_expect(_sprite.texture == WALK_FRAMES.front(), "the first mature cell still walks at %.0f px/s" % speed)
 	var before := _sprite.position
 	_manager._process(0.2)
 	_expect(is_equal_approx(_sprite.position.distance_to(before), speed * 0.2), "departure cell speed is %.0f px/s" % speed)
@@ -138,8 +147,15 @@ func _expect_movement(cell: Vector2i, speed: float, running: bool) -> void:
 		var column := int(speed * 0.2 * 105.0 / 160.0) % 38
 		var frame := _sprite.texture as AtlasTexture
 		_expect(frame != null and int(frame.region.position.x / 72) == column, "run stride follows actual distance at %.0f px/s" % speed)
+		_network.remove_road_overlay(cell + Vector2i.RIGHT)
 	else:
-		_expect(_sprite.texture == WALK_FRAMES[2], "80 px/s advances the walk sequence at 14 frames per second")
+		var column := int(speed * 0.2 * 14.0 / 80.0) % WALK_FRAMES.size()
+		_expect(_sprite.texture == WALK_FRAMES[column], "walk stride follows actual distance at %.0f px/s" % speed)
+
+
+## 测速世界没有标记资源。真实派工时钟仍可刷新脚印的六十秒窗口。
+func marked_ids() -> Array:
+	return []
 
 
 func _expect(condition: bool, message: String) -> void:

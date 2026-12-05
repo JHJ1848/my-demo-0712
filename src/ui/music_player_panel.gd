@@ -60,12 +60,14 @@ func _ready() -> void:
 	_progress.show_percentage = false
 	_progress.step = 0.0
 	_progress.accessibility_name = "背景音乐播放进度"
-	var progress_track := TownUiTheme.wood_panel()
-	progress_track.set_corner_radius_all(3)
+	var progress_track := TownUiTheme.inset_panel(3)
 	progress_track.set_content_margin_all(0.0)
 	_progress.add_theme_stylebox_override("background", progress_track)
-	var progress_fill := progress_track.duplicate() as StyleBoxFlat
-	progress_fill.bg_color = TownUiTheme.WOOD_BORDER
+	var progress_fill := StyleBoxFlat.new()
+	progress_fill.bg_color = TownUiTheme.ACCENT_AMBER
+	progress_fill.border_color = TownUiTheme.BORDER_BRASS
+	progress_fill.set_border_width_all(1)
+	progress_fill.set_corner_radius_all(3)
 	_progress.add_theme_stylebox_override("fill", progress_fill)
 	transport.add_child(_progress)
 
@@ -132,12 +134,15 @@ func _add_transport_button(parent: HBoxContainer, node_name: String, text: Strin
 
 
 func _apply_volume_theme() -> void:
-	var track := TownUiTheme.wood_panel()
+	var track := TownUiTheme.inset_panel(3)
 	track.content_margin_left = 3.0
 	track.content_margin_right = 3.0
 	_volume.add_theme_stylebox_override("slider", track)
-	var fill := track.duplicate() as StyleBoxFlat
-	fill.bg_color = TownUiTheme.WOOD_BORDER
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = TownUiTheme.ACCENT_AMBER
+	fill.border_color = TownUiTheme.BORDER_BRASS
+	fill.set_border_width_all(1)
+	fill.set_corner_radius_all(3)
 	_volume.add_theme_stylebox_override("grabber_area", fill)
 	var focus := fill.duplicate() as StyleBoxFlat
 	focus.bg_color = TownUiTheme.TEXT_TITLE

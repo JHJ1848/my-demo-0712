@@ -40,10 +40,11 @@ func _initialize() -> void:
 
 	# 用经济接口模拟工人取料、完工和拆除，不加载主场景。
 	_expect(economy.place_building(4, RESIDENCE_INDEX)["ok"], "登记用于完工的建筑")
-	_expect(economy.charge(cost), "施工取料应成功扣款")
+	_expect(economy.take_logistics_goods(0, "wood", cost["wood"]) == cost["wood"], "施工取料应从广场进入在途")
 	var after_pickup := initial.duplicate()
 	after_pickup["wood"] -= cost["wood"]
 	_expect(economy.get_snapshot() == after_pickup, "取料后账本应扣除建造成本")
+	_expect(economy.put_logistics_goods(4, "wood", cost["wood"]), "建材实际到达工地")
 	economy.complete_construction(4)
 	_expect(not economy.get_building_snapshot(4)["is_constructing"], "完工应清除施工状态")
 	var demolished := economy.remove_building(4)
@@ -51,8 +52,8 @@ func _initialize() -> void:
 	var after_demolition := after_pickup.duplicate()
 	after_demolition["wood"] += half_cost
 	_expect(demolished["ok"] and demolished["refund"] == {"wood": half_cost}
-		and economy.get_snapshot() == after_demolition and economy.get_building_snapshot(4).is_empty(),
-		"拆除已完工建筑应注销登记并退回一半基础成本")
+		and economy.get_total_stock() == after_demolition and economy.get_snapshot() == after_pickup and economy.get_building_snapshot(4).is_empty(),
+		"拆除后注销建筑，一半基础成本留在原址")
 
 	economy.free()
 	if _failures == 0:

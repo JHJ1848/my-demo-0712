@@ -114,7 +114,11 @@ func _check_tray(hud: Node, viewport_rect: Rect2) -> void:
 	var item_bar := scroller.get_node("ItemBar") as HBoxContainer
 	var safe_rect := _safe_rect(tray, "build-tray")
 	_expect(tray.visible and _encloses(viewport_rect, tray.get_global_rect()), "construction tray fits the viewport")
-	_expect(rail.get_child_count() == 5 and _encloses(safe_rect, rail.get_global_rect()), "five categories fit the tray")
+	var base_rect := (rail.get_node("BuildTab_base") as Button).get_global_rect()
+	var production_rect := (rail.get_node("BuildTab_production") as Button).get_global_rect()
+	var tabs_rect := base_rect.merge(production_rect)
+	_expect(rail.get_child_count() == 2 and _encloses(safe_rect, rail.get_global_rect())
+		and absf(tabs_rect.get_center().y - rail.get_global_rect().get_center().y) <= 1.0, "the two foundation categories fit in the center of the tray rail")
 	for tab: Button in rail.get_children():
 		var icon := tab.get_node("Icon") as TextureRect
 		var label := tab.get_node("Label") as Label
@@ -134,12 +138,7 @@ func _check_monitor(hud: Node, viewport_rect: Rect2) -> void:
 	_expect(_encloses(_safe_rect(monitor, "dialog"), (monitor.get_node("Content/Monitor") as Control).get_global_rect()), "worker monitor fits its paper safe area")
 	for region in ["TopResourceBoard", "Minimap", "MusicPlayer", "SettingsEntry", "BottomPanel", "HintPanel"]:
 		_expect(not monitor_rect.intersects((hud.get_node(region) as Control).get_global_rect()), "worker monitor leaves %s clear" % region)
-	var gathering := hud.get_node("AutoGatherToggle") as Control
-	var minimap := hud.get_node("Minimap") as Control
-	var resources := hud.get_node("TopResourceBoard") as Control
-	_expect(is_equal_approx(gathering.get_global_rect().position.x, minimap.get_global_rect().position.x)
-		and not gathering.get_global_rect().intersects(resources.get_global_rect())
-		and not gathering.get_global_rect().intersects(minimap.get_global_rect()), "auto-gather aligns with the map beside resources")
+	_expect(not hud.has_node("AutoGatherToggle"), "right rail has no automatic gathering switch")
 
 
 func _check_construction_overlay(hud: Node) -> void:

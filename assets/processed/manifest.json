@@ -675,60 +675,81 @@
       "scenario": "main",
       "category": "building",
       "semantic": "building_001",
-      "source": "assets/building/building.png",
+      "source_extraction": {
+        "source": "assets/building/building.png",
+        "output": "assets/processed/main/building/item-001.png",
+        "crop_box": [
+          31,
+          65,
+          385,
+          360
+        ],
+        "output_size": [
+          354,
+          295
+        ],
+        "anchor_recommendation": [
+          177,
+          295
+        ],
+        "output_sha256": "c36eb1b13e3d711f476c8af72691fc95e1fd8d089aa3315df6a46e325a7af72e",
+        "component_label": 2,
+        "component_area": 57293,
+        "core_bbox": [
+          31,
+          65,
+          385,
+          360
+        ],
+        "alpha_bbox": [
+          0,
+          0,
+          354,
+          295
+        ],
+        "visible_alpha_pixels": 57158,
+        "opaque_alpha_pixels": 56652,
+        "exterior_cleanup_band_pixels": 4442,
+        "despilled_pixels": 149,
+        "exterior_pale_speckles": {
+          "before_pixels": 63424,
+          "after_pixels": 0
+        },
+        "exterior_edge_feathered_pixels": 499,
+        "edge_residue_before": {
+          "ring_pixels": 940,
+          "near_white_distance_le_12_pixels": 577
+        },
+        "edge_residue_after": {
+          "ring_pixels": 1036,
+          "near_white_distance_le_12_pixels": 0
+        },
+        "white_outline_pixels_before": 391,
+        "white_outline_pixels_after": 0,
+        "white_outline_pixels_removed": 389,
+        "display_px": [
+          128,
+          107
+        ]
+      },
+      "source": "assets/source/main/building/orientations/residence-front.png",
+      "source_path": "assets/source/main/building/orientations/residence-front.png",
       "output": "assets/processed/main/building/item-001.png",
-      "crop_box": [
-        31,
-        65,
-        385,
-        360
-      ],
+      "runtime_path": "assets/processed/main/building/item-001.png",
       "output_size": [
-        354,
-        295
+        256,
+        213
       ],
-      "anchor_recommendation": [
-        177,
-        295
-      ],
-      "output_sha256": "c36eb1b13e3d711f476c8af72691fc95e1fd8d089aa3315df6a46e325a7af72e",
-      "component_label": 2,
-      "component_area": 57293,
-      "core_bbox": [
-        31,
-        65,
-        385,
-        360
-      ],
-      "alpha_bbox": [
-        0,
-        0,
-        354,
-        295
-      ],
-      "visible_alpha_pixels": 57158,
-      "opaque_alpha_pixels": 56652,
-      "exterior_cleanup_band_pixels": 4442,
-      "despilled_pixels": 149,
-      "exterior_pale_speckles": {
-        "before_pixels": 63424,
-        "after_pixels": 0
-      },
-      "exterior_edge_feathered_pixels": 499,
-      "edge_residue_before": {
-        "ring_pixels": 940,
-        "near_white_distance_le_12_pixels": 577
-      },
-      "edge_residue_after": {
-        "ring_pixels": 1036,
-        "near_white_distance_le_12_pixels": 0
-      },
-      "white_outline_pixels_before": 391,
-      "white_outline_pixels_after": 0,
-      "white_outline_pixels_removed": 389,
       "display_px": [
         128,
         107
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "b72b63c6c3491d8ffd849550cb5644dab785e2ef0a69a3c3f813fdd932d85c9d",
+      "anchor_recommendation": [
+        128,
+        213
       ]
     },
     {
@@ -1285,23 +1306,23 @@
       "scenario": "main",
       "category": "building",
       "semantic": "building_011",
-      "source": "assets/building/building.png",
+      "source": "assets/source/main/building/underground-mine.png",
       "output": "assets/processed/main/building/item-011.png",
       "crop_box": [
-        734,
-        740,
-        1063,
-        1024
+        0,
+        0,
+        1015,
+        938
       ],
       "output_size": [
-        329,
-        284
+        320,
+        296
       ],
       "anchor_recommendation": [
-        164,
-        284
+        160,
+        296
       ],
-      "output_sha256": "0f9abbc62f27e8913fd7e7fb6481f35818df370e092929f4d29c03c22cd5aca9",
+      "output_sha256": "1b3841ea26f7b563c0ba518a774666e12c86497ef3260954c0a45127e25c4905",
       "component_label": 15,
       "component_area": 53326,
       "core_bbox": [
@@ -1313,8 +1334,8 @@
       "alpha_bbox": [
         0,
         0,
-        329,
-        284
+        320,
+        296
       ],
       "visible_alpha_pixels": 53833,
       "opaque_alpha_pixels": 52783,
@@ -1338,8 +1359,10 @@
       "white_outline_pixels_removed": 407,
       "display_px": [
         160,
-        138
-      ]
+        148
+      ],
+      "mipmaps": true,
+      "filter": "linear"
     },
     {
       "id": "main.building.012",
@@ -18589,16 +18612,10 @@
       "logical_id": "ui.build-tray.building.10.standard",
       "scenario": "ui",
       "category": "component",
-      "source": "assets/processed/main/building/item-011.png",
-      "source_path": "assets/processed/main/building/item-011.png",
+      "source": "assets/processed/mine/foundation/stone-mine.png",
+      "source_path": "assets/processed/mine/foundation/stone-mine.png",
       "output": "assets/ui/processed/build-tray/building-10-standard.png",
       "runtime_path": "assets/ui/processed/build-tray/building-10-standard.png",
-      "crop_box": [
-        0,
-        0,
-        329,
-        284
-      ],
       "output_size": [
         120,
         108
@@ -18607,7 +18624,7 @@
         120,
         108
       ],
-      "output_sha256": "4c915c8bbd1e56c62147acfe602e883eaba83bf8cedec9e909ab604a0d194972",
+      "output_sha256": "90c0119b5b4cdd6db627b37eda85f6837597426573a3e15fdb4a30eea55bab8b",
       "filter": "linear",
       "mipmaps": false
     },
@@ -18616,16 +18633,10 @@
       "logical_id": "ui.build-tray.building.10.compact",
       "scenario": "ui",
       "category": "component",
-      "source": "assets/processed/main/building/item-011.png",
-      "source_path": "assets/processed/main/building/item-011.png",
+      "source": "assets/processed/mine/foundation/stone-mine.png",
+      "source_path": "assets/processed/mine/foundation/stone-mine.png",
       "output": "assets/ui/processed/build-tray/building-10-compact.png",
       "runtime_path": "assets/ui/processed/build-tray/building-10-compact.png",
-      "crop_box": [
-        0,
-        0,
-        329,
-        284
-      ],
       "output_size": [
         64,
         58
@@ -18634,7 +18645,7 @@
         64,
         58
       ],
-      "output_sha256": "9da361f38e48003992290dee39cfe0dcb86505dda05c741d10d9e1cc330925d3",
+      "output_sha256": "0267fd501d7adc8ab3f5c8802122c94395235da1967fc2ec7457a7d0c52f7b6a",
       "filter": "linear",
       "mipmaps": false
     },
@@ -18689,6 +18700,102 @@
         58
       ],
       "output_sha256": "b87462e3cad6a06e1546bb4168a4928728c483a696cefb4ec83e71dc08e296c1",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "ui.build-tray.building.13.standard",
+      "logical_id": "ui.build-tray.building.13.standard",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/blender/sawmill/sawmill.blend",
+      "source_path": "assets/source/blender/sawmill/sawmill.blend",
+      "output": "assets/ui/processed/build-tray/building-13-standard.png",
+      "runtime_path": "assets/ui/processed/build-tray/building-13-standard.png",
+      "output_size": [
+        120,
+        108
+      ],
+      "display_px": [
+        120,
+        108
+      ],
+      "output_sha256": "70ad06a3174931a1fdd18668a4da339844b9578c60b64bcdd29ed75340869a49",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "ui.build-tray.building.13.compact",
+      "logical_id": "ui.build-tray.building.13.compact",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/blender/sawmill/sawmill.blend",
+      "source_path": "assets/source/blender/sawmill/sawmill.blend",
+      "output": "assets/ui/processed/build-tray/building-13-compact.png",
+      "runtime_path": "assets/ui/processed/build-tray/building-13-compact.png",
+      "output_size": [
+        64,
+        58
+      ],
+      "display_px": [
+        64,
+        58
+      ],
+      "output_sha256": "1de13b6f4edbf630dece183550f31ae9b77f92e887efc99e05b645693d71c1bf",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "ui.resource-icon.plank.standard",
+      "logical_id": "ui.resource-icon.plank.standard",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/main/building/lumberjack.png",
+      "source_path": "assets/source/main/building/lumberjack.png",
+      "output": "assets/ui/processed/resource-icon-plank.png",
+      "runtime_path": "assets/ui/processed/resource-icon-plank.png",
+      "crop_box": [
+        1055,
+        632,
+        1291,
+        768
+      ],
+      "output_size": [
+        64,
+        64
+      ],
+      "display_px": [
+        64,
+        64
+      ],
+      "output_sha256": "f5f43b767e94a7f6f486dcdad77d25a8ec481b8863cdda086ffd631e1bd0b513",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "ui.resource-icon.plank.compact",
+      "logical_id": "ui.resource-icon.plank.compact",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/main/building/lumberjack.png",
+      "source_path": "assets/source/main/building/lumberjack.png",
+      "output": "assets/ui/processed/resource-icon-plank-sm.png",
+      "runtime_path": "assets/ui/processed/resource-icon-plank-sm.png",
+      "crop_box": [
+        1055,
+        632,
+        1291,
+        768
+      ],
+      "output_size": [
+        36,
+        36
+      ],
+      "display_px": [
+        18,
+        18
+      ],
+      "output_sha256": "420c625b24fe135849678e16d178c670a2290763af4e59d2e68d1e09779d4f17",
       "filter": "linear",
       "mipmaps": false
     },
@@ -19825,6 +19932,865 @@
       "output_sha256": "80baa70e7cfd8bf6ab0affcb64c23210bd4bf3765fdd3e7e8784457193fcd89d",
       "filter": "linear",
       "mipmaps": false
+    },
+    {
+      "id": "mine.building.stone-mine",
+      "logical_id": "mine.building.stone-mine",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/stone-mine.png",
+      "runtime_path": "assets/processed/mine/foundation/stone-mine.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        160,
+        160
+      ],
+      "output_sha256": "c93849ddacf34048cc4c6c14e92c33b4786dcd4b62a93d231deae3eafa1d6449",
+      "filter": "linear",
+      "mipmaps": true,
+      "anchor_recommendation": [
+        160,
+        320
+      ]
+    },
+    {
+      "id": "mine.building.iron-mine",
+      "logical_id": "mine.building.iron-mine",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/iron-mine.png",
+      "runtime_path": "assets/processed/mine/foundation/iron-mine.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        160,
+        160
+      ],
+      "output_sha256": "0b1c8cb622be6205850fb85e1e76c1110a2f8ecc48f8fe2ab64bb86df0f03aca",
+      "filter": "linear",
+      "mipmaps": true,
+      "anchor_recommendation": [
+        160,
+        320
+      ]
+    },
+    {
+      "id": "mine.building.coal-mine",
+      "logical_id": "mine.building.coal-mine",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/coal-mine.png",
+      "runtime_path": "assets/processed/mine/foundation/coal-mine.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        160,
+        160
+      ],
+      "output_sha256": "f3a51d66c7ff9bb8cee8fbce29dda3f555c491d0457796abc55547a0cefdc165",
+      "filter": "linear",
+      "mipmaps": true,
+      "anchor_recommendation": [
+        160,
+        320
+      ]
+    },
+    {
+      "id": "main.building.item-001-r180",
+      "logical_id": "main.building.item-001-r180",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/main/building/orientations/residence.png",
+      "source_path": "assets/source/main/building/orientations/residence.png",
+      "output": "assets/processed/main/building/item-001-r180.png",
+      "runtime_path": "assets/processed/main/building/item-001-r180.png",
+      "output_size": [
+        256,
+        220
+      ],
+      "display_px": [
+        128,
+        110
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "53fd652baf868cca34d3633a8bf566e5d54dfbbfdf965f4f84f8e95aed0c2d43",
+      "anchor_recommendation": [
+        128,
+        220
+      ]
+    },
+    {
+      "id": "main.building.item-001-r270",
+      "logical_id": "main.building.item-001-r270",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/main/building/orientations/residence.png",
+      "source_path": "assets/source/main/building/orientations/residence.png",
+      "output": "assets/processed/main/building/item-001-r270.png",
+      "runtime_path": "assets/processed/main/building/item-001-r270.png",
+      "output_size": [
+        256,
+        230
+      ],
+      "display_px": [
+        128,
+        115
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "d6b924fec50602b16942c2031bd46112020ab113562ed8c7ffe2671c278619e2",
+      "anchor_recommendation": [
+        128,
+        230
+      ]
+    },
+    {
+      "id": "main.building.item-001-r90",
+      "logical_id": "main.building.item-001-r90",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/main/building/orientations/residence.png",
+      "source_path": "assets/source/main/building/orientations/residence.png",
+      "output": "assets/processed/main/building/item-001-r90.png",
+      "runtime_path": "assets/processed/main/building/item-001-r90.png",
+      "output_size": [
+        256,
+        218
+      ],
+      "display_px": [
+        128,
+        109
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "0458efff9fd54680ec8e134d3f2b9648473abf6f66da952732541077be24a5ac",
+      "anchor_recommendation": [
+        128,
+        218
+      ]
+    },
+    {
+      "id": "main.building.lumberjack-r180-working",
+      "logical_id": "main.building.lumberjack-r180-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/sawmill/sawmill.blend",
+      "source_path": "assets/source/blender/sawmill/sawmill.blend",
+      "output": "assets/processed/main/building/lumberjack-r180-working.png",
+      "runtime_path": "assets/processed/main/building/lumberjack-r180-working.png",
+      "output_size": [
+        2560,
+        272
+      ],
+      "display_px": [
+        1344,
+        143
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "2c4c07c9ef80665715802d596b3d5fa9e680b45921284f96d2cf2ccfa9702f91",
+      "anchor_recommendation": [
+        160,
+        272
+      ],
+      "frame_size": [
+        320,
+        272
+      ],
+      "frame_count": 8,
+      "fps": 8
+    },
+    {
+      "id": "main.building.lumberjack-r180",
+      "logical_id": "main.building.lumberjack-r180",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/sawmill/sawmill.blend",
+      "source_path": "assets/source/blender/sawmill/sawmill.blend",
+      "output": "assets/processed/main/building/lumberjack-r180.png",
+      "runtime_path": "assets/processed/main/building/lumberjack-r180.png",
+      "output_size": [
+        320,
+        272
+      ],
+      "display_px": [
+        168,
+        143
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "7087e073d656b067e56ee8034f557469e5819590f1b0f9bfec7d2da71a909f8a",
+      "anchor_recommendation": [
+        160,
+        272
+      ]
+    },
+    {
+      "id": "main.building.lumberjack-r270-working",
+      "logical_id": "main.building.lumberjack-r270-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/sawmill/sawmill.blend",
+      "source_path": "assets/source/blender/sawmill/sawmill.blend",
+      "output": "assets/processed/main/building/lumberjack-r270-working.png",
+      "runtime_path": "assets/processed/main/building/lumberjack-r270-working.png",
+      "output_size": [
+        2560,
+        272
+      ],
+      "display_px": [
+        1344,
+        143
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "ec107cba91b7c7da6de35921549fd8e13aa2ea6ddc3da99cb26b58e8aa1efa54",
+      "anchor_recommendation": [
+        160,
+        272
+      ],
+      "frame_size": [
+        320,
+        272
+      ],
+      "frame_count": 8,
+      "fps": 8
+    },
+    {
+      "id": "main.building.lumberjack-r270",
+      "logical_id": "main.building.lumberjack-r270",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/sawmill/sawmill.blend",
+      "source_path": "assets/source/blender/sawmill/sawmill.blend",
+      "output": "assets/processed/main/building/lumberjack-r270.png",
+      "runtime_path": "assets/processed/main/building/lumberjack-r270.png",
+      "output_size": [
+        320,
+        272
+      ],
+      "display_px": [
+        168,
+        143
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "214e82d4bfbb79dc95e47ee973d31fe7e065222f04afb5bcf8b6ec864ac85f20",
+      "anchor_recommendation": [
+        160,
+        272
+      ]
+    },
+    {
+      "id": "main.building.lumberjack-r90-working",
+      "logical_id": "main.building.lumberjack-r90-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/sawmill/sawmill.blend",
+      "source_path": "assets/source/blender/sawmill/sawmill.blend",
+      "output": "assets/processed/main/building/lumberjack-r90-working.png",
+      "runtime_path": "assets/processed/main/building/lumberjack-r90-working.png",
+      "output_size": [
+        2560,
+        272
+      ],
+      "display_px": [
+        1344,
+        143
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "4f13868300cb4328a37e7660cd6c0372584c990bda5e114786b29ee7a94e4c12",
+      "anchor_recommendation": [
+        160,
+        272
+      ],
+      "frame_size": [
+        320,
+        272
+      ],
+      "frame_count": 8,
+      "fps": 8
+    },
+    {
+      "id": "main.building.lumberjack-r90",
+      "logical_id": "main.building.lumberjack-r90",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/sawmill/sawmill.blend",
+      "source_path": "assets/source/blender/sawmill/sawmill.blend",
+      "output": "assets/processed/main/building/lumberjack-r90.png",
+      "runtime_path": "assets/processed/main/building/lumberjack-r90.png",
+      "output_size": [
+        320,
+        272
+      ],
+      "display_px": [
+        168,
+        143
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "2d083676748694638eb1166d735c1f2134933d05298abe4453e3255fa265f8ff",
+      "anchor_recommendation": [
+        160,
+        272
+      ]
+    },
+    {
+      "id": "main.building.lumberjack-working",
+      "logical_id": "main.building.lumberjack-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/sawmill/sawmill.blend",
+      "source_path": "assets/source/blender/sawmill/sawmill.blend",
+      "output": "assets/processed/main/building/lumberjack-working.png",
+      "runtime_path": "assets/processed/main/building/lumberjack-working.png",
+      "output_size": [
+        2560,
+        272
+      ],
+      "display_px": [
+        1344,
+        143
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "0b0b1ebd0b7fb70d4828f5bfdbd6a7a72b8a6d94aaee558f6c90295d89f213a6",
+      "anchor_recommendation": [
+        160,
+        272
+      ],
+      "frame_size": [
+        320,
+        272
+      ],
+      "frame_count": 8,
+      "fps": 8
+    },
+    {
+      "id": "main.building.lumberjack",
+      "logical_id": "main.building.lumberjack",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/sawmill/sawmill.blend",
+      "source_path": "assets/source/blender/sawmill/sawmill.blend",
+      "output": "assets/processed/main/building/lumberjack.png",
+      "runtime_path": "assets/processed/main/building/lumberjack.png",
+      "output_size": [
+        320,
+        272
+      ],
+      "display_px": [
+        168,
+        143
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "6d8490253683a71bfce000464b0aa7cb30489bd612434a1932de61c26b88731b",
+      "anchor_recommendation": [
+        160,
+        272
+      ]
+    },
+    {
+      "id": "mine.building.coal-mine-r270-working",
+      "logical_id": "mine.building.coal-mine-r270-working",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/coal-mine-r270-working.png",
+      "runtime_path": "assets/processed/mine/foundation/coal-mine-r270-working.png",
+      "output_size": [
+        2560,
+        640
+      ],
+      "display_px": [
+        1280,
+        320
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "ecd9d7fcae0854ae0d78902d63ac0d8da0e00dd096b3e2ad04a3e8748d85e43a",
+      "anchor_recommendation": [
+        160,
+        320
+      ],
+      "frame_size": [
+        320,
+        320
+      ],
+      "frame_count": 16,
+      "fps": 8
+    },
+    {
+      "id": "mine.building.coal-mine-r270",
+      "logical_id": "mine.building.coal-mine-r270",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/coal-mine-r270.png",
+      "runtime_path": "assets/processed/mine/foundation/coal-mine-r270.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        160,
+        160
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "09ec050a28240687851e95a2639c5379250c0305e8f20110768215e0eb74dad6",
+      "anchor_recommendation": [
+        160,
+        320
+      ]
+    },
+    {
+      "id": "mine.building.coal-mine-r90-working",
+      "logical_id": "mine.building.coal-mine-r90-working",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/coal-mine-r90-working.png",
+      "runtime_path": "assets/processed/mine/foundation/coal-mine-r90-working.png",
+      "output_size": [
+        2560,
+        640
+      ],
+      "display_px": [
+        1280,
+        320
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "3c582015627cf1380aba43a9ecc142143264dce813bbfe24472476c0fde748d9",
+      "anchor_recommendation": [
+        160,
+        320
+      ],
+      "frame_size": [
+        320,
+        320
+      ],
+      "frame_count": 16,
+      "fps": 8
+    },
+    {
+      "id": "mine.building.coal-mine-r90",
+      "logical_id": "mine.building.coal-mine-r90",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/coal-mine-r90.png",
+      "runtime_path": "assets/processed/mine/foundation/coal-mine-r90.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        160,
+        160
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "a947258ca99fb482d2d60618863ce8f0e967d619c2ecd524011085b15d11d551",
+      "anchor_recommendation": [
+        160,
+        320
+      ]
+    },
+    {
+      "id": "mine.building.coal-mine-working",
+      "logical_id": "mine.building.coal-mine-working",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/coal-mine-working.png",
+      "runtime_path": "assets/processed/mine/foundation/coal-mine-working.png",
+      "output_size": [
+        2560,
+        640
+      ],
+      "display_px": [
+        1280,
+        320
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "cd4123abf38384185ac2c518d6138e4bf78e97ebe5a3862a9d6c96d8bebb8b98",
+      "anchor_recommendation": [
+        160,
+        320
+      ],
+      "frame_size": [
+        320,
+        320
+      ],
+      "frame_count": 16,
+      "fps": 8
+    },
+    {
+      "id": "mine.building.iron-mine-r270-working",
+      "logical_id": "mine.building.iron-mine-r270-working",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/iron-mine-r270-working.png",
+      "runtime_path": "assets/processed/mine/foundation/iron-mine-r270-working.png",
+      "output_size": [
+        2560,
+        640
+      ],
+      "display_px": [
+        1280,
+        320
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "74f03a3c8ae6036c4c42be1795b7f25b01fe41d50e569e3973fe0e56d050c53d",
+      "anchor_recommendation": [
+        160,
+        320
+      ],
+      "frame_size": [
+        320,
+        320
+      ],
+      "frame_count": 16,
+      "fps": 8
+    },
+    {
+      "id": "mine.building.iron-mine-r270",
+      "logical_id": "mine.building.iron-mine-r270",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/iron-mine-r270.png",
+      "runtime_path": "assets/processed/mine/foundation/iron-mine-r270.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        160,
+        160
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "758f010a3a186894511ad467721086a653f70e3e84dbce308df9d05f15f41606",
+      "anchor_recommendation": [
+        160,
+        320
+      ]
+    },
+    {
+      "id": "mine.building.iron-mine-r90-working",
+      "logical_id": "mine.building.iron-mine-r90-working",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/iron-mine-r90-working.png",
+      "runtime_path": "assets/processed/mine/foundation/iron-mine-r90-working.png",
+      "output_size": [
+        2560,
+        640
+      ],
+      "display_px": [
+        1280,
+        320
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "f1cd39d4efca1222cf124883e8ac6f2391f9880c5dafe541ed54bf3b82230625",
+      "anchor_recommendation": [
+        160,
+        320
+      ],
+      "frame_size": [
+        320,
+        320
+      ],
+      "frame_count": 16,
+      "fps": 8
+    },
+    {
+      "id": "mine.building.iron-mine-r90",
+      "logical_id": "mine.building.iron-mine-r90",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/iron-mine-r90.png",
+      "runtime_path": "assets/processed/mine/foundation/iron-mine-r90.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        160,
+        160
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "e97350ffa5f6139af2dd3a37885f23a4ba3f92fed8441ad1d75baa661efed60e",
+      "anchor_recommendation": [
+        160,
+        320
+      ]
+    },
+    {
+      "id": "mine.building.iron-mine-working",
+      "logical_id": "mine.building.iron-mine-working",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/iron-mine-working.png",
+      "runtime_path": "assets/processed/mine/foundation/iron-mine-working.png",
+      "output_size": [
+        2560,
+        640
+      ],
+      "display_px": [
+        1280,
+        320
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "4db11e7cd00e8cde28a79c6a270dd6c1c9780d2912cbec4d73f6e115447c9fe6",
+      "anchor_recommendation": [
+        160,
+        320
+      ],
+      "frame_size": [
+        320,
+        320
+      ],
+      "frame_count": 16,
+      "fps": 8
+    },
+    {
+      "id": "mine.building.stone-mine-r180-working",
+      "logical_id": "mine.building.stone-mine-r180-working",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/stone-mine-r180-working.png",
+      "runtime_path": "assets/processed/mine/foundation/stone-mine-r180-working.png",
+      "output_size": [
+        2560,
+        640
+      ],
+      "display_px": [
+        1280,
+        320
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "a0e52e8c0a2873511930efe95004fdb3adbebcd9e8eac778583c72974b664907",
+      "anchor_recommendation": [
+        160,
+        320
+      ],
+      "frame_size": [
+        320,
+        320
+      ],
+      "frame_count": 16,
+      "fps": 8
+    },
+    {
+      "id": "mine.building.stone-mine-r180",
+      "logical_id": "mine.building.stone-mine-r180",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/stone-mine-r180.png",
+      "runtime_path": "assets/processed/mine/foundation/stone-mine-r180.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        160,
+        160
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "738fec664bee812046bba84870e26228d0d0accc3124460a35d7b76b9393440c",
+      "anchor_recommendation": [
+        160,
+        320
+      ]
+    },
+    {
+      "id": "mine.building.stone-mine-r270-working",
+      "logical_id": "mine.building.stone-mine-r270-working",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/stone-mine-r270-working.png",
+      "runtime_path": "assets/processed/mine/foundation/stone-mine-r270-working.png",
+      "output_size": [
+        2560,
+        640
+      ],
+      "display_px": [
+        1280,
+        320
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "04b4c031b6175eb85e4ec27cfae139e645e42f1821b11954a7ff0e3a0949ddf1",
+      "anchor_recommendation": [
+        160,
+        320
+      ],
+      "frame_size": [
+        320,
+        320
+      ],
+      "frame_count": 16,
+      "fps": 8
+    },
+    {
+      "id": "mine.building.stone-mine-r270",
+      "logical_id": "mine.building.stone-mine-r270",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/stone-mine-r270.png",
+      "runtime_path": "assets/processed/mine/foundation/stone-mine-r270.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        160,
+        160
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "d2eeb595093943d37f1fa7f9f2259b1b741a98aa318c52ad455861364d75f293",
+      "anchor_recommendation": [
+        160,
+        320
+      ]
+    },
+    {
+      "id": "mine.building.stone-mine-r90-working",
+      "logical_id": "mine.building.stone-mine-r90-working",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/stone-mine-r90-working.png",
+      "runtime_path": "assets/processed/mine/foundation/stone-mine-r90-working.png",
+      "output_size": [
+        2560,
+        640
+      ],
+      "display_px": [
+        1280,
+        320
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "f7ce3a19795f91a08e778a1d7ee79e62a57f2baeecc5d567e43f5d2386748d1f",
+      "anchor_recommendation": [
+        160,
+        320
+      ],
+      "frame_size": [
+        320,
+        320
+      ],
+      "frame_count": 16,
+      "fps": 8
+    },
+    {
+      "id": "mine.building.stone-mine-r90",
+      "logical_id": "mine.building.stone-mine-r90",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/stone-mine-r90.png",
+      "runtime_path": "assets/processed/mine/foundation/stone-mine-r90.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        160,
+        160
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "08d37f586af31421f704a5ff77129911ab09d2b40b8b79760272d85031e412dc",
+      "anchor_recommendation": [
+        160,
+        320
+      ]
+    },
+    {
+      "id": "mine.building.stone-mine-working",
+      "logical_id": "mine.building.stone-mine-working",
+      "scenario": "mine",
+      "category": "building",
+      "source": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "source_path": "assets/source/blender/underground-mine-demo/mine-motion.blend",
+      "output": "assets/processed/mine/foundation/stone-mine-working.png",
+      "runtime_path": "assets/processed/mine/foundation/stone-mine-working.png",
+      "output_size": [
+        2560,
+        640
+      ],
+      "display_px": [
+        1280,
+        320
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "4b7460eb5af7bd1345ffc6ac3b2bdd2a199319a1d27dfb1d89e4634f361087dd",
+      "anchor_recommendation": [
+        160,
+        320
+      ],
+      "frame_size": [
+        320,
+        320
+      ],
+      "frame_count": 16,
+      "fps": 8
     }
   ],
   "backgrounds": [
@@ -19931,6 +20897,150 @@
     "exterior_edge_feathered_pixels": 17175
   },
   "worker_animation_frames": [
+    {
+      "id": "main.worker.idle.001",
+      "output": "assets/processed/main/role_anim/idle/001.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "9930c8eeff48e8b02c557321205c95c4da67d7001b8ec4d01b2f29f53cd55af8"
+    },
+    {
+      "id": "main.worker.idle.002",
+      "output": "assets/processed/main/role_anim/idle/002.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "72d8848283cf30ed336b3eb049acfce9002da057573943a91a93a19aaad3b3f4"
+    },
+    {
+      "id": "main.worker.idle.003",
+      "output": "assets/processed/main/role_anim/idle/003.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "401b05a71634fd6510d87ae2b3e5bd612dc001206a2185198da1a474d0bb7b95"
+    },
+    {
+      "id": "main.worker.idle.004",
+      "output": "assets/processed/main/role_anim/idle/004.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "72d8848283cf30ed336b3eb049acfce9002da057573943a91a93a19aaad3b3f4"
+    },
+    {
+      "id": "main.worker.idle.005",
+      "output": "assets/processed/main/role_anim/idle/005.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "9930c8eeff48e8b02c557321205c95c4da67d7001b8ec4d01b2f29f53cd55af8"
+    },
+    {
+      "id": "main.worker.idle.006",
+      "output": "assets/processed/main/role_anim/idle/006.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "5107b70c3e66a9adb3bc6ddcfc69880e74c0d166e3b76261b5430d3a360d71d8"
+    },
+    {
+      "id": "main.worker.idle.007",
+      "output": "assets/processed/main/role_anim/idle/007.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "d67711999a9b90d582ec9f8b939190ac037726f4dd2b7e3033a5a398cf848c92"
+    },
+    {
+      "id": "main.worker.idle.008",
+      "output": "assets/processed/main/role_anim/idle/008.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "5107b70c3e66a9adb3bc6ddcfc69880e74c0d166e3b76261b5430d3a360d71d8"
+    },
+    {
+      "id": "main.worker.idle-left.001",
+      "output": "assets/processed/main/role_anim/idle-left/001.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "3520aafefa6c7cc60e101e4299644aac1fecea320e2d6f0956dab59529c45f53"
+    },
+    {
+      "id": "main.worker.idle-left.002",
+      "output": "assets/processed/main/role_anim/idle-left/002.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "0a151f69e06505cb09aa84c0753e8bb22f7e789b6a32cef3bfff4740583d7e8e"
+    },
+    {
+      "id": "main.worker.idle-left.003",
+      "output": "assets/processed/main/role_anim/idle-left/003.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "8edf2d3d415f3aab40ddf5d3b608f4e2560e5f426f6a793d293104bb990cf89a"
+    },
+    {
+      "id": "main.worker.idle-left.004",
+      "output": "assets/processed/main/role_anim/idle-left/004.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "db5ce64c7f680a609e574cf39ea707979b1111df674daf8f99cfb1f945b63e8e"
+    },
+    {
+      "id": "main.worker.idle-left.005",
+      "output": "assets/processed/main/role_anim/idle-left/005.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "3520aafefa6c7cc60e101e4299644aac1fecea320e2d6f0956dab59529c45f53"
+    },
+    {
+      "id": "main.worker.idle-left.006",
+      "output": "assets/processed/main/role_anim/idle-left/006.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "399b9a8d697fd6ec3bc7c9e7801fea85984104025cd8f66ba340e768ec529fa0"
+    },
+    {
+      "id": "main.worker.idle-left.007",
+      "output": "assets/processed/main/role_anim/idle-left/007.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "dc3ad6456c8dd057beb92ef1ff2f0babb3f2e5baaf432f02068d11905f4e1b82"
+    },
+    {
+      "id": "main.worker.idle-left.008",
+      "output": "assets/processed/main/role_anim/idle-left/008.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "399b9a8d697fd6ec3bc7c9e7801fea85984104025cd8f66ba340e768ec529fa0"
+    },
     {
       "id": "main.worker.front.001",
       "output": "assets/processed/main/role_anim/front/001.png",
@@ -20254,6 +21364,150 @@
         42
       ],
       "sha256": "1c4785cfee3ddbad6657e463e92d4becb23c6c6908eba93a8dca7d55fec2c5e9"
+    },
+    {
+      "id": "main.female-worker.idle.001",
+      "output": "assets/processed/main/role_anim/female-worker/idle/001.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "c7391cb07e30cfeb7fd5b0b9613aa2ee16e952b5b2531792a32f5b12092ef9a2"
+    },
+    {
+      "id": "main.female-worker.idle.002",
+      "output": "assets/processed/main/role_anim/female-worker/idle/002.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "352267e65b8ee08af3f2e3697dd8dada0a2f0601c4fc024646a77ace8e4cbdf0"
+    },
+    {
+      "id": "main.female-worker.idle.003",
+      "output": "assets/processed/main/role_anim/female-worker/idle/003.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "c4da552681c4c4623ce901c78f1b3f1e11d117dee16f51f949f1e9a102c0f545"
+    },
+    {
+      "id": "main.female-worker.idle.004",
+      "output": "assets/processed/main/role_anim/female-worker/idle/004.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "352267e65b8ee08af3f2e3697dd8dada0a2f0601c4fc024646a77ace8e4cbdf0"
+    },
+    {
+      "id": "main.female-worker.idle.005",
+      "output": "assets/processed/main/role_anim/female-worker/idle/005.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "c7391cb07e30cfeb7fd5b0b9613aa2ee16e952b5b2531792a32f5b12092ef9a2"
+    },
+    {
+      "id": "main.female-worker.idle.006",
+      "output": "assets/processed/main/role_anim/female-worker/idle/006.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "2a77071904477b6c3f791b8f41881ee5b206d22931672894385cfd4c4fef598c"
+    },
+    {
+      "id": "main.female-worker.idle.007",
+      "output": "assets/processed/main/role_anim/female-worker/idle/007.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "6ff453e791001b87f9e66e5c44e762f056ed631c7338bc7e39eea85d33bf8068"
+    },
+    {
+      "id": "main.female-worker.idle.008",
+      "output": "assets/processed/main/role_anim/female-worker/idle/008.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "2a77071904477b6c3f791b8f41881ee5b206d22931672894385cfd4c4fef598c"
+    },
+    {
+      "id": "main.female-worker.idle-left.001",
+      "output": "assets/processed/main/role_anim/female-worker/idle-left/001.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "cb00ced50136279d1533588f9afa50a229c1c73635618e6fba736d12a33a2a81"
+    },
+    {
+      "id": "main.female-worker.idle-left.002",
+      "output": "assets/processed/main/role_anim/female-worker/idle-left/002.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "3087213041b94dcf32872576546eafeaec854bc758e64b250f28e913019ad414"
+    },
+    {
+      "id": "main.female-worker.idle-left.003",
+      "output": "assets/processed/main/role_anim/female-worker/idle-left/003.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "31d4803f364101e7aada754fa19dcc5e42268fabedb81832b658719d9d1a3183"
+    },
+    {
+      "id": "main.female-worker.idle-left.004",
+      "output": "assets/processed/main/role_anim/female-worker/idle-left/004.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "3087213041b94dcf32872576546eafeaec854bc758e64b250f28e913019ad414"
+    },
+    {
+      "id": "main.female-worker.idle-left.005",
+      "output": "assets/processed/main/role_anim/female-worker/idle-left/005.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "cb00ced50136279d1533588f9afa50a229c1c73635618e6fba736d12a33a2a81"
+    },
+    {
+      "id": "main.female-worker.idle-left.006",
+      "output": "assets/processed/main/role_anim/female-worker/idle-left/006.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "3c3ae4847ed50929c65c0a1b4d350e0a41e1c8ca4d0f67debf8cdb6de716ee5c"
+    },
+    {
+      "id": "main.female-worker.idle-left.007",
+      "output": "assets/processed/main/role_anim/female-worker/idle-left/007.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "de942c2259535e5a0e61b3574a0b8f1d40c07d4b843beecbf7239bd4f6e941a9"
+    },
+    {
+      "id": "main.female-worker.idle-left.008",
+      "output": "assets/processed/main/role_anim/female-worker/idle-left/008.png",
+      "display_px": [
+        36,
+        42
+      ],
+      "sha256": "3c3ae4847ed50929c65c0a1b4d350e0a41e1c8ca4d0f67debf8cdb6de716ee5c"
     },
     {
       "id": "main.female-worker.front.001",
@@ -20616,6 +21870,44 @@
       "columns": 38,
       "rows": 8,
       "sha256": "beddaf5a562b8cfa59ef25441b3c6ebfd8772ffd78804500f45ade1697008f69"
+    },
+    {
+      "id": "main.male-worker.idle.8way",
+      "output": "assets/processed/main/role_anim/male-worker-idle-8way.png",
+      "display_px": [
+        288,
+        336
+      ],
+      "frame_px": [
+        72,
+        84
+      ],
+      "frame_display_px": [
+        36,
+        42
+      ],
+      "columns": 8,
+      "rows": 8,
+      "sha256": "f2fc6f0733e4efe127b72099163dec79c5215b1c084a3e3f06fd7108a8575342"
+    },
+    {
+      "id": "main.female-worker.idle.8way",
+      "output": "assets/processed/main/role_anim/female-worker-idle-8way.png",
+      "display_px": [
+        288,
+        336
+      ],
+      "frame_px": [
+        72,
+        84
+      ],
+      "frame_display_px": [
+        36,
+        42
+      ],
+      "columns": 8,
+      "rows": 8,
+      "sha256": "a79992b5b54fc93a737de807983e3e50c187d62540490d0ebcb7df5839a54002"
     }
   ]
 }

@@ -75,9 +75,11 @@ def writeTexture(
 
 def bake(outputRoot: Path) -> list[dict]:
     records = []
-    # BUILDING_ASSET_PATHS in main.gd uses item-001..012 for Economy definition_index 0..11.
+    # The mine card follows the same canonical stone view as the world.
     for index in range(12):
         source = WORLD / f"building/item-{index + 1:03}.png"
+        if index == 10:
+            source = Path("assets/processed/mine/foundation/stone-mine.png")
         with Image.open(ROOT / source) as original:
             image = original.convert("RGBA")
         crop = image.getchannel("A").getbbox()

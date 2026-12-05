@@ -1,10 +1,11 @@
 extends Node2D
 
 const TownUiTheme = preload("res://src/ui/ui_theme.gd")
+const PanelAssets = preload("res://src/ui/panel_assets.gd")
 const BuildingSpriteAnchor = preload("res://src/world/animated_building_sprite.gd")
 
 ## World-space, read-only production status: selected details or an autonomous state icon.
-const RESOURCE_ORDER := ["crop", "food", "wood", "coal", "gold"]
+const RESOURCE_ORDER := ["crop", "food", "wood", "coal", "gold", "stone", "iron_ore", "plank"]
 const STATUS_FRAME_TEXTURE := preload("res://assets/ui/processed/production-status-frame-v2.png")
 ## 世界层生产建筑状态牌微缩资源图标（36x36 规格，按 18x18 渲染，缩放比 0.5 防混叠；顶栏 51x51 使用 64x64 的 resource-icon-*.png）
 const RESOURCE_ICON_TEXTURES := {
@@ -135,6 +136,10 @@ func _rebuild_content(snapshot: Dictionary) -> void:
 		remove_child(child)
 		child.queue_free()
 	_operational = snapshot.get("is_operational", false)
+	# 与状态牌使用同一份到岗、供料、暂停判断。
+	var activity := _building_sprite.get_node_or_null("BuildingActivity")
+	if activity:
+		activity.set_running(_operational)
 	queue_redraw()
 	if not _selected:
 		return
@@ -155,9 +160,15 @@ func _add_amounts(amounts: Dictionary, start_x: float, y: float) -> void:
 
 
 func _add_resource_amount(resource: String, amount, local_position: Vector2) -> void:
+	var texture: Texture2D = RESOURCE_ICON_TEXTURES.get(resource)
+	if resource == "plank":
+		texture = PanelAssets.resourceIcon(resource)
+	if texture == null:
+		_add_text("%sAmount" % resource, "板%s" % amount, local_position, Color("#f8f1d1"))
+		return
 	var icon := Sprite2D.new()
 	icon.name = "%sIcon" % resource
-	icon.texture = RESOURCE_ICON_TEXTURES[resource]
+	icon.texture = texture
 	icon.scale = Vector2.ONE * RESOURCE_ICON_SIZE / icon.texture.get_width()
 	icon.position = local_position + Vector2(RESOURCE_ICON_SIZE * 0.5, 9.0)
 	add_child(icon)

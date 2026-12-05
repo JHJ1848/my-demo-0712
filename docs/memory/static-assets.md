@@ -262,3 +262,59 @@ processed-library contract.
 - 工人头像按保存的 `avatar_index` 0–15 对应立绘 `item-001.png`–`item-016.png`。逐个裁取头肩，标准 32×32、紧凑 18×18，输出到 [worker-portraits](../../assets/ui/processed/worker-portraits/)。
 - [PanelAssets](../../src/ui/panel_assets.gd) 通过 `buildingThumbnail(definitionIndex, compact)`、`categoryIcon(categoryKey, compact)`、`workerPortrait(avatarIndex, compact)` 返回 `Texture2D`。`compact` 默认为 `false`。逻辑 ID 分别为 `ui.build-tray.building.<index>.<tier>`、`ui.build-tray.category.<key>.<tier>`、`ui.worker-portrait.<index>.<tier>`，`tier` 为 `standard` 或 `compact`。HUD 按实际画布缩放选择档位，槽位几何保持由布局控制。
 - `python -B tools/prepare_hud_thumbnails.py` 可重建 66 张 RGBA PNG。临时目录重建逐字节一致，缩放审计本批全部 1.00、OK，既有 134 项 UI 违规无增量。Godot 4.7.1 RC1 在隔离临时项目中导入并通过三种查询读取全部纹理，尺寸正确且无 Mipmaps。游戏内绑定与验收留待 HUD 集成。
+
+## 资源图标边缘残留杂点清理（2026-11-28）
+
+### 1. 业务背景与问题定位
+- **悬浮噪点缺陷**：顶栏与世界状态牌中资源图标边缘偶现孤立悬浮像素，典型如 `resource-icon-copper-ore.png`（64x64）正下方 `y=62..63` 处存在明显的 `alpha=20..223` 孤立暗色横条残余噪点，在深浅色游戏底板上呈现断续黑线。
+- **排查范围**：对 12 种资源（`coal`, `copper-ingot`, `copper-ore`, `crop`, `food`, `gold`, `iron-ingot`, `iron-ore`, `residents`, `stone`, `water`, `wood`）的 64x64 顶栏档与 36x36 微缩档（`-sm.png`）共 24 张贴图进行了全量连通域普查。
+
+### 2. 清理方案与执行
+- **连通域去噪策略**：使用 `scipy.ndimage.label` 提取有效前景连通域，锁定核心矿石/物品最大连通主体，将所有断开分离的孤立细碎噪点物理置为全透明 `(0, 0, 0, 0)`。
+- **物理尺寸契约**：严格保留 64x64 与 36x36 原始画布边界，杜绝任何位移或画布裁切。
+- **清理结果清单**：
+  - `resource-icon-copper-ore.png` (64x64)：清除底边 `y=62..63` 处 17 个悬浮暗色像素（包含最大 alpha=223 噪点），主体完整保留在 `y=10..51`。
+  - `resource-icon-copper-ore-sm.png` (36x36)：清除底边 `y=35` 处 9 个悬浮暗色像素，主体完整保留在 `y=5..28`。
+  - 其余伴生边缘孤立噪点清洗：`coal.png` (1px), `crop.png` (5px), `crop-sm.png` (3px), `food-sm.png` (1px), `iron-ore.png` (1px), `residents.png` (3px), `residents-sm.png` (2px), `stone.png` (3px), `stone-sm.png` (2px), `wood.png` (1px), `wood-sm.png` (2px)。
+
+### 3. 门禁验证与交付状态
+- **像素与连通域复检**：全量 24 张资源图标再次执行多阈值连通域扫描，全部 100% 呈现单一连通域（Clean, 1 component），悬浮像素完全清零。
+- **引擎导入与 Mipmaps 校验**：通过 `Godot --headless --editor --quit` 完成资产重建，对应 `.import` 文件中 `mipmaps/generate=false` 严格保持，引擎无异常报错。
+- **缩放审计门禁**：执行 `python tools/audit_image_scale.py`，全量资源图标全部保持 OK 评级，无新增违规。
+
+## 伐木场世界建筑贴图紧凑裁剪与高清缩放（2026-11-29）
+
+### 1. 业务背景与问题定位
+- **透明白边致主体缩水偏位**：原 `assets/processed/main/building/lumberjack.png`（320x214）由源图全幅等比缩放产生，未裁剪源图四周不对称透明白边（左23px、右35px、上8px、下18px），导致世界层按 320 宽映射至 5x5 地块菱形网格时，建筑主体横向缩水约 18% 且偏左，垂直高度偏矮且网格上方露出大片多余空隙。
+
+### 2. 处理方案与执行细节
+- **源图紧凑包围盒裁切**：从母图 `assets/source/main/building/lumberjack.png`（1536x1024）中，基于 `alpha >= 16` 阈值提取紧凑边界框 `x=[107, 1365]`（宽 1259px）、`y=[37, 948]`（高 912px），裁切尺寸严格为 1259x912。
+- **等比 LANCZOS 降采样**：严格保持原图纵横比（912/1259），按目标宽 320px 等比缩放到 320x232（`round(912 * 320 / 1259) = 232`），输出贴图完全符合 2x 世界渲染清晰度规范。
+- **孤立噪点清洗与四周边界对齐**：
+  - 在缩放图像中执行连通域分析，清除 2 处孤立脱节微小噪点（各 1px），确保单一前景主体（Clean, 1 component）。
+  - 四周边界像素足迹覆盖 `x=[0, 319]`、`y=[0, 231]`，上、下、左、右四边界均有前景像素紧密贴合，彻底清除四周不对称透明白边。
+
+### 3. 门禁验证与交付状态
+- **像素足迹与连通域复检**：生成的 320x232 PNG 经多阈值扫描确认四周 0 冗余白边，主体连通域数量为 1，零杂点孤岛。
+- **引擎无头重建与 Mipmaps 校验**：执行 `Godot --headless --editor --quit` 完成资源重新导入，退出码 0；确认 `assets/processed/main/building/lumberjack.png.import` 严格保持世界建筑贴图规范 `mipmaps/generate=true`。
+- **缩放审计门禁**：执行 `python tools/audit_image_scale.py` 验证通过，无新增画质与缩放违规。
+
+## 矿井贴图高清重制、井架镂空去白边与 320px 三矿种烘焙（2026-12-01）
+
+### 1. 业务背景与问题定位
+- **分辨率不足**：主场景矿井（`definition_index = 10`，5×5 占地，1× 基准投影宽 160 px）加载的 `assets/processed/mine/foundation/{stone,iron,coal}-mine.png` 原先被压缩至 160×138（1× 密度），在相机最大缩放 `max_zoom = 2.0` 下明显模糊，像素密度仅为居民房与伐木场的一半左右。
+- **井架镂空白边残留**：原矿井复用旧底图 `assets/processed/main/building/item-011.png`（329×284），其右上方木质井架桁架与缆绳之间的封闭镂空区域未抠通，残留大面积亮白/半透明杂边。
+
+### 2. 重制方案与产出契约
+- **高清母图归档与无白边抠图**：沿用小镇手绘微缩暖红陶瓦石木画风与旧矿井构图（双层工坊 + 右上木质井架 + 堆叠木箱 + 东南向双轨空矿车 + 菱形碎草基座），生成 1024×1024 高清原图归档至 `assets/source/main/building/underground-mine-raw.jpg`；对外背景及井架全部内部封闭纯白镂空执行抠图、边缘白底去色溢、紧裁剪与 `alpha_bleed`，输出无损高清透明母图 `assets/source/main/building/underground-mine.png`（1014×938 RGBA）。
+- **320×296（2× 清晰度）三矿种合成与烘焙**：更新 `tools/compose-foundation-mine-sprites.py`，在 1014×938 高清透明母图上按矿车车斗内沿精确标定三矿料位置与前框遮挡多边形（`front_poly`），将 `assets/source/ui/resource-icon-{stone,iron-ore,coal}.png` 合成入车斗并由前铁框/挡板自然遮挡，随后以预乘 Alpha 分步 Lanczos + 双重 `alpha_bleed` 统一烘焙输出 4 张共享轮廓与脚点的 320×296 世界贴图：
+  - `assets/processed/main/building/item-011.png`（空车基础版）
+  - `assets/processed/mine/foundation/stone-mine.png`
+  - `assets/processed/mine/foundation/iron-mine.png`
+  - `assets/processed/mine/foundation/coal-mine.png`
+- **建造栏缩略图与清单同步**：从新版 `item-011.png` 同步重烤 `assets/ui/processed/build-tray/building-10-standard.png`（120×108）与 `building-10-compact.png`（64×58），并在 `assets/processed/manifest.json` 同步全部 6 项的 `source`、`output_size`、`display_px`（世界层 `[160, 148]`，缩略图原寸）、`anchor_recommendation` 与 `output_sha256`。
+
+### 3. 门禁验证与交付状态
+- **像素与视觉复检**：草地、纯黑、纯白三底色合成及井架/矿车 3× 特写确认井架内部镂空全通无白晕，石材/铁矿/煤炭饱满装入车斗且被前框遮挡自然。
+- **引擎无头导入与 Mipmaps 校验**：执行 `python tools/import-foundation-mine-textures.py` 与 `Godot --headless --editor --quit` / `--headless --quit` 均退出码 0、主场景零加载报错；4 张世界图保持 `mipmaps/generate=true`、`fix_alpha_border=true`、`premult_alpha=false`，2 张 UI 缩略图保持 `mipmaps/generate=false`。
+- **缩放审计门禁**：执行 `python tools/audit_image_scale.py`，6 张目标贴图全部为 `OK`（世界层 `scale = 0.50`，UI 缩略图 `1.00`），违规数保持 134 零新增。

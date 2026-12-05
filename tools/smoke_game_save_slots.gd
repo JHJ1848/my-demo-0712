@@ -2,6 +2,7 @@ extends SceneTree
 
 ## 使用独立 user:// 路径。场景切换走 Main 的真实入口，模拟保持暂停。
 const MainScene := preload("res://src/main.tscn")
+const SaveFixture := preload("res://tools/smoke_game_save.gd")
 const RegistryClass := preload("res://src/world/world_element_registry.gd")
 const EconomyClass := preload("res://src/economy/economy.gd")
 
@@ -14,13 +15,14 @@ func _initialize() -> void:
 
 
 func _run_checks() -> void:
+	node_added.connect(SaveFixture.silence_fixture_music)
 	paused = true
 	var main := MainScene.instantiate()
 	main.save_path = _path
 	main.generation_seed = 1
 	root.add_child(main)
 	current_scene = main
-	main._auto_gather.set_enabled(false)
+	main._worker_manager.set_dispatch_seed(19)
 	await _settle_hud()
 	var slots: Array[Dictionary] = main.get_save_slots()
 	_expect(slots.size() == 3, "three slots")
@@ -30,14 +32,15 @@ func _run_checks() -> void:
 	_expect(not main.load_game_slot(1)["ok"], "empty slot cannot load")
 
 	var economy: Node = main._economy
-	economy.refund({"wood": 1000})
+	economy.refund({"wood": 1000, "stone": 10})
 	economy.set_town_name("初次开拓")
 	var house_id := _place_building(main, 0, Vector2i(20, 0))
-	var farm_id := _place_building(main, 1, Vector2i(-20, 0))
-	if not _expect(house_id > 0 and farm_id > 0, "real construction sites placed"):
+	if not _expect(house_id > 0, "residence site placed through Main"):
 		_finish()
 		return
 	_expect(_finish_construction(main, house_id), "house completes after material delivery")
+	var mill_id := _place_building(main, 13, Vector2i(-20, 0))
+	_expect(mill_id > 0 and main.get_construction_status(mill_id).is_constructing, "unlocked sawmill saved as an unfinished site")
 	var first_exp: int = EconomyClass.BUILDING_CATALOG[0]["first_build_exp"]
 	_expect(economy.get_town_snapshot()["town_exp"] == first_exp, "first completed construction earns catalog XP")
 	economy.complete_construction(house_id)
@@ -46,7 +49,13 @@ func _run_checks() -> void:
 	economy.add_town_exp(EconomyClass.TOWN_LEVEL_EXP_THRESHOLDS[1], "smoke")
 	var saved_town: Dictionary = economy.get_town_snapshot()
 	var saved_wood: int = economy.get_snapshot()["wood"]
-	_expect(main.save_game_slot(1)["ok"] and main._registry.is_dirty(), "slot snapshot keeps active registry dirty")
+	var saved_piles: Dictionary = economy.export_state().ground_piles
+	var source_id := _source_id(main)
+	_expect(not saved_piles.is_empty(), "uncollected demolition piles exist before saving the slot")
+	var slot_result: Dictionary = main.save_game_slot(1)
+	if not _expect(slot_result.ok and main._registry.is_dirty(), "slot snapshot keeps active registry dirty: %s" % slot_result):
+		_finish()
+		return
 	var slot_1_path: String = main._save_slot_path(1)
 	var original_slot := FileAccess.get_file_as_string(slot_1_path)
 
@@ -54,11 +63,28 @@ func _run_checks() -> void:
 	economy.refund({"wood": 123})
 	_expect(main.save_game_slot(2)["ok"], "slot 2 saved")
 	economy.set_town_name("覆盖小镇")
-	var fruit_amount: int = main.harvest_fruit_crop(_source_id(main), 4)["amount"]
-	var carrier_id: String = main._worker_manager.get_worker_ids().front()
-	main._worker_manager._workers[carrier_id]["task_state"] = "returning"
-	main._worker_manager._workers[carrier_id]["cargo"] = {"crop": fruit_amount}
-	var crop_before: int = economy.get_snapshot()["crop"]
+	# 给待建加工厂运石的工人实际离开取货点后覆盖槽，保存整份运单。
+	var manager = main._worker_manager
+	var carrier_id := ""
+	var stone_before: int = economy.get_snapshot().stone
+	var got_cargo := SaveFixture.step_until(main, func():
+		for id in manager.get_worker_ids():
+			var job: Dictionary = manager.export_worker_logistics(id)
+			if job.get("destination") == mill_id and job.get("resource") == "stone" and job.get("phase") == "delivery":
+				return true
+		return false)
+	if not _expect(got_cargo, "real worker picks up sawmill stone before slot overwrite"):
+		_finish()
+		return
+	for id in manager.get_worker_ids():
+		var job: Dictionary = manager.export_worker_logistics(id)
+		if job.get("destination") == mill_id and job.get("resource") == "stone" and job.get("phase") == "delivery":
+			carrier_id = id
+			break
+	var cargo_record: Dictionary = manager.export_worker_logistics(carrier_id)
+	var carried := int(cargo_record.cargo.stone)
+	var square_at_save := int(economy.get_snapshot().stone)
+	_expect(square_at_save == stone_before - carried and economy.get_building_snapshot(mill_id).materials.get("stone", 0) == 0, "quarried stone debited once at pickup and still absent at destination")
 	main.handle_ui_action("save_slot", {"slot": 2})
 	slots = main.get_save_slots()
 	_expect(slots[0]["valid"] and slots[0]["town_name"] == "初次开拓" and slots[0]["modified_at"] > 0, "slot 1 lists saved town and date")
@@ -78,8 +104,8 @@ func _run_checks() -> void:
 	candidate.load(slot_1_path)
 	var game_state: Dictionary = candidate.get_element(meta_id)["metadata"]
 	var workers: Dictionary = game_state["workers"]
-	var worker: Dictionary = workers.values().front()
-	var worker_cell: Array = worker["cell"]
+	var legacy_carrier: String = workers.keys().front()
+	var worker: Dictionary = workers[legacy_carrier]
 	worker["cell"] = [0]
 	candidate.update(meta_id, {"metadata": game_state})
 	candidate.save_snapshot(slot_3_path)
@@ -87,9 +113,18 @@ func _run_checks() -> void:
 	_expect(current_scene == main and FileAccess.get_file_as_string(_path) == active_bytes, "failed preflight preserves active scene and file")
 
 	# 模拟旧档无成长字段，但同一世界内既有完工建筑也有未完工建筑。
-	worker["cell"] = worker_cell
-	for key in ["town_name", "town_level", "town_exp", "first_built_ids"]:
+	# 旧厨房采果工已从树上取走四件，没有目的地或运单。该代存档也没有散料字段。
+	var fruit_load := 4
+	var old_tree: Dictionary = candidate.get_element(source_id).metadata.duplicate()
+	old_tree.crop_remaining -= fruit_load
+	candidate.update(source_id, {"metadata": old_tree})
+	worker["cell"] = [8, 2]
+	worker["cargo"] = {"crop": fruit_load}
+	worker["fruit_cargo"] = true
+	worker.erase("logistics")
+	for key in ["town_name", "town_level", "town_exp", "first_built_ids", "completed_building_ids", "ground_piles", "in_transit", "resource_flow", "scarcity_cache"]:
 		game_state.erase(key)
+	game_state["auto_gather_enabled"] = false
 	candidate.update(meta_id, {"metadata": game_state})
 	candidate.save_snapshot(slot_3_path)
 	_expect(main.get_save_slots()[2]["valid"], "legacy slot passes preflight")
@@ -105,8 +140,9 @@ func _run_checks() -> void:
 	await _settle_hud()
 	economy = main._economy
 	_expect(main.save_path == _path and main.get_building_count() == 3, "scene reload preserves custom active path and world")
-	_expect(economy.get_town_snapshot() == saved_town and economy.get_snapshot()["wood"] == saved_wood, "reload restores slot 1 growth and ledger")
-	var saved_source: Dictionary = main._registry.get_element(_source_id(main))
+	_expect(economy.get_town_snapshot() == saved_town and economy.get_snapshot()["wood"] == saved_wood, "reload restores slot 1 growth and ledger, expected %s/%d, actual %s/%d" % [saved_town, saved_wood, economy.get_town_snapshot(), economy.get_snapshot().wood])
+	_expect(_same_json(economy.export_state().ground_piles, saved_piles), "slot preserves the position and goods of every ground pile, expected %s actual %s" % [saved_piles, economy.export_state().ground_piles])
+	var saved_source: Dictionary = main._registry.get_element(source_id)
 	_expect(saved_source["metadata"]["resource_remaining"] == 20 and saved_source["metadata"]["crop_remaining"] == 20, "exact stock of 20 survives reload")
 	candidate.load(_path)
 	_expect(candidate.get_element(meta_id)["metadata"]["town_name"] == saved_town["town_name"], "outgoing scene did not overwrite installed active save")
@@ -121,20 +157,28 @@ func _run_checks() -> void:
 	var legacy_town: Dictionary = economy.get_town_snapshot()
 	_expect(legacy_town["town_level"] == 1 and legacy_town["town_exp"] == 0, "legacy growth defaults to level 1 and zero XP")
 	_expect(not economy.claim_first_build_exp(0)["claimed"], "legacy completed type is already claimed")
-	_expect(_finish_construction(main, farm_id), "legacy farm can finish material delivery and construction")
-	_expect(economy.get_town_snapshot()["town_exp"] == EconomyClass.BUILDING_CATALOG[1]["first_build_exp"], "legacy unfinished type can still earn XP")
+	_expect(_finish_construction(main, mill_id), "legacy sawmill can finish material delivery and construction")
+	_expect(economy.get_town_snapshot()["town_exp"] == EconomyClass.BUILDING_CATALOG[13]["first_build_exp"], "legacy unfinished type can still earn XP")
+	var old_square: int = game_state.resources.crop
+	var old_total: int = economy.get_total_stock().crop
+	var old_flow: Dictionary = economy.get_resource_flow_snapshot().crop
+	_expect(economy.get_snapshot().crop == old_square and old_total == old_square + fruit_load and main._worker_manager.get_worker_snapshot(legacy_carrier, false).cargo.get("crop") == fruit_load and main.get_resource_node(source_id).crop_remaining == 16, "legacy fruit remains in its carrier on reload with exact source and square stocks")
+	_expect(SaveFixture.step_until(main, func(): return main._economy.get_snapshot().crop == old_square + fruit_load), "legacy carrier physically returns the four fruit to the square")
+	_expect(economy.get_total_stock().crop == old_total and economy.get_resource_flow_snapshot().crop == old_flow and main._worker_manager.get_worker_snapshot(legacy_carrier, false).cargo.is_empty(), "delivering old cargo changes no total, income or expenditure and clears the pack")
 	_check_interrupted_promotion(candidate, slot_1_path, meta_id)
-	if not _expect(main.load_game_slot(2)["ok"], "slot with fruit in transit loads"):
+	if not _expect(main.load_game_slot(2)["ok"], "slot with construction materials in transit loads"):
 		_finish()
 		return
 	await scene_changed
 	main = current_scene
 	await _settle_hud()
-	_expect(main._economy.get_snapshot()["crop"] == crop_before + fruit_amount, "in-flight fruit credited to global ledger")
-	_expect(main._economy.get_town_snapshot()["town_exp"] == saved_town["town_exp"] + fruit_amount, "restored fruit earns XP on final credit")
+	var restored_job: Dictionary = main._worker_manager.export_worker_logistics(carrier_id)
+	_expect(_same_json(restored_job, cargo_record) and main._economy.get_snapshot().stone == square_at_save, "slot reload restores carried stone and destination without crediting either store, expected %s/%d actual %s/%d" % [cargo_record, square_at_save, restored_job, main._economy.get_snapshot().stone])
+	_expect(SaveFixture.step_until(main, func(): return int(main._economy.get_building_snapshot(mill_id).materials.get("stone", 0)) == carried), "worker delivers recovered cargo to its original construction site")
 	main._save_world_if_dirty()
 	candidate.load(_path)
-	_expect(candidate.get_element(meta_id)["metadata"]["workers"][carrier_id]["cargo"].is_empty(), "credited fruit is absent from the next snapshot's cargo")
+	var saved_carrier: Dictionary = candidate.get_element(meta_id).metadata.workers[carrier_id]
+	_expect(not saved_carrier.cargo.has("stone"), "delivered stone is absent from the next snapshot's cargo")
 	main.handle_ui_action("restart")
 	await scene_changed
 	main = current_scene
@@ -149,13 +193,22 @@ func _check_gathering(main: Node) -> void:
 	var source_id := _source_id(main)
 	if not _expect(not source_id.is_empty() and main.toggle_resource_collection(source_id), "real wood source marked"):
 		return
+	var source_meta: Dictionary = main._registry.get_element(source_id).metadata.duplicate()
+	source_meta["resource_remaining"] = 22
+	source_meta["crop_remaining"] = 23
+	source_meta["crop_capacity"] = 23
+	main._registry.update(source_id, {"metadata": source_meta})
 	var before: int = economy.get_town_snapshot()["town_exp"]
 	_expect(main.harvest_marked_resource(source_id, 0)["amount"] == 0, "zero-capacity harvest rejected")
-	_expect(main.harvest_marked_resource(source_id, 2)["amount"] == 2, "resource harvest consumes two wood")
+	var wood: Dictionary = main.harvest_marked_resource(source_id, 2)
+	economy.register_collected_cargo("wood", wood.amount)
+	_expect(wood.amount == 2 and economy.put_logistics_goods(0, "wood", wood.amount), "two harvested wood enter transit and can be unloaded once")
 	_expect(economy.get_town_snapshot()["town_exp"] == before + 2, "wood XP awarded only for successful depletion")
 	var stone_id := _source_id(main, "stone")
 	_expect(not stone_id.is_empty() and main.toggle_resource_collection(stone_id), "raw stone source marked")
-	_expect(main.harvest_marked_resource(stone_id, 1)["amount"] == 1, "one raw stone harvested")
+	var stone: Dictionary = main.harvest_marked_resource(stone_id, 1)
+	economy.register_collected_cargo("stone", stone.amount)
+	_expect(stone.amount == 1 and economy.put_logistics_goods(0, "stone", stone.amount), "one harvested stone enters transit and unloads once")
 	_expect(economy.get_town_snapshot()["town_exp"] == before + 3, "stone earns the same XP per unit")
 	var kitchen_index := 2
 	economy.register_building(10000, kitchen_index)
@@ -164,21 +217,25 @@ func _check_gathering(main: Node) -> void:
 	_expect(fruit["amount"] == 3 and main.return_fruit_crop(source_id, 3), "canceled delivery returns fruit to its source")
 	_expect(economy.get_town_snapshot()["town_exp"] == before + 3, "returned fruit earns no XP")
 	fruit = main.harvest_fruit_crop(source_id, 3)
+	economy.register_collected_cargo("crop", fruit.amount)
 	_expect(economy.deposit_kitchen_crop(10000, fruit["amount"])["ok"], "fruit credited to kitchen input inventory")
 	_expect(economy.get_town_snapshot()["town_exp"] == before + 6, "fruit XP awarded at delivery")
-	economy.rollback_placed_building(10000)
-	# 20 是旧档的初始值，也是新档可能真实出现的库存值。
-	var metadata: Dictionary = main._registry.get_element(source_id)["metadata"]
-	metadata["resource_remaining"] = 20
-	metadata["crop_remaining"] = 20
-	main._registry.update(source_id, {"metadata": metadata})
+	# 拆除遗留厨房后，未加工的果实和回收建材作为散料随槽保存。
+	economy.remove_building(10000)
+	var meta: Dictionary = main._registry.get_element(source_id).metadata
+	_expect(meta.resource_remaining == 20 and meta.crop_remaining == 20, "finite legacy tree reaches exactly 20 wood and 20 fruit by real harvest")
 
 
 func _source_id(main: Node, resource_key := "wood") -> String:
 	for element in main.get_decoration_snapshot():
-		if element["metadata"].get("resource_key") == resource_key:
+		if element["metadata"].get("resource_key") == resource_key and not element.metadata.get("gather_mark_auto", false):
 			return element["id"]
 	return ""
+
+
+## 比较落盘字段的形状和值，JSON 数值在 Godot 读取后一律为浮点数。
+func _same_json(left: Dictionary, right: Dictionary) -> bool:
+	return JSON.parse_string(JSON.stringify(left)) == JSON.parse_string(JSON.stringify(right))
 
 
 func _check_interrupted_promotion(candidate: RegistryClass, slot_path: String, meta_id: String) -> void:
@@ -199,15 +256,19 @@ func _place_building(main: Node, index: int, origin: Vector2i) -> int:
 	var pointer := origin + Vector2i(floori(size.x * 0.5), floori(size.y * 0.5))
 	main._select_building(index)
 	main._place_selected(main.camera.world_to_screen(main.grid.cell_to_world_center(pointer)))
-	return main._selected_placed_id
+	var id: int = main._selected_placed_id
+	var placement: Dictionary = main.grid.get_placement(id)
+	return id if placement.get("origin") == origin and placement.metadata.definition_index == index else -1
 
 
 func _finish_construction(main: Node, placement_id: int) -> bool:
 	var needed: Dictionary = main.get_construction_status(placement_id).get("materials_needed", {})
-	var cargo: Dictionary = main.pickup_construction_material(placement_id, int(needed.get("wood", 0)))
-	if cargo.is_empty() or cargo != needed:
-		return false
-	main.deliver_construction_material(placement_id, cargo)
+	while not needed.is_empty():
+		var cargo: Dictionary = main.pickup_construction_material(placement_id, int(needed.values().max()))
+		if cargo.is_empty():
+			return false
+		main.deliver_construction_material(placement_id, cargo)
+		needed = main.get_construction_status(placement_id).materials_needed
 	var sprite = main._placed_buildings[placement_id]
 	return main.advance_building_construction(placement_id, sprite.total_frames * sprite.frame_duration)
 

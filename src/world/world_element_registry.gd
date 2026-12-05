@@ -16,10 +16,17 @@ signal element_removed(element: Dictionary)
 signal registry_reloaded
 
 var _elements: Dictionary = {} # id -> normalized JSON-safe element
+# 每份规范化的持久元素只编码一次。更新替换字符串后，正在写盘的快照仍持有旧值。
+var _encoded_elements := {}
 var _dirty := false
+var _revision := 0
+var _pending_revision := -1
 var _async_task_id: int = -1
 var _pending_async_save_path: String = ""
 var _async_write_result: Dictionary = {}
+var _pending_async_elements := PackedStringArray()
+var _traffic_arrays := {}
+var _traffic_json := {}
 
 
 func register(element: Dictionary) -> Dictionary:
@@ -32,7 +39,8 @@ func register(element: Dictionary) -> Dictionary:
 	_elements[stored["id"]] = stored
 	# transient 元素是纯运行时实体：注册/变更不得触发持久化脏标记。
 	if not stored.get("transient", false):
-		_dirty = true
+		_encoded_elements[stored.id] = JSON.stringify(stored, "", false)
+		_mark_dirty()
 	element_registered.emit(stored.duplicate(true))
 	return {"ok": true, "element": stored.duplicate(true)}
 
@@ -45,19 +53,45 @@ func update(id: String, patch_or_element: Dictionary) -> Dictionary:
 			return _failure("unknown_field")
 	if patch_or_element.has("id") and patch_or_element["id"] != id:
 		return _failure("id_mismatch")
-	var candidate: Dictionary = _elements[id].duplicate(true)
+	var candidate: Dictionary = _elements[id].duplicate()
 	candidate.merge(patch_or_element, true)
 	var normalized := _normalize_element(candidate)
 	if not normalized["ok"]:
 		return normalized
 	var stored: Dictionary = normalized["element"]
+	if stored.get("transient", false) and _encoded_elements.erase(id):
+		_mark_dirty()
 	_elements[id] = stored
 	if not stored.get("transient", false):
-		_dirty = true
+		_encoded_elements[stored.id] = JSON.stringify(stored, "", false)
+		_mark_dirty()
 	# 系统元数据更新不发射 element_updated 信号，避免小地图等只关心空间实体的视图被无端惊群与全量深拷贝
 	if stored.get("kind", "") != "system":
 		element_updated.emit(stored.duplicate(true))
 	return {"ok": true, "element": stored.duplicate(true)}
+
+
+## 场景提供独占的交通快照（计步整数和整型坐标对），无需再次逐坐标规范化。
+## 其余经济/工人物资仍经过注册表的 JSON 校验。此系统槽不参与地图事件。
+func store_game_state(id: String, scenario: String, metadata: Dictionary, traffic: Dictionary) -> Dictionary:
+	var normalized := _normalize_json_value(metadata)
+	if not normalized.ok:
+		return normalized
+	var fields: Dictionary = normalized.value
+	# 交通可含上万对坐标；坐标表的不可变实例未变时，只重写步数。
+	for key in ["candidates", "claimed"]:
+		if not is_same(traffic[key], _traffic_arrays.get(key)):
+			_traffic_arrays[key] = traffic[key]
+			_traffic_json[key] = JSON.stringify(traffic[key], "", false)
+	var traffic_text := '{"candidates":%s,"claimed":%s,"total_steps":%d}' % [_traffic_json.candidates, _traffic_json.claimed, traffic.total_steps]
+	var parts := PackedStringArray(['"traffic":' + traffic_text])
+	for key: String in fields:
+		parts.append(JSON.stringify(key) + ":" + JSON.stringify(fields[key], "", false))
+	fields["traffic"] = traffic
+	_elements[id] = {"id": id, "scenario": scenario, "kind": "system", "metadata": fields}
+	_encoded_elements[id] = '{"id":%s,"scenario":%s,"kind":"system","metadata":{%s}}' % [JSON.stringify(id), JSON.stringify(scenario), ",".join(parts)]
+	_mark_dirty()
+	return {"ok": true}
 
 
 func remove(id: String) -> Dictionary:
@@ -65,8 +99,9 @@ func remove(id: String) -> Dictionary:
 		return _failure("not_found")
 	var removed: Dictionary = _elements[id]
 	_elements.erase(id)
+	_encoded_elements.erase(id)
 	if not removed.get("transient", false):
-		_dirty = true
+		_mark_dirty()
 	element_removed.emit(removed.duplicate(true))
 	return {"ok": true, "element": removed.duplicate(true)}
 
@@ -118,12 +153,18 @@ func elements_by_kind_readonly(kind: String, scenario: String = "") -> Array:
 func clear() -> void:
 	flush_async_saves()
 	_elements.clear()
-	_dirty = true
+	_encoded_elements.clear()
+	_mark_dirty()
 	registry_reloaded.emit()
 
 
 func is_dirty() -> bool:
 	return _dirty
+
+
+func _mark_dirty() -> void:
+	_revision += 1
+	_dirty = true
 
 
 func _finish_async_save() -> void:
@@ -133,33 +174,44 @@ func _finish_async_save() -> void:
 		_dirty = true
 
 
-func flush_async_saves() -> void:
+func flush_async_saves(replacing_path := "") -> void:
 	if _async_task_id != -1:
 		_finish_async_save()
 	if not _pending_async_save_path.is_empty():
 		var next_path := _pending_async_save_path
 		_pending_async_save_path = ""
-		if _dirty:
-			save(next_path)
+		# 同路径的同步事务会立即写最新状态，另一条路径只能提交其排队时的快照。
+		if next_path != replacing_path:
+			var written := _write_document(_pending_async_elements, next_path)
+			if written.ok and _pending_revision == _revision and replacing_path.is_empty():
+				_dirty = false
+			elif not written.ok:
+				_dirty = true
+				push_error("WorldElementRegistry pending save: %s" % written.reason)
+		_pending_async_elements.clear()
 
 
 func save_async_if_dirty(path: String = DEFAULT_PATH) -> Dictionary:
+	if not _pending_async_save_path.is_empty() and _pending_async_save_path != path:
+		flush_async_saves()
 	if _async_task_id != -1 and WorkerThreadPool.is_task_completed(_async_task_id):
 		_finish_async_save()
 	if not _dirty:
 		return {"ok": true, "saved": false, "reason": "clean"}
 	if _async_task_id != -1:
+		_pending_revision = _revision
+		_pending_async_elements = PackedStringArray(_encoded_elements.values())
 		_pending_async_save_path = path
 		return {"ok": true, "saved": false, "reason": "pending_async_in_progress"}
-	var persisted: Array = snapshot(false)
+	var persisted := PackedStringArray(_encoded_elements.values())
 	_dirty = false
 	_pending_async_save_path = ""
-	var document := {"version": VERSION, "elements": persisted}
-	_async_task_id = WorkerThreadPool.add_task(Callable(self, "_write_document_to_disk_task").bind(document, path))
+	_pending_async_elements.clear()
+	_async_task_id = WorkerThreadPool.add_task(Callable(self, "_write_document_to_disk_task").bind(persisted, path))
 	return {"ok": true, "saved": true, "async": true, "count": persisted.size()}
 
 
-func _write_document_to_disk_task(document: Dictionary, path: String) -> void:
+func _write_document_to_disk_task(document: PackedStringArray, path: String) -> void:
 	_async_write_result = _write_document(document, path)
 	if not _async_write_result["ok"]:
 		push_error("WorldElementRegistry async save: %s" % _async_write_result["reason"])
@@ -168,14 +220,14 @@ func _write_document_to_disk_task(document: Dictionary, path: String) -> void:
 func save_if_dirty(path: String = DEFAULT_PATH) -> Dictionary:
 	if not _dirty and _async_task_id == -1:
 		return {"ok": true, "saved": false, "reason": "clean"}
-	flush_async_saves()
+	flush_async_saves(path)
 	if not _dirty:
 		return {"ok": true, "saved": false, "reason": "clean"}
 	return save(path)
 
 
 func save(path: String = DEFAULT_PATH) -> Dictionary:
-	flush_async_saves()
+	flush_async_saves(path)
 	var result := save_snapshot(path)
 	if result["ok"]:
 		_dirty = false
@@ -184,8 +236,8 @@ func save(path: String = DEFAULT_PATH) -> Dictionary:
 
 ## 将当前快照写到另一份存档，保留活动注册表的脏标记。
 func save_snapshot(path: String) -> Dictionary:
-	var persisted := snapshot(false)
-	var result := _write_document({"version": VERSION, "elements": persisted}, path)
+	var persisted := PackedStringArray(_encoded_elements.values())
+	var result := _write_document(persisted, path)
 	if result["ok"]:
 		return {"ok": true, "saved": true, "count": persisted.size()}
 	return result
@@ -193,7 +245,7 @@ func save_snapshot(path: String) -> Dictionary:
 
 ## Windows 覆盖重命名会先删除目标。先向不存在的提交文件重命名，
 ## 再归并到常规路径，保证归并中断时加载仍能读取已经提交的完整快照。
-func _write_document(document: Dictionary, path: String) -> Dictionary:
+func _write_document(document: PackedStringArray, path: String) -> Dictionary:
 	var commit_path := path + ".commit"
 	var commit_absolute := ProjectSettings.globalize_path(commit_path)
 	var target_absolute := ProjectSettings.globalize_path(path)
@@ -205,7 +257,7 @@ func _write_document(document: Dictionary, path: String) -> Dictionary:
 	var file := FileAccess.open(temporary_path, FileAccess.WRITE)
 	if file == null:
 		return _failure("open_temp_failed")
-	var written := file.store_string(JSON.stringify(document))
+	var written := file.store_string('{"version":%d,"elements":[%s]}' % [VERSION, ",".join(document)])
 	file.flush()
 	var write_error := file.get_error()
 	file.close()
@@ -228,6 +280,7 @@ func load(path: String = DEFAULT_PATH) -> Dictionary:
 	path = committed_save_path(path)
 	if not FileAccess.file_exists(path):
 		_elements.clear()
+		_encoded_elements.clear()
 		_dirty = false
 		registry_reloaded.emit()
 		return {"ok": true, "loaded": false, "reason": "not_found", "count": 0}
@@ -259,6 +312,10 @@ func load(path: String = DEFAULT_PATH) -> Dictionary:
 			return _failure("duplicate_id")
 		loaded[stored["id"]] = stored
 	_elements = loaded
+	_encoded_elements.clear()
+	for element: Dictionary in loaded.values():
+		if not element.get("transient", false):
+			_encoded_elements[element.id] = JSON.stringify(element, "", false)
 	_dirty = false
 	registry_reloaded.emit()
 	return {"ok": true, "loaded": true, "count": _elements.size()}

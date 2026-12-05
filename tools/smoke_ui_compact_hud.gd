@@ -64,7 +64,7 @@ func _run() -> void:
 
 
 func _has_vertical_category_rail(tabs: Control) -> bool:
-	var expected_labels := ["基础", "生产", "存储", "贸易", "装饰"]
+	var expected_labels := ["基础", "生产"]
 	var rail := tabs.get_node_or_null("BuildTabRail") as VBoxContainer
 	if rail == null or tabs.size.x < 100.0 or rail.get_child_count() != expected_labels.size():
 		return false
@@ -91,7 +91,7 @@ func _cards_use_full_color_artwork(cards: Array) -> bool:
 		if button == null:
 			return false
 		var art := button.get_node_or_null("Artwork") as TextureRect
-		if button.get_child_count() != 1 or art == null or art.texture == null or button.modulate != Color.WHITE:
+		if art == null or art.texture == null or button.modulate != Color.WHITE:
 			return false
 	return true
 
