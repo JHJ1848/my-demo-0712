@@ -319,3 +319,7 @@
 - [主场景](../../src/main.gd)从列表按工号接手拖拽，与地面共用提起、跟随和落点。GUI 分发前处理松键，失焦、界面遮挡、取消或满员退回。双击只开关兼职招募，旧建筑元素的 is_paused 沿用为停招标记。详情和列表读取真实占位，固定人员取料仍占岗。
 - 登记、搬迁、恢复及升级按实际等级给工位容量，保留经济开工门槛。工位按建筑稳定 ID 存 fixed_workers，先恢复指派再恢复工人和运单。[预检](../../src/world/save_slot_validator.gd)兼容旧档缺项，拒绝无效工号、重复、非生产或在建指派和超员。直接启动遇坏引用也禁止重建覆盖。
 - 市场详情传 last_sale。升级目标和未送达量按订单及工地实收展示，最后一车交齐才增岗。[产出飘字](../../src/world/production_popup.gd)按单栋实际入账事件绘制，复用现有图标、字体和可见顶边，随建筑暂停及释放。参考 Godot_Docs 的 classes/class_node.rst、classes/class_canvasitem.rst、classes/class_font.rst。隔离静态解析通过，交互和视觉由用户确认。
+
+## 2026-12-13 发行包素材枚举（RELEASE-010-06）
+
+- [主场景](../../src/main.gd)和[独立场景](../../src/scenarios/main/main_scenario.gd)用 ResourceLoader.list_directory 取得 PCK 内原始资源名，排序后跳过子目录及非 PNG 文件。主场景仍排除 -working.png。原先 DirAccess 枚举得到 .png.import，导致整类素材被过滤。参考 Godot_Docs 的 classes/class_resourceloader.rst。

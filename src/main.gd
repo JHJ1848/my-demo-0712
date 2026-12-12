@@ -1018,11 +1018,12 @@ func _load_asset_library() -> Dictionary:
 
 func _load_textures(directory_path: String) -> Array[Texture2D]:
 	var textures: Array[Texture2D] = []
-	var files := DirAccess.get_files_at(directory_path)
+	# 导出后的 PCK 仍按原始资源名读取，避免将 .png.import 当作素材文件名。
+	var files := ResourceLoader.list_directory(directory_path)
 	files.sort()
 	for file_name in files:
 		# 工作图集按已建工厂的朝向加载，避免把整张多帧图当作独立建筑预热。
-		if file_name.get_extension().to_lower() != "png" or file_name.ends_with("-working.png"):
+		if file_name.ends_with("/") or file_name.get_extension().to_lower() != "png" or file_name.ends_with("-working.png"):
 			continue
 		var texture := load(directory_path.path_join(file_name)) as Texture2D
 		if texture:

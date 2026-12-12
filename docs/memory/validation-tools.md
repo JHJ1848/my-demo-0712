@@ -17,6 +17,12 @@
 
 09 负责可重复的测试与证据，玩法由所属专题裁定。[本轮验收清单](development-plan/visual-review.md)汇总实机图册、录像、原有 74 项与新增 7 项的逐轮结果。
 
+## Windows x64 内测安装器（2026-12-13）
+
+- `project.godot` 标明 0.1.0，保留应用名与原有存档路径。参考本机 Godot_Docs `classes/class_projectsettings.rst` 的 `application/config/version`。
+- 主会话先导出 `output/release-010/game/PlanarBuilder.exe` 和同名 PCK，再从项目根目录运行 `python -B tools/release/build_installer.py`，得到 `output/release-010/PlanarBuilder-0.1.0-Windows-x64-Setup.exe`。脚本检查 AMD64、GDPC 文件头和资源包大小，用 SHA-512 核对缓存的便携 NSIS 3.0.4.1，首次缺缓存时从 electron-builder-binaries 获取。
+- `tools/release/installer.nsi` 标注未上线，当前用户离线安装到 `%LOCALAPPDATA%/Programs/PlanarBuilder`，创建开始菜单快捷方式和 HKCU 卸载项。只删除安装文件及快捷方式，不递归、不处理存档。小样编译通过，未运行安装器或游戏。正式封装与 Git 由主会话负责。
+
 ## 素材录制清单（2026-12-12）
 
 - 2026-12-13 用户授权场景动画正式接入。资产库 #recording → 场景动画，13 张卡用 IndexedDB 的 town-scene-clips / clips 按卡号存候选，浏览器及 file 与 HTTP 来源不互通。点击单卡导入或批量导入，通过 /api/scenes 与 /api/scene 比对原件 SHA-256，成功才标为已导入。浏览器预览仍是用户原件。初批 13 原件哈希一致，11 首页和 2 加载 OGV 落盘，原木匠片与 13 静帧另存资产库 backups/scene-before-1213，旧木匠片哈希与项目备份一致。未开游戏，视觉用户自验。

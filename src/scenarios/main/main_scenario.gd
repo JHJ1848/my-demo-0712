@@ -135,10 +135,10 @@ func _load_asset_library() -> Dictionary:
 
 func _load_textures(directory_path: String) -> Array[Texture2D]:
 	var textures: Array[Texture2D] = []
-	var files := DirAccess.get_files_at(directory_path)
+	var files := ResourceLoader.list_directory(directory_path)
 	files.sort()
 	for file_name in files:
-		if file_name.get_extension().to_lower() != "png":
+		if file_name.ends_with("/") or file_name.get_extension().to_lower() != "png":
 			continue
 		var texture := load(directory_path.path_join(file_name)) as Texture2D
 		if texture:
