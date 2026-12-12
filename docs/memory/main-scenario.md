@@ -1,5 +1,13 @@
 # 主场景
 
+## 功能与场景索引
+
+<!-- project-memory:features:start -->
+- [实机验收](../rule/runtime-acceptance.md) - 前台窗口、正式入口、截图与错误日志
+- [存档持久化](../rule/save-persistence.md) - 注册表、稳定 ID、读档、恢复与原子写入
+- [场景边界](../rule/scenario-boundaries.md) - 主镇、矿区、港口、输入归属
+<!-- project-memory:features:end -->
+
 实际入口为 `res://src/main.tscn`，场景脚本为 `res://src/main.gd`。
 
 ## 新资源结构
@@ -82,7 +90,7 @@
 
 - **已完成/已验证：任务广场局部缩放。** 在既有 `_scale_for_width()` 结果上，仅 `TOWN_SQUARE_TEXTURE` 分支乘 `Vector2(1.0, 0.95)`；通用缩放函数及其他建筑/物件路径保持不变。
 - **已完成/已验证：广场与工人排序/脚点。** 任务广场视觉精灵与工人共享 `Roles` 的 Y-sort 根；广场锚点使用占地菱形最低顶点 `footprint_anchor`，工人锚点使用双脚落地点。北侧工人自然位于广场后方，南侧工人自然位于前方，不使用固定 `z` 值覆盖排序。
-- **已完成/已验证：BGM。** 正式主场景挂载 `BackgroundMusic`，按 `PLAYLIST` 随机轮播音频曲目（`early-light-at-the-forge.mp3`、`morning-in-the-green.mp3`、`morning-at-the-workbench.mp3`、`slow-work-by-the-window.mp3`）；启动自动播放并在单曲结束后随机切换下一首，默认 `volume_db = -16.0`。
+- **BGM。** 正式主场景挂载 [BackgroundMusic](../../src/audio/background_music.gd)，保留四首内置曲目和默认 `-16 dB` 增益。收集曲与交接规则见下方 Mini 音乐盒音频接口。
 
 ## 交接与待办
 
@@ -102,7 +110,9 @@
 ## Mini 音乐盒音频接口（2026-11-12）
 
 - 正式主场景的 `BackgroundMusic` 节点提供 `music_state_changed`（无参数）和 `get_music_state()`。UI 在节点 ready 后读取初值，并在收到信号时重新读取 `title`、从 0 开始的 `index`、`count`、`paused` 和 `0..1` 的线性 `volume`。
-- `toggle_playback()` 用 `stream_paused` 暂停和继续当前进度。`next_track()` / `previous_track()` 按列表循环并保留暂停状态。`set_music_volume()` 调整单个 BGM 节点的增益。四首曲目随机开播，单曲结束随机接续且不连续重复，场景默认 `-16 dB`。
+- `toggle_playback()` 用 `stream_paused` 暂停和继续当前进度。`next_track()` / `previous_track()` 按列表循环并保留暂停状态。`set_music_volume()` 调整单个 BGM 节点的增益。无收集曲时仍由四首内置曲目随机开播和接续，避免连续重复。
+- GEMINI-MUSIC-1212-6 播放器初始化时只读 `res://assets/audio/bgm/collected/library.json`，只认同目录 64 位小写十六进制 ID 对应的 MP3。H01 供首页循环并延续至加载页。进镇首播优先清单末尾的有效收集曲，B01～B04 每槽保留最新一首，BGM 允许多首，均与内置曲轮播。坏项跳过，未导入的 MP3 按需用 `AudioStreamMP3.load_from_file` 读取。参考本机 Godot_Docs `classes/class_audiostreammp3.rst`。
+- Godot 4.7.1 RC1 隔离 Dummy 下原音乐盒改动前后均通过 29 项，清单、切曲和跨页交接专项通过 66 项。未向正式曲库写入示意曲，真实听感待用户确认。
 - 主会话用 Godot 4.7.1 RC1 在无 autoload 的临时项目以可见窗口和 Dummy 音频运行 `tools/smoke_music_playback.gd`。状态通知、暂停进度、切歌环绕、结束选曲和音量隔离共 8 项断言全部通过，退出码 0。引擎属性见本地 `Godot_Docs/classes/class_audiostreamplayer.rst` 的 `stream_paused` 与 `volume_linear`。
 - 原回归脚本释放节点后立即退出，日志报出 14 个 ObjectDB 实例和 4 个资源仍在使用。数量与该用例创建的 10 个播放实例和 4 首 MP3 一致。RC1 的音频服务在混音时移除已停止的播放，随后在主线程清理。测试现显式停止和释放节点，按对象 ID 检查播放和音频资源都已回收，再退出。
 - 主会话在同一隔离环境复跑，9 项断言全部通过，包含退出前的音频对象回收检查。退出码为 0，`retest.err.log` 为 0 字节。证据见 `%TEMP%/my-demo-music-check-b7b7f87f-61ea-4d31-b77c-263731be2a69/retest.out.log`。
@@ -135,3 +145,177 @@
 - 几何安全与交互：`_clear_decorations_in_footprint` 改为矩形相交判定 `Rect2i(origin, footprint).intersects(Rect2i(cell, deco_footprint))`，杜绝建筑压到多格资源点局部漏清；`_find_auto_kitchen_origin` 保护标记/选中资源点的全部占格；`ResourceNodeService` 顶层快照解析并输出 `"footprint": footprint`（默认 `Vector2i.ONE`）供调度与工人寻路使用。
 - 存档向后兼容：未设顶层 `footprint` 的旧存档校验通过并默认回退 `Vector2i.ONE`，旧档已有显式 `resource_remaining` 绝对不截断、不覆盖。
 - 验证事实：Godot 4.7.1 RC1 隔离无窗口无头执行验证，点位合法性与两两矩形零重叠（480 点）、出生点首屏保底（1 木 1 石 4x4）、距离梯度（平均尺寸 `1.18 -> 1.54 -> 2.65 -> 3.55`，平均储量 `517.6 -> 1711.1 -> 12775.2 -> 28480.8`）、服务快照字段、多格清场判定及旧档兼容等全部断言 PASS；种子确定性与精灵缩放（`1x1=0.154 < 2x2=0.292 < 4x4=0.595`）PASS；既有回归 `tools/smoke_hover_pick.gd` 12 项断言全部 PASS，退出码 0，零临时文件残留。
+
+## 建筑登记签名整理（2026-12-06）
+
+- `_register_building_element()` 使用明确类型签名。新落位省略末尾的 `save_id`，按原序号分配稳定 ID。完工和移动传入原 ID，更新同一记录的资产和元数据，并维持双向映射。存档冒烟夹具继续使用 `_register_player_building()`。
+- Godot 4.7.1 RC1 在独立临时工程与 APPDATA/LOCALAPPDATA 中无窗口对照验证。`smoke_placement_rollback.gd` 的 16 项、`smoke_building_facing.gd` 的 59 项和 `smoke_game_save.gd` 的 118 项在修改前后均通过，六次退出码均为 0。朝向测试两次均主动触发 `open_temp_failed` 并通过回滚断言。基线和日志见 `%TEMP%/GD-NORM-20261206-main-scenario-002/`。
+
+## 工人状态读取边界（2026-12-06）
+
+- 主场景通过 `WorkerManager.export_workers_for_save()` 取得独立工人存档记录。记录沿用稳定工人 ID、广场格和实时格、姓名、头像与朝向、货物和运单，以及旧的 `fruit_cargo`、`marked_cargo` 字段。重载的在途货物仍在交付时入账一次。
+- 选中详情通过 `has_worker()` 确认工人仍在登记表，`get_worker_detail()` 只在打开详情或货物变化时返回货物副本和位置读取函数。面板逐帧读取同一工人实例的逻辑格，走格不重建货格。工人移除后，尚未释放的头像仍能读取该实例的最后一格，随后释放详情绑定。
+- Godot 4.7.1 RC1 使用独立临时工程、APPDATA 与 LOCALAPPDATA 无窗口前后对照。存档 118 项、手动槽 59 项、在途恢复 9 项、标记采集 31 项、基础小镇整链 239 项、扩充后的工人详情 21 项，前后均全通过且退出 0。临时序列化夹具的工人 JSON 前后一致，新增接口的两项副本隔离检查通过。只读基线与日志见 `%TEMP%/GD-NORM-20261206-main-scenario-004/`。
+
+## 工厂详情库存字段（2026-12-06）
+
+- 主场景一次按经济资源目录顺序选出厂内原料和待运成品，保留当前配方的零值及旧配方余货。`factory_stock` 为两行提供有序的资源 ID 与整数数量，`rows` 从相同的数据生成既有摘要。详情用 `factory_stock` 渲染图标和数值，用 `rows` 显示提示与「无需原料」。只有 `rows` 的旧快照仍按旧格式显示图标和文字。
+- Godot 4.7.1 RC1 独立临时工程前后对照，七个原回归均退出 0。实物生产 452 项、矿种选择 13 项、商品界面 153 项、工人详情 21 项、存档 118 项及槽位 59 项前后均通过。详情布局由 186 项扩充至 193 项，覆盖资源图标与文字独立、零值、无原料、矿种切换余货顺序和悬浮说明。扩充后的夹具在旧代码上如预期仅因缺少结构化显示失败两项，修改后全部通过。证据见 `%TEMP%/GD-NORM-20261206-main-scenario-007/`。
+
+## 手动槽世界预检（2026-12-06）
+
+- 手动槽通过 `SaveSlotValidator.is_world_valid()` 只读校验建筑和道路占格、各类引用、资源点、工人、交通及账本。Main 提供现用几何与角色数量，建筑资产继续通过同一个判断入口接受旧贴图和有效矿种。自然启动与手动槽共享的装饰检查、旧厨房 4×4 兼容、槽元数据和先预检再排空异步写入、安装活动档、切换场景的顺序均按原路径执行。保存和载入的 UI 槽号均使用预检的整数范围规则。
+- Godot 4.7.1 RC1 独立工程、独立 APPDATA/LOCALAPPDATA 的前后对照中，手动槽 59 项、存档 118 项、在途恢复 9 项、基础小镇 239 项、产业兼容 255 项、注册表 14 项和建筑朝向 59 项均通过、退出 0。临时边界脚本 39 项在基线、修改后和全新导入均通过、退出 0，覆盖坏档保留活动场景和文件、网格与账本边界、旧工人字段及 UI 槽号。全新导入生成脚本 UID，正式入口在三个环境都写出版本 1 的新局。
+- HUD 前后均为 38 项通过、2 项失败、退出 1，失败项仍是旧自动建造开关和缺粮厨房建议。朝向脚本的写档报错来自预设的回滚故障。基线、临时脚本和日志在 `%TEMP%/GD-NORM-20261206-main-scenario-016/`。
+
+## 主动拖路修删、独立货仓接入与建筑工作音效串联（2026-12-10）
+
+- **建筑工作音效模块（`src/audio/building_sounds.gd`）**：新增 `BuildingSounds`（继承 `Node2D`），建立独立音频总线 `&"Buildings"`，内置 4 声道 `AudioStreamPlayer2D` 空间环境音池（相机监听范围 760px，超距不占声道）与 1 个专用 `AudioStreamPlayer` 选中试听播放器（切选或重试自动先 `stop_preview()` 防叠加）。按 `Economy.BUILDING_CATALOG` 下标 `0..17` 加载全部 18 个 `res://assets/audio/sfx/buildings/<id>.wav` 音频并维护中文音效名称表。
+- **主场景音效与试听串联（`src/main.gd`）**：`_setup_building_sounds()` 挂载 `BuildingSounds` 节点；`_update_building_ambient_sounds()` 每 1.8~2.5 秒温和轮询视野内 1~2 座运行中的建成建筑播放空间环境音（生产建筑检查 `is_operational`，非生产建成未暂停建筑轻柔播报）。左键选中建筑时自动试听其专属工作音，点空地或切换至非建筑清空 `_selected_placed_id` 时自动 `stop_preview()`；`_building_inspection_snapshot()` 为全部在建与建成建筑写入 `"work_sound_label"`；`handle_ui_action()` 响应 `"preview_sound"` 动作重播试听音。
+- **主动道路左右键拖拽修建与删除（`src/main.gd`）**：浏览模式下（非建造预览、非拖工人/建筑、非移动建筑、指针不在 UI 上）在已有道路格按下左键记录起点，位移未超 `DRAG_MOVE_THRESHOLD_PIXELS` 松开保持原短按反馈，超阈值后锁定相机并实时调用 `RoadNetwork.find_build_route()` 与 `show_route_preview(..., "build", valid)` 预览，松开后 `build_route()` 免费铺设、逐格 `_register_world_element` 落盘、播放落成音效并调用 `_worker_manager.refresh_assignments()`，拖路中右键/Q/Esc 即时取消。右键在非资源点/非建筑的已有道路格按下并拖动时，实时调用 `find_delete_route()` 与 `show_route_preview(..., "delete", true)` 红显，松开后保持红显并弹出 `RoadRemovalDialog`（标题「删除道路」，确认按钮「确认删除」，默认聚焦取消）；确认后 `remove_route()`、`_unregister_roads()`、清理 `_road_traffic_tracker` 流量与叠加层并刷新工人寻路，取消或 Esc 清预览。
+- **独立货仓开放与仓满停产预警（`src/main.gd`）**：修复 `_building_asset_path()` 对 `FOUNDATION_BUILDING_INDICES` 中无专属四向原画的索引 5（`warehouse`）返回空串导致 `_setup_build_palette()` 提前退出及 `_building_definitions` 越界的问题，空串时回退 `BUILDING_ASSET_PATHS[definition_index]`；同步调整 `_view_flip()`（无四向图建筑走正面镜像）与 `_build_category_for_function_key()` 补齐 `KEY_F3 -> "存储"`。连接 `_economy.warehouse_storage_blocked` 信号至 `_on_warehouse_storage_blocked()`，写入日志并通过提示栏红闪醒目预警。注：`src/ui/hud_controller.gd` 的 `BUILD_TABS` 尚未加入 `"存储": "storage"` 按钮（属 `ui-design` 专题范围，待按需补齐）。
+- **无头自测证据**：Godot `4.7.1-rc1` 在隔离临时 `APPDATA`/`LOCALAPPDATA` + `--audio-driver Dummy` 下执行：
+  1. `--script res://src/audio/building_sounds.gd --check-only` 退出码 0；
+  2. `--script res://src/main.gd --check-only` 退出码 0；
+  3. `--quit` 完整加载 `src/main.tscn` 退出码 0（`buildings=1 roads=0 decorations=480 roles=11`，无 SCRIPT ERROR）；
+  4. 临时集成脚本验证 18 种音频全量非空、目录 ID 与中文名对齐、`RoadRemovalDialog` 配置、索引 5 资产与存储页签/放置、左键 5 格拖路修建与右键 4 格拖路删除确认及注册表同步、`work_sound_label` / `preview_sound` / 空间环境音与 `warehouse_storage_blocked` 预警，96 项断言全部通过（`passed=96 failed=0`，退出码 0），临时脚本测完即删。
+
+## 建造选址右上角资源消耗高亮串联（2026-12-10）
+
+- **单点同步接口（`src/main.gd`）**：新增 `_sync_build_cost_highlight(cost: Dictionary)`，经 `is_instance_valid(hud) and hud.has_method("set_build_cost_highlight")` 转发至 `HUDController.set_build_cost_highlight(cost)`，保持与并行开发的 `ui-design` 专题契约兼容。
+- **全生命周期覆盖**：
+  1. `_select_building(index)` 成功进入建造选址（含建筑卡点击、数字键、吸管 `Q` 与页签切换）后下发 `_building_definitions[index].get("cost", {})`，切换建筑自动覆盖为新成本；
+  2. `_exit_build_mode()`（含放置成功、右键/Q/Esc 取消、切页签及 `_cancel_moving_building()` 收尾）统一传 `{}` 清空高亮；
+  3. `_begin_selected_building_move()` 进入已有建筑移动态时主动传 `{}` 清空高亮，确保零消耗搬迁不残留新建高亮。
+- **无头自测证据**：Godot `4.7.1-rc1` 隔离 `APPDATA`/`LOCALAPPDATA` + `--audio-driver Dummy` 下执行：`--script res://src/main.gd --check-only` 退出码 0、`--quit` 启动 `res://src/main.tscn` 退出码 0（无脚本错误）；临时桩脚本验证选址进入、切换、退出、由选址直切移动与取消移动全流程下发序列，9 项断言全部通过（`passed=9 failed=0`，退出码 0），临时脚本已删除。
+
+## 本厂独立货仓停产提示与引导口径同步（2026-12-10）
+
+- **停产预警口径对齐（`src/main.gd`）**：生产厂房/工坊产物直接存入本建筑自带独立货仓（20×level）并由工人自动搬空；`_on_warehouse_storage_blocked()` 提示文案由“请建造或扩建独立仓库”同步修正为 `"【%s】%s，请等待工人搬空货仓或升级建筑扩容"`。
+- **基础生产引导纠偏（`src/main.gd`）**：`_foundation_next_step()` 跳过 `EconomyClass.WAREHOUSE_INDEX`（索引 5 仓库仍保留在「存储」页签与 `F3` 入口按需建造），移除强引导先造大仓库的误导分支，避免阻塞基础生产链。
+- **验证状态**：本次两处文本/分支改动已完成；隔离 `APPDATA` 无头执行 `main.gd --check-only` 与 `--quit` 时，因同期白名单外文件 `res://src/world/worker_manager.gd:1869` 存在 `Parse Error: Expected indented block after "while" block.` 导致 `main.gd:18` preload 失败，需待 `worker_manager.gd` 修复后复跑无头校验。
+
+## 首页入口、音乐与新镇名称（2026-12-12 · MAIN-1212）
+
+- 默认入口为 `src/ui/title_screen.tscn`，经加载页进入 `src/main.tscn`。仍可单独运行主场景。首页新建和手动读档由加载页先用临时路径启动、验证并发布。Main 仅在注册表确认无档时把 `pending_town_name` 给 Economy，沿用其名称规范化和首次完整快照。继续、已有档、重新开始及游戏内读档都不继承待用名称。
+- 首页、加载页以及主场景重启和读槽切换前调用 `BackgroundMusic.capture_handoff()`，只保存曲目路径、位置、节点增益和暂停标志并停止旧播放器。新节点在选首曲前一次性消费，切场失败时原节点也可消费。同曲按路径续播，进镇换掉首页专曲时从头播放并保留音量和暂停。音乐独立于世界暂停，Master 总音量由设置模块管理。
+- Godot 4.7.1 RC1 隔离无窗口自测通过首页加载 61 项、音乐 29 项、存档 140 项、手动槽 59 项。另验旧槽识别、损坏槽拒绝、新建保留手动档、播放与暂停两次切场、静音重启和读档。新 HUD 按钮信号实测设置及读档确认期间暂停，重启与读档后恢复，Main 不改写全局暂停。首页烟测退出曾提示 1 个 RefCounted 残留，扩展连续切场探针也有 ObjectDB 警告，未定位来源。
+
+## 启动与音效事件（2026-12-12 · AUDIO-2）
+
+- `启动游戏.bat` 使用 Godot 4.7.1 RC1 Mono 游戏程序，按引擎参数中的完整 `--path` 判断同项目实例，跳过编辑器、脚本、导入和无头任务。发现已有游戏时只提示并退出，不终止进程。
+- [音效来源与运行时路径](../../assets/audio/sfx/town-foley.md)记录 10 个试听包文件。选中建筑、两个低语和物料提货复用资产库槽位。旧文件与 Git `0c64351` 逐项一致。首页在创建音乐节点时挂载页面级 `UiSoundEffects`，主场景使用原节点。按钮只听 `button_down`，弹窗按可见性、设置外层按遮罩、抽屉按真实展开状态切换。UI 在暂停中可播放，音乐盒增益只影响音乐，全部声音受 Master 总线控制。
+- 本次覆盖此前「选中建筑自动试听」的约定。点击建筑或角色各有短音，完整工作音只在点击「试听」时播放，试听优先于环境声。环境声每 7–12 秒轮询一座可见运行建筑。闲聊跟随气泡，木石实采入包时才发出 `resource_gathered`，沿用广场实提信号和负重增益。多人同批采集、提货依实际播放进度分别限频，不改采集量、货运和入账逻辑。
+- 隔离无头验证通过界面及实体音效 26 项、实采节奏 12 项、首页 69 项、音乐 29 项、工人 173 项、世界存档 140 项和手动槽 59 项。启动脚本只用模拟进程与替代启动命令验证。原道路烟测仍断言选中即试听，临时副本改成按需试听并等待混音器释放后 77 项通过。设置烟测 61 项失败日志在替换音效前后相同，广场和逐件物流烟测原有字典键错误也可在基线复现。正式导入、真实听感及前台验收由统筹处理。
+
+## 背景音乐合集（筹划中）
+
+2026-12-12 · BGM-ALBUM-1212 · 本专题讨论入口。暂名《一盏炉火》。用户已选 **B，四首共用标志性的前四音，后半句各自发展**。下方音型为待试听草案，配器和速度仍在讨论。未生成音频或调整播放列表、音量。
+
+### 现有四首能保留什么
+
+按 [BackgroundMusic 的 PLAYLIST](../../src/audio/background_music.gd) 顺序列出。点曲名可对照本地原曲。表中为文件本身的综合响度、响度范围（LRA）和起音周期估计，未叠加游戏增益。
+
+| 现曲 | 时长 | LUFS / LRA（LU） | 脉冲候选与可借鉴之处 |
+| --- | --- | --- | --- |
+| [Early Light at the Forge](../../assets/audio/bgm/early-light-at-the-forge.mp3) | 2分57秒 | −12.4 / 12.0 | 约 80 BPM，低频占比最高，强弱跨度最大。可对听 1分54秒和 2分34秒各八秒，炉火起落适合留给段落变化。 |
+| [Morning in the Green](../../assets/audio/bgm/morning-in-the-green.mp3) | 2分55秒 | −11.6 / 7.6 | 四个等长段落均在约 80 BPM 处有强周期。适合作为小镇日常的步速参考。 |
+| [Morning at the Workbench](../../assets/audio/bgm/morning-at-the-workbench.mp3) | 2分39秒 | −11.9 / 4.0 | 约 60 和 90 BPM 都突出，分组有歧义。起伏较小，适合借鉴工坊持续工作的稳定感。 |
+| [Slow Work by the Window](../../assets/audio/bgm/slow-work-by-the-window.mp3) | 2分42秒 | −11.8 / 3.6 | 约 80 BPM，频谱重心最低、强弱最平，适合做安静版的音色参考。 |
+
+- 本机 art-reference 用音乐、配乐、音频、BGM、FFmpeg 等词检索，未见专门条目。用本机 imageio-ffmpeg 的 FFmpeg 7.1 解码及 EBU R128 测量，NumPy / SciPy 对 22.05 kHz 单声道做频谱和起音强度自相关。三首已共享近似脉冲，四首响度相差仅 0.8 LU。建议先统一旋律轮廓。周期有倍速和拍组歧义，分析不能确定实际拍号、主奏乐器或旋律关系，未做扬声器听审。
+- 四个 MP3 可追溯至项目提交 `93b16ae`。仅 Workbench 带专辑 `Notes from the Hillside` 和流派 `Chamber Folk` 标签。仓内和相邻资产库未查到四曲作者、来源页或改编授权凭据，音效的 CC0 记录只覆盖对应音效。保留现曲，先独立写主题。如选旧旋律再核对原始来源与授权范围。分析全程本地完成。
+
+### 先试一条能哼出来的旋律
+
+以 D 为 1，四四拍两小节，试写 **1 5 6 5 ｜ 3 2 1**（D4 A4 B4 A4 ｜ F♯4 E4 D4）。时值按四分音符计为 **1、半、半、2 ｜ 1、1、2**。开头从低音跳到五度，再往上探一级，落回五度停一停，尾句逐级走回家。四首保留前四音的次序和中间两音较短的节奏，后半句可以交给另一件乐器回答。
+
+| 暂定曲名与场景联想 | 速度与节奏 | 配器和变奏 |
+| --- | --- | --- |
+| 《广场初灯》· 首页与小镇日常 | 四四拍，四分音符 80 BPM | 鲁特琴轻拨，木笛完整唱两小节，中提琴拖住 D、A。作为听辨基准。 |
+| 《林间小径》· 林地与采集 | 六八拍，附点四分音符 72 BPM | 竖琴分解和弦与柔和木笛轮答。前四音用 2、1、1、2 个八分音符，后句跨小节舒展。 |
+| 《锯台午后》· 加工与建造 | 四四拍，四分音符 96 BPM | 曼陀林在弱拍补短音，拨弦中提琴先给出前四音，大提琴答后三音。避开真实锯木、敲击和提示音。 |
+| 《炉火未眠》· 矿井与晚归 | 四四拍，四分音符 68 BPM，每两拍落一次低音 | 大提琴低八度起句，低音单簧管回答。少量毡槌金属余音放在句尾，最后一次回归明亮的原句。 |
+
+### 循环、接续与下一次试听
+
+- 场景名只描述气氛。现行首曲随机、结束随机避重、跨页续播，音乐盒可手动切歌。四首均须能独立开场、任意相接，不绑定进矿或采集事件。
+- 每首约两至三分钟。前 8 小节交代一次主题，中段只偶尔露出前四音，末段回来一次，避免整首反复哼同一句。共用相近的房间残响和 D、A 空五度，最后两小节撤去节拍，留自然收尾。另留可整小节回接的中段和混响尾音供未来循环测试。现播放器关闭单曲循环，先听完整曲随机衔接。
+- 待确认后先用同一件乐器给出两小节，再试《广场初灯》和《炉火未眠》各约 30 秒，先验证最大音色反差下能否认出同一句。盲听后能哼回开头、又能分清两版气氛，再扩到林地和工坊。拉齐样稿听感后复核双向换曲、连续三轮循环、十分钟游戏内与闲聊和采集声同听，检查是否突兀、疲劳或遮住提示。
+- 下一步讨论《广场初灯》的主题主奏用木笛还是鲁特琴拨弦，之后再定矿井版偏暖意还是更深的神秘感。
+
+## 小镇暂停与模拟倍速（2026-12-12 · TIME-1212）
+
+- Main 创建本场景独有的 [模拟时钟](../../src/world/simulation_speed.gd) 和 [速度条](../../src/ui/simulation_speed_bar.gd)。默认 1× 沿用工人和经济原生更新，2×、3× 由同一时钟分步推进经济秒拍与工人移动、采集、施工和运输。经济计时器保留当前秒的剩余时间，存档格式不变。全局 `Engine.time_scale` 和音频速率均不改动，相机、界面、音效及音乐继续使用正常时间。
+- 暂停冻结工人、生产及建筑层，仍能操作 HUD、相机和音乐盒。点击「继续」恢复上次速度，也可直接选任一倍速。设置及其子窗口继续由原遮罩暂停场景树，关闭后保留当前档位。成功读档或重新开始时新镇场景从 1× 运行，速度不写入存档。
+- 经验条下沿到详情抽屉约 43 像素，速度条改停靠在经验条右侧，复用公会木色与金色选中态，未新增快捷键。1980×1080 实测左上角约 (444, 118)，尺寸 268×48。参考本机 Godot_Docs 的 `classes/class_engine.rst`、`classes/class_timer.rst`、`classes/class_node.rst`、`classes/class_control.rst`。
+- [倍速烟测](../../tools/smoke_simulation_speed.gd) 在 Godot 4.7.1 RC1 两个独立工程、隔离用户目录、无头 Dummy 下分别限制 90 和 30 FPS，均通过 92 项。覆盖五种视口、鼠标点击、空格不改速、工人及生产计时、嵌套设置、存档确认、读档剩余秒和重启。存档位 59 项、音乐 29 项及 HUD 布局回归通过，退出码均为 0。前台视觉和扬声器听感由统筹复核。
+
+## 世界输入与回城（2026-12-12 · INPUT-1212）
+
+- [主场景](../../src/main.gd) 先判角色、建筑、资源和道路。实体路与脚印路都能起拖修路。浏览时仅在按下前没有选择且起点为空地时授权相机平移，有选择时首次点空仅清除选择。切换工具、取消操作和打开全图会中断手势。浏览 H 按当前广场对角格中心的中点定位，建造 H 仍翻转，输入框、F10 编辑和独占弹窗优先。
+- 全图由 HUD 的 `town_map_visibility_changed` 通知 Main 清除拖动、预览和悬停，锁定相机输入，保留地图主动定位。HUD 隐藏时速度条随之隐藏，倍率不变。缩放、拖动、Esc 和关闭由地图处理，返回后恢复世界输入。参考本机 Godot_Docs 的 `tutorials/inputs/inputevent.rst`、`classes/class_viewport.rst`、`classes/class_node.rst`。
+- Godot 4.7.1 RC1 隔离工程与独立用户目录下执行 [世界输入烟测](../../tools/smoke_world_input.gd)，同版依赖配旧 Main 有 9 项失败（退出 1），接线后 33 项通过（退出 0），含广场异地定位。道路 39、相机 20、倍速 92 项及地图、建造预览、采集限员回归通过。限员和树后遮挡维持工人侧处理。未操作前台或玩家存档。
+- 另行复核时，建筑朝向烟测在变更前后均于 `smoke_building_facing.gd:150` 读取空站位失败。建筑交互断言通过，但同版地图搭配新旧入口均在 `town_map_art.gd` 的 `_paint` 报已释放实例，需地图专题排查。河道仅核对持久化、进场与手动槽预检入口，未改版本规则。
+
+## 河道版本与旧镇恢复（2026-12-12 · RIVER-SAVE-1212）
+
+- [主场景](../../src/main.gd) 在恢复地物前和手动槽安装前共用 [TownRiver.resolve_layout](../../src/world/town_river.gd)。首页探测与继续游戏沿用同一个只读预检。保存时保留 `west_river` 并写 `west_river_version`，0 表示无河，1 表示单河，2 表示新镇双泉。旧档未开启河道则保持无河，仅有开启标志时依据建筑、道路和自然物完整占地选择兼容河形。已有版本必须与占地相容。两版均冲突或版本无效时拒绝安装，直接进入 Main 也阻止退出保存覆盖冲突档。
+- 在隔离工程复放 `town-goods-ui-1459009.json` 副本。变更前按双泉铺水，农场 41 的 25 格全被覆盖，恢复失败（退出 1）。变更后恢复 794 格单河，农场仍在 (-44, 6)，压水 0 格。原档与自动保存、手动槽 1 的 7 座建筑和 480 个自然物逐项等值，16 类库存一致。含旧路的无版本手动档可加载，两版都压水的档位在安装前被拒绝，当前场景与文件保持原状（退出 0）。
+- Godot 4.7.1 RC1 无头 Dummy 验证通过。临时河道版本及拒绝覆盖检查 55 项，[河道](../../tools/smoke_town_river.gd) 20 项，[手动槽](../../tools/smoke_game_save_slots.gd) 59 项，[存档](../../tools/smoke_game_save.gd) 127 项，[首页](../../tools/smoke_title_loading.gd) 130 项，自动化 31 项、世界输入 33 项均退出 0。故意直接加载错误河道的用例会记录预期错误。首页烟测前后均有 1 个 ObjectDB 实例退出警告。参考本机 Godot_Docs 的 `classes/class_json.rst` 与 `classes/class_node.rst`。未操作前台或真实玩家档。
+
+## 广场货位及旗帜试作（civic-sprites，未接线）
+
+- 按用户先看布局的要求保留现有主场景、建筑图及清单。独立 [广场展示组件](../../src/world/task_plaza_display.gd) 作为广场 Sprite2D 的子节点使用。构造参数依次为经济实例、货位图集、木材/石材/木箱的三个裁切原点、旗帜图集和旗帜裁切原点。坐标统一相对底图左上角，使用未缩放像素。正式裁切原点和美术仍待确认。
+- 取 `Economy.get_snapshot()` 初始化，仅响应 `resources_changed`，与广场可领库存一致。木材、石材单列，其余非金币合计到木箱。0 隐藏，1、100、400、1000 对应四档，只在跨档时更新。货位图集 4 列 3 行，每格 192×160。旗帜 8 列 1 行，每格 128×112，8 FPS 循环。没有新增库存、派工、存档字段或正式素材引用。
+- [隔离测试](../../tools/smoke_task_plaza_display.gd) 使用真实经济模块和占位纹理，覆盖档位边界、提货与送达、排除金币和未入库实物、缩放下裁切位置、旗帜步进与组件释放。Godot 4.7.1 RC1 无头 Dummy 通过 37 项，退出 0。参考本机 Godot_Docs 的 `classes/class_sprite2d.rst`、`classes/class_array.rst` 和 `classes/class_placeholdertexture2d.rst`。正式素材叠放、住宅烟口及前台效果待布局确定后验收。
+- 后续接线需留意住宅四向静帧与生产建筑工作图集分开处理。现有 `BuildingActivity` 会为 `FoundationArt.MODELS` 的每一项加载工作图，住宅旧烟口按原图标定。建造栏和地图图例分别复用清单键 `ui.build-tray.building.0.standard`、`ui.build-tray.building.0.compact` 两档缩略图，尺寸 120×108 和 64×58，目录为 `assets/ui/processed/build-tray/`。
+
+## 15×15 广场通行试作（civic-sprites，未接线）
+
+- [布局组件](../../src/world/task_plaza_layout.gd) 只收录试作广场局部格 0 至 14。大厅、柜台、告示旗杆及三处货位固定阻挡 91 格，即使货物售空也不开放。其余 134 格铺地按道路代价 1 寻路，外围空地代价 8。`isPaved(cell - origin)` 查询铺地，`setNavigation(navigation, origin, occupied)` 只对传入的工人导航网格成对登记和撤销，避免重复累计道路行列计数。整个 15×15 仍是一个不可叠建的建筑，不创建实体道路。
+- [隔离测试](../../tools/smoke_task_plaza_layout.gd) 使用项目 WorkerNavigationGrid 做四邻寻路。限定在广场内时 134 格全部连通，柜台与木箱之间、告示与木材之间均有直通道。扩大一格后四条边各 15 个向外步均双向可达，共 60 条跨界连接，角格有两个方向。BuildGrid 与 RoadNetwork 实测所有格均不可盖房、铺路、起拖延伸或拆路。Godot 4.7.1 RC1 无头 Dummy 两次各 1010 项通过，广场货位、道路延伸、工人速度及道路步态回归均退出 0。参考本机 Godot_Docs 的 `classes/class_astargrid2d.rst` 与 `classes/class_rect2i.rst`。
+- 正式广场保持原 10×10 和原存档。后续如接入，需同步导航初建和增量占地、工人逐格可行检查与道路速度，复核出生、交付及旧镇周边占地。局部中心 (7, 7) 在大厅内，不能直接作为工人目标。修路预览也复用工人寻路，须避免把穿过广场的路线当成可铺路路线。试作没有改变这些正式行为。
+
+## 水利施工与存读档（HYDRO-LIFE-1212）
+
+- [主场景](../../src/main.gd) 通过 `select_waterwork(kind)` 和 `waterwork_status()` 对接 HUD。[水利控制器](../../src/world/waterworks_controller.gd) 复用水网规划、工人寻路和公会确认框，按整条路线一次扣料，工人到可达干岸累计施工 4 工秒。完工桥通行，完工水车由经济秒拍每座入库 1 水。右键轮面或渠格可具名删除整座水车与引水渠，桥面占用在弹窗前和确认时各查一次，删除不退料且保留交叉道路。
+- `main.system.game_state.waterworks` 仅保存 `next_id` 和 `records`，编号从 1000000000 递增，保留有序桥面、渠线和进度。旧档缺省为空。[预检](../../src/world/save_slot_validator.gd) 在河型解析后复用其只读河床掩码，逐条试装。读档重派在建工单、重算通水数，不再扣料或补发。放置、完工、拆除即时提交，失败恢复库存流水、工地或设施。
+- 水利页数字 1～3 按卡片顺序选择水车、木桥、石桥，4～9 不透传。右键优先用当前帧透明遮罩与绘制层级拾取轮面，再查占格。删除确认框最小 400×168，具名确认与材料提示分两行，默认焦点为取消。仅指定 `popup_centered` 入参仍会收缩，需设置 `Window.min_size`。
+- Godot 4.7.1 RC1 隔离无头 Dummy 通过[主城专项](../../tools/smoke_waterworks_world.gd) 89 项与[联调](../../tools/smoke_waterworks_integration.gd) 224 项，含键盘分派、轮面第 0/7/15 帧、透明角、桥面及渠尾、真实写盘失败、坏档拒载、无河和单河旧档、双泉、过桥施工及 94 格远岸渠。农场按工人实际在岗且未满仓时取样，仍为一级每拍 2 作物、不耗水。前台视觉由统筹复核。参考本机 Godot_Docs 的 `tutorials/inputs/inputevent.rst`、`classes/class_sprite2d.rst`、`classes/class_window.rst`、`classes/class_confirmationdialog.rst` 与 `classes/class_json.rst`。
+
+## 2026-12-12 存档目录与历史
+
+- [目录](../../src/world/save_catalog.gd)只读 v1 文件首行的系统摘要，旧档分块定位镇名，缺创建时间显示未知。固定 5 格，新槽按格优先于旧槽，覆盖保留创建时间。以 `.commit` 为准，载入仍走完整世界预检。每 300 秒[注册表](../../src/world/world_element_registry.gd)另发一次后台历史，与事件热档和脏标记独立。仅成功后轮换本热档归属的历史，最新 10 份、约 64 MiB，至少 1 份。
+- 隔离无头复测 3 个 4.39 MB 档的六次查询从 386～502 ms 降至 1.2～2.6 ms。存档 127 项、手动槽 68 项、标题 208 项、历史专项 30 项通过，7 MiB 测例保留 9 份。标题退出有 ObjectDB 警告，前台另验。本机 Godot_Docs 参考 `classes/class_fileaccess.rst`、`classes/class_diraccess.rst`、`classes/class_workerthreadpool.rst`。
+
+## 2026-12-12 自动采集与资源定位
+
+- `auto_gather_enabled` 随小镇保存，新镇和缺值开启。关闭重置[自动选点](../../src/world/auto_gather_coordinator.gd)版本并批量撤自动标记，保留手动标记，已采货物沿用返程入库。重新开启立即重选。
+- 隔离无头 480 点七图底座、命中、阻挡与开关在途专项 1461 项，自动化 35 项、标记 32 项、遮挡 64 项通过。参考本机 Godot_Docs `classes/class_sprite2d.rst`，透明边界复用项目缓存，未改原图。
+- TREE-FEEDBACK-1212-6 沿用七张原图，按 [ResourceArt](../../src/world/resource_art.gd) 地皮宽度等比对格。世界地皮中心存 `ground_center`，工具接触用 `tree_root`。红标按点击复位后的高度定位。拾取索引覆盖外伸树冠和回弹余量，透明区只回退到占地。
+- TREE-IMPACT-1213-6 · `tree_chop_impact` 只在真实落斧时让[目标树冠](../../src/world/resource_tree_motion.gd)横向轻震，最大偏移为图宽的 1.6%，0.12 模拟秒内单向回正。落斧当帧保留峰值，多人不叠幅。树根和地皮固定，[柔光](../../src/world/resource_tree_motion.gdshader)、拾取和遮挡共用位移。参考 Godot_Docs `classes/class_engine.rst`、`tutorials/shaders/shader_reference/canvas_item_shader.rst`。
+
+## 2026-12-12 建造卡、住宅投影与旧档资源通行
+
+- 卡下仅建筑名，`disabled` 与悬停的 `lock_reason` 来自解锁校验。材料不足仍能设工地。四向住宅沿用 item-001 系列及原存档 ID，320×320 图按底座 (160, 202.16) 与投影宽 284 对齐预览、施工、完工及移动。住宅没有工作图集，仅在 [FoundationArt.is_model](../../src/world/foundation_art.gd) 共用投影，勿加入驱动工作图集的 MODELS。
+- 新镇生成后同步活资源。读档先保留原道路，再同步资源，随后恢复工地入口、工人和物流。仅四邻无路的资源内圈工人沿相连资源按上右下左广搜，选最近可走且连通广场的边格。能自行走出者原位恢复。保留永久归宿、工位门和运单。旧路采空或清场后恢复通行，扩路按独立等成本路线预览。
+- 隔离专项 59 项含四向投影、卡片、4×4 困人、旧路、携货及二次读档。真实 1 木背包只入账一次。资源碰撞 31 项、工位 20 项、饱和与撤离 59 项、水利 89 和 224 项、历史 50 项、档位 69 项通过。旧朝向烟测仍断言旧烟口，隔离副本按新背面图 (174.6, 78.5) 检验 69 项通过。参考本机 Godot_Docs `classes/class_sprite2d.rst`。
+
+## 2026-12-12 分件施工首批接入（BUILD-IMPL-1212-06）
+
+- [主场景](../../src/main.gd)只在放置与恢复时传入建筑编号。[施工精灵](../../src/world/animated_building_sprite.gd)按签收物料和实际工时选帧，[工时表](../../src/world/construction_stages.gd)中住宅 24 工秒、加工厂 36 工秒。原档仍存成品路径、已投材料和连续进度。存读、搬迁和切朝向不触发竣工。旧档在建 100% 需首次正工时才结算。
+- [施工显示](../../src/world/construction_view.gd)按每个方向的成品图确定缩放和偏移。同向按需共享图集。加工厂四向均为 320×272，底部透明 6 像素，原缩放 0.525。微调通用动画不改变试点投影。落尘仅挂在实际竣工的成品下，随建筑层暂停，结束释放。沿用原有音效、耗料、经验和解锁入口。
+- Godot 4.7.1 RC1 隔离无头正式图集检查 616 项，八套末帧均与成品逐像素一致。收料、搬迁、落尘及一次结算 212 项，跨版本恢复 14 项，工时 136、交互 69、朝向 69、存档 135、槽位 69、水利工人 36 项通过。连续建镇 550 模拟秒通过。五处同向工地 300 次手动推进中位耗时 754→643 微秒、P95 1170→1131 微秒，未新增图像回读，仅为逻辑计时。视觉与听感由 09 前台复验。参考本机 Godot_Docs 的 `classes/class_sprite2d.rst`、`classes/class_resourceloader.rst`、`classes/class_cpuparticles2d.rst`。
+- 施工详情的刷新判断、状态文字与悬浮条共用 ConstructionStages.display_percent，仅吸收显示尾差，不改工时或存档。住宅 23.616 + 0.144 工秒、加工厂 35.424 + 0.216 工秒，当帧、次帧及读档后均显示 99%，未完工不提前显示 100%。同版工时表隔离对照 83 项从 4 项失败至全通过，另通过工时 145、施工 212、建筑交互 69 项。
+
+## 2026-12-13 首页与加载视频（SCENE-1213-6）
+
+- [首页轮播](../../src/ui/title_gallery.gd)按开场图和 town-01～10 的静帧名匹配 `assets/video/gallery/title.ogv`（V03）与 `town-XX.ogv`（08 为 V02，其余为同号 G 槽）。SCENE-1213-FILM 每段静音播一次，末帧保留至下一幅淡入，整组循环。缺片仍用原 12 秒静帧缓推。新建、载入、设置同步暂停。[暖调与边缘柔焦](../../src/ui/shaders/title_film.gdshader)仅挂首页视频，颗粒固定在屏幕像素。静态解析通过，片尾与听感待用户确认。参考 Godot_Docs `classes/class_videostreamplayer.rst`、`tutorials/shaders/shader_reference/canvas_item_shader.rst`。
+- [加载页](../../src/ui/loading_screen.gd)按可用片源随机选择 loading-miner（V01）和 loading-carpenter（V04），与首页共用原生 OGV 读取。新文件可直接用 `VideoStreamTheora.file`，无需导入缓存。参考本机 Godot_Docs `tutorials/io/runtime_file_loading_and_saving.rst`、`tutorials/animation/playing_videos.rst`。首页入口隔离静态解析通过，画面待用户确认。
+
+## 2026-12-13 固定岗位、升级与产出（ROSTER / LEVEL / YIELD-1213-6）
+
+- [主场景](../../src/main.gd)从列表按工号接手拖拽，与地面共用提起、跟随和落点。GUI 分发前处理松键，失焦、界面遮挡、取消或满员退回。双击只开关兼职招募，旧建筑元素的 is_paused 沿用为停招标记。详情和列表读取真实占位，固定人员取料仍占岗。
+- 登记、搬迁、恢复及升级按实际等级给工位容量，保留经济开工门槛。工位按建筑稳定 ID 存 fixed_workers，先恢复指派再恢复工人和运单。[预检](../../src/world/save_slot_validator.gd)兼容旧档缺项，拒绝无效工号、重复、非生产或在建指派和超员。直接启动遇坏引用也禁止重建覆盖。
+- 市场详情传 last_sale。升级目标和未送达量按订单及工地实收展示，最后一车交齐才增岗。[产出飘字](../../src/world/production_popup.gd)按单栋实际入账事件绘制，复用现有图标、字体和可见顶边，随建筑暂停及释放。参考 Godot_Docs 的 classes/class_node.rst、classes/class_canvasitem.rst、classes/class_font.rst。隔离静态解析通过，交互和视觉由用户确认。

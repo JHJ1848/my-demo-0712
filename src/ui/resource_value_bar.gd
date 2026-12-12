@@ -10,6 +10,14 @@ const STOCK_METER_SEGMENT_GAP := 2.0
 const STOCK_ARROW_LANE := 9.0
 const STOCK_FEEDBACK_SECONDS := 1.25
 const RATE_UNITS := ["", "K", "M", "B", "T", "P", "E"]
+# 建造选址与升级悬浮时的消耗高亮枚举与羊皮纸高对比配色。
+const COST_HIGHLIGHT_NONE := 0
+const COST_HIGHLIGHT_SUFFICIENT := 1
+const COST_HIGHLIGHT_INSUFFICIENT := 2
+const COST_SUFFICIENT_FILL := Color(0.92, 0.72, 0.22, 0.24)
+const COST_SUFFICIENT_BORDER := Color("c67d10")
+const COST_INSUFFICIENT_FILL := Color(0.76, 0.19, 0.13, 0.22)
+const COST_INSUFFICIENT_BORDER := TownUiTheme.STOCK_METER_LOW
 
 
 class StockMeter extends Control:
@@ -121,9 +129,15 @@ var _default_font_size: int = 22
 var _delta_val: float = 0.0
 var _stock_amount := 0
 var _show_stock_changes := false
+var _cost_highlight_state := COST_HIGHLIGHT_NONE
+var _cost_preview_amount := 0
+var _cost_highlight := StyleBoxFlat.new()
+var _base_amount_color: Color = TownUiTheme.PAPER_INK
 
 
 func _ready() -> void:
+	_cost_highlight.set_corner_radius_all(TownUiTheme.GAP_MEDIUM)
+	_cost_highlight.set_border_width_all(TownUiTheme.BORDER_WIDTH * 2)
 	_build_controls()
 	_refresh()
 	# Opening or restoring the scene sets the initial readout without a change cue.
@@ -186,6 +200,26 @@ func get_stock_meter() -> StockMeter:
 	return _stock_meter
 
 
+func get_stock_amount() -> int:
+	return _stock_amount
+
+
+## 切换资源消耗高亮态，纯背景绘制不改变 93x46 单元格几何尺寸。
+func set_cost_highlight(state: int, required_amount: int = 0) -> void:
+	var next_state := state if state in [COST_HIGHLIGHT_NONE, COST_HIGHLIGHT_SUFFICIENT, COST_HIGHLIGHT_INSUFFICIENT] else COST_HIGHLIGHT_NONE
+	var next_amount := maxi(0, required_amount) if next_state != COST_HIGHLIGHT_NONE else 0
+	if _cost_highlight_state == next_state and _cost_preview_amount == next_amount:
+		return
+	_cost_highlight_state = next_state
+	_cost_preview_amount = next_amount
+	_apply_amount_color()
+	queue_redraw()
+
+
+func get_cost_highlight() -> int:
+	return _cost_highlight_state
+
+
 func set_icon(texture: Texture2D = null, texture_path: String = "") -> void:
 	icon_texture = texture
 	icon_path = texture_path
@@ -205,10 +239,25 @@ func set_font_size(size: int) -> void:
 	_refresh()
 
 
-## 仅给数值部分着色，资源名保持主题色，用于住房满员等预警。
+## 仅给数值部分着色，资源名保持主题色，用于住房满员等预警；记录基色以免清除高亮时覆盖。
 func set_amount_color(color: Color) -> void:
+	_base_amount_color = color
+	_apply_amount_color()
+
+
+func _apply_amount_color() -> void:
 	_build_controls()
-	_label.add_theme_color_override("font_color", color)
+	var effective := TownUiTheme.PAPER_LOSS if _cost_highlight_state == COST_HIGHLIGHT_INSUFFICIENT else _base_amount_color
+	_label.add_theme_color_override("font_color", effective)
+
+
+func _draw() -> void:
+	if _cost_highlight_state == COST_HIGHLIGHT_NONE or size.x <= 2.0 or size.y <= 2.0:
+		return
+	var rect := Rect2(Vector2(1.0, 1.0), size - Vector2(2.0, 2.0))
+	_cost_highlight.bg_color = COST_INSUFFICIENT_FILL if _cost_highlight_state == COST_HIGHLIGHT_INSUFFICIENT else COST_SUFFICIENT_FILL
+	_cost_highlight.border_color = COST_INSUFFICIENT_BORDER if _cost_highlight_state == COST_HIGHLIGHT_INSUFFICIENT else COST_SUFFICIENT_BORDER
+	draw_style_box(_cost_highlight, rect)
 
 
 func _build_controls() -> void:
@@ -244,8 +293,9 @@ func _build_controls() -> void:
 	_label.name = "Amount"
 	_label.clip_text = true
 	_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	TownUiTheme.apply_paper_label(_label, _default_font_size)
+	TownUiTheme.apply_paper_label(_label, _default_font_size, _base_amount_color)
 	text_box.add_child(_label)
+	_apply_amount_color()
 
 	_delta_label = Label.new()
 	_delta_label.name = "Rate"

@@ -13,6 +13,7 @@ func _init() -> void:
 
 
 func _run() -> void:
+	node_added.connect(preload("res://tools/smoke_game_save.gd").silence_fixture_music)
 	root.size = Vector2i(1280, 720)
 	root.content_scale_size = root.size
 	var main := MainScene.instantiate()
@@ -64,7 +65,8 @@ func _run() -> void:
 
 
 func _has_vertical_category_rail(tabs: Control) -> bool:
-	var expected_labels := ["基础", "生产"]
+	# 适配 4 页签建造纵轨（含「存储」页签）。
+	var expected_labels := ["基础", "生产", "存储", "贸易"]
 	var rail := tabs.get_node_or_null("BuildTabRail") as VBoxContainer
 	if rail == null or tabs.size.x < 100.0 or rail.get_child_count() != expected_labels.size():
 		return false
@@ -78,9 +80,9 @@ func _has_vertical_category_rail(tabs: Control) -> bool:
 		var icon := tab.get_node_or_null("Icon") as TextureRect
 		if icon == null or icon.texture == null or tab.modulate != Color.WHITE:
 			return false
-	var selected := (rail.get_child(0) as Button).get_theme_stylebox("normal") as StyleBoxFlat
-	var inactive := (rail.get_child(1) as Button).get_theme_stylebox("normal") as StyleBoxFlat
-	return selected.bg_color != inactive.bg_color
+	var selected := (rail.get_child(0) as Button).get_theme_stylebox("normal") as TownUiTheme.TownSkin
+	var inactive := (rail.get_child(1) as Button).get_theme_stylebox("normal") as TownUiTheme.TownSkin
+	return selected.material == "blue" and inactive.material == "wood"
 
 
 func _cards_use_full_color_artwork(cards: Array) -> bool:

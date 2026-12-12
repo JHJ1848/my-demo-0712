@@ -2,6 +2,7 @@ extends Node2D
 class_name BuildGrid
 
 const WorkerNavigationGrid := preload("res://src/world/worker_navigation_grid.gd")
+const WaterworksNetwork := preload("res://src/world/waterworks_network.gd")
 const PlacementGridOverlay = preload("res://src/world/placement_grid_overlay.gd")
 const GameOptions = preload("res://src/world/town_game_options.gd")
 
@@ -32,9 +33,15 @@ var camera: Camera2D
 var _half_width := DEFAULT_CELL_SIZE
 var _half_height := DEFAULT_CELL_SIZE * ISOMETRIC_HALF_HEIGHT_RATIO
 var _occupied: Dictionary = {} # Vector2i -> placement id
+var resource_cells: Dictionary[Vector2i, int] = {} # 每格仍存活的资源点数量
+var _resource_areas: Dictionary = {} # 热点 id -> Rect2i
+var water_cells: Dictionary[Vector2i, bool] = {}
+var waterworks: Dictionary = {}
+var _waterwork_cells: Dictionary[Vector2i, int] = {}
+var _channel_map: AStarGrid2D
 var _placements: Dictionary = {} # int -> placement metadata
 var _next_id := 1
-var _navigation_revision := 0 # successful building/road occupancy mutations invalidate route caches
+var _navigation_revision := 0 # 占地或通行权改变时，工人和拖路各自重查路线。
 var _navigation: WorkerNavigationGrid
 var _preview_enabled := false
 var _preview_origin := Vector2i.ZERO
@@ -111,6 +118,10 @@ func can_place(origin: Vector2i, footprint: Vector2i, override_roads: bool = fal
 	for y in footprint.y:
 		for x in footprint.x:
 			var cell := Vector2i(origin.x + x, origin.y + y)
+			# 水面是固定地形，覆盖道路和移动时忽略自身都不能绕过它。
+			# 单格查询也用于步行和道路，干岸与盖板允许通行，建筑另在落位时检查。
+			if water_cells.has(cell) or (footprint != Vector2i.ONE and _waterwork_cells.has(cell)):
+				return false
 			if _occupied.has(cell):
 				var placement_id: int = _occupied[cell]
 				# 移动建筑预览校验：忽略建筑自身当前占用的网格
@@ -129,12 +140,108 @@ func get_navigation_revision() -> int:
 	return _navigation_revision
 
 
+func is_resource_cell(cell: Vector2i) -> bool:
+	return resource_cells.has(cell)
+
+
+func waterwork_at(cell: Vector2i) -> int:
+	return _waterwork_cells.get(cell, -1)
+
+
+func is_bridge_cell(cell: Vector2i) -> bool:
+	var id := waterwork_at(cell)
+	return id != -1 and water_cells.has(cell) and waterworks[id].kind != "wheel" and waterworks[id].complete
+
+
+func install_waterwork(record: Dictionary) -> bool:
+	if not record.get("id") is int or record.id < 0 or waterworks.has(record.id):
+		return false
+	if not record.get("complete") is bool or not record.has("progress"):
+		return false
+	if not WaterworksNetwork.fits_grid(self, record, {}):
+		return false
+	waterworks[record.id] = record
+	_set_waterwork_cells(record, true)
+	return true
+
+
+func finish_waterwork(id: int) -> void:
+	if not waterworks.has(id):
+		return
+	var record: Dictionary = waterworks[id]
+	record.complete = true
+	record.progress = 1.0
+	_sync_crossing(record, true)
+
+
+func remove_waterwork(id: int) -> void:
+	if not waterworks.has(id):
+		return
+	var record: Dictionary = waterworks[id]
+	waterworks.erase(id)
+	_set_waterwork_cells(record, false)
+
+
+## 桥头和渠格单独预留，铺路、拆路都不能清掉水利设施。
+func _set_waterwork_cells(record: Dictionary, installed: bool) -> void:
+	var dry: Array = record.channel if record.kind == "wheel" else [record.entry, record.exit]
+	for cell: Vector2i in record.cells + dry:
+		if installed:
+			_waterwork_cells[cell] = record.id
+		else:
+			_waterwork_cells.erase(cell)
+	if _channel_map != null:
+		for cell: Vector2i in dry:
+			_channel_map.set_point_solid(cell, installed)
+	_sync_crossing(record, installed)
+	_refresh_preview()
+
+
+## 通桥只改变工人通行权，河床始终禁建、禁铺路、禁开渠。
+func _sync_crossing(record: Dictionary, installed: bool) -> void:
+	_navigation_revision += 1
+	if _navigation != null and record.kind != "wheel":
+		for cell: Vector2i in record.cells:
+			_navigation.set_point_solid(cell, is_resource_cell(cell) or not (installed and record.complete))
+
+
+## 首次选水车才创建渠网。之后增量同步建筑与设施，盖板道路不改变渠网。
+func channel_map() -> AStarGrid2D:
+	if _channel_map == null:
+		_channel_map = AStarGrid2D.new()
+		_channel_map.region = Rect2i(MIN_CELL, Vector2i(WORLD_COLUMNS, WORLD_ROWS))
+		_channel_map.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+		_channel_map.default_compute_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
+		_channel_map.default_estimate_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
+		_channel_map.update()
+		for cell in water_cells:
+			_channel_map.set_point_solid(cell)
+		for cell in _waterwork_cells:
+			_channel_map.set_point_solid(cell)
+		for placement: Dictionary in _placements.values():
+			if placement.metadata.get("kind") != "road":
+				_channel_map.fill_solid_region(Rect2i(placement.origin, placement.size))
+	return _channel_map
+
+
 ## 读档时沿用已恢复的占地；首查以后只同步成功落下或移除的矩形。
 func find_worker_path(start: Vector2i, target: Vector2i) -> Array[Vector2i]:
+	# 旧档工人可从被覆盖的起点走出。倒查路径时不能把资源格当作终点。
+	if is_resource_cell(target):
+		return []
+	# 工人允许从被新建筑覆盖的起点走出，不能同样穿过拆桥后的水面。
+	if water_cells.has(start) and not is_bridge_cell(start) or water_cells.has(target) and not is_bridge_cell(target):
+		return []
 	if _navigation == null:
 		_navigation = WorkerNavigationGrid.new(Rect2i(MIN_CELL, Vector2i(WORLD_COLUMNS, WORLD_ROWS)))
+		for cell in water_cells:
+			if not is_bridge_cell(cell):
+				_navigation.set_point_solid(cell)
 		for placement: Dictionary in _placements.values():
 			_navigation.set_occupancy(Rect2i(placement.origin, placement.size), placement.metadata.get("kind") == "road", true)
+		# 旧档道路与资源可能重叠。保留路权重，最后覆盖通行性。
+		for cell in resource_cells:
+			_navigation.set_point_solid(cell)
 	return _navigation.find_path(start, target)
 
 
@@ -147,8 +254,16 @@ func place_with_id(placement_id: int, origin: Vector2i, footprint: Vector2i, met
 		return -1
 	# 如果是道路，不允许覆盖其他道路；如果是建筑，外层需自行确保在 place 前已移除道路
 	var is_road: bool = metadata.get("kind") == "road"
+	if not is_road and _waterwork_cells.has(origin):
+		return -1
 	if not can_place(origin, footprint, not is_road):
 		return -1
+	# 建筑允许先落位再清场，只有新路必须在写入任何占格前避开资源。
+	if is_road:
+		for y in footprint.y:
+			for x in footprint.x:
+				if is_resource_cell(origin + Vector2i(x, y)):
+					return -1
 	_placements[placement_id] = {
 		"id": placement_id,
 		"origin": origin,
@@ -162,9 +277,9 @@ func place_with_id(placement_id: int, origin: Vector2i, footprint: Vector2i, met
 	_navigation_revision += 1
 	if _navigation != null:
 		_navigation.set_occupancy(Rect2i(origin, footprint), is_road, true)
-	_overlay_dirty = true
-	_preview_valid = _preview_enabled and can_place(_preview_origin, _preview_size, true, _preview_ignored_id)
-	queue_redraw()
+	if _channel_map != null and not is_road:
+		_channel_map.fill_solid_region(Rect2i(origin, footprint))
+	_refresh_preview()
 	return placement_id
 
 
@@ -177,17 +292,27 @@ func remove_at(cell: Vector2i) -> Dictionary:
 		return {}
 	var origin: Vector2i = placement["origin"]
 	var footprint: Vector2i = placement["size"]
-	for y in footprint.y:
-		for x in footprint.x:
-			_occupied.erase(Vector2i(origin.x + x, origin.y + y))
-	_placements.erase(placement_id)
-	_navigation_revision += 1
 	if _navigation != null:
 		_navigation.set_occupancy(Rect2i(origin, footprint), placement.metadata.get("kind") == "road", false)
-	_overlay_dirty = true
-	_preview_valid = _preview_enabled and can_place(_preview_origin, _preview_size, true, _preview_ignored_id)
-	queue_redraw()
+	for y in footprint.y:
+		for x in footprint.x:
+			var covered := origin + Vector2i(x, y)
+			_occupied.erase(covered)
+			if _navigation != null and is_resource_cell(covered):
+				_navigation.set_point_solid(covered)
+	_placements.erase(placement_id)
+	_navigation_revision += 1
+	if _channel_map != null and placement.metadata.get("kind") != "road":
+		_channel_map.fill_solid_region(Rect2i(origin, footprint), false)
+	_refresh_preview()
 	return placement
+
+
+func _refresh_preview(occupancy_changed := true) -> void:
+	if occupancy_changed:
+		_overlay_dirty = true
+	_preview_valid = _preview_enabled and not _waterwork_cells.has(_preview_origin) and can_place(_preview_origin, _preview_size, true, _preview_ignored_id)
+	queue_redraw()
 
 
 func get_placement(placement_id: int) -> Dictionary:
@@ -225,18 +350,52 @@ func _move_cursor(cell: Vector2i) -> void:
 
 ## The scene supplies real, remaining resource footprints on world mutations.
 func set_resource_hotspots(entries: Array) -> void:
+	var areas := {}
+	for entry: Dictionary in entries:
+		areas[entry.id] = Rect2i(entry.origin, entry.size)
+	if areas == _resource_areas:
+		return
+	for id in _resource_areas:
+		if areas.get(id) != _resource_areas[id]:
+			_change_resource_area(_resource_areas[id], -1)
+	for id in areas:
+		if _resource_areas.get(id) != areas[id]:
+			_change_resource_area(areas[id], 1)
+	_resource_areas = areas
+	_navigation_revision += 1
 	_overlay.set_resources(entries)
 	_overlay_dirty = true
 	if _preview_enabled:
 		queue_redraw()
 
 
-## 清场或采空只使该占地所在的桶失效。
+## 清场或采空只更新原占地。重复通知不能释放另一处资源。
 func remove_resource_hotspot(id: String, origin: Vector2i, size: Vector2i) -> void:
-	_overlay.set_hotspot(id, Rect2i(origin, size), false)
+	var area := Rect2i(origin, size)
+	if _resource_areas.get(id) != area:
+		return
+	_resource_areas.erase(id)
+	_change_resource_area(area, -1)
+	_navigation_revision += 1
+	_overlay.set_hotspot(id, area, false)
 	_overlay_dirty = true
 	if _preview_enabled:
 		queue_redraw()
+
+
+## 不改道路权重。最后一个资源移除时仍须保留新建筑、未通桥水面的阻挡。
+func _change_resource_area(area: Rect2i, delta: int) -> void:
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			var cell := Vector2i(x, y)
+			var count: int = resource_cells.get(cell, 0) + delta
+			if count == 0:
+				resource_cells.erase(cell)
+			else:
+				resource_cells[cell] = count
+			if _navigation != null:
+				var blocked := count > 0 or (not can_place(cell, Vector2i.ONE, true) and not is_bridge_cell(cell))
+				_navigation.set_point_solid(cell, blocked)
 
 
 func set_preview(origin: Vector2i, size: Vector2i, enabled: bool, ignored_placement_id: int = -1) -> void:
@@ -250,9 +409,8 @@ func set_preview(origin: Vector2i, size: Vector2i, enabled: bool, ignored_placem
 	_preview_size = size
 	_preview_ignored_id = next_ignored_id
 	# 预览时，假定建筑总是可以覆盖道路，并支持忽略自身占地进行微移
-	_preview_valid = _preview_enabled and can_place(_preview_origin, _preview_size, true, _preview_ignored_id)
+	_refresh_preview(false)
 	_update_z_index_depth()
-	queue_redraw()
 
 
 func get_preview_origin() -> Vector2i:

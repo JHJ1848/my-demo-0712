@@ -1,10 +1,6 @@
 # Claude Code 历史会话迁移清单
 
-以下是根据您之前的项目会话（序号 2~11）提取的最新上下文，并整理成了可以在 Antigravity 中直接发给 Subagent（或新会话）的提示词。
-
-> [!WARNING]
-> Antigravity 的子 Agent 是**并发执行**的。由于您的项目涉及到较多 Godot 脚本的重构与修改，一次性并发拉起 10 个 Agent 可能会导致严重的代码冲突（并发修改同一个 `main.gd` 或 `project.godot`）。
-> 建议您根据当前的实际开发需要，逐个拉起这些任务，或手动复制下方的提示词去开启新的 Agent 会话。
+> 旧会话 2–11 的提示词仅供追溯。当前以[主记忆](../MEMORY.md)和[派单与交接](../rule/development-workflow.md)为准。旧版命令、模型及授权不沿用。
 
 ---
 

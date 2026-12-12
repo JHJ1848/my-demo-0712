@@ -1,25 +1,30 @@
 extends CanvasLayer
 
+signal town_map_visibility_changed(open: bool)
+
 ## HUD geometry uses a 1980 × 1080 reference canvas and uniform root scaling.
 
 const UI_ASSET_ROOT := "res://assets/ui/processed"
 const ResourceValueBarScript = preload("res://src/ui/resource_value_bar.gd")
 const MinimapControlScript = preload("res://src/ui/minimap_control.gd")
+const WaterworksMenu = preload("res://src/ui/waterworks_menu.gd")
 const InspectionPanelScript = preload("res://src/ui/inspection_panel.gd")
 const UiLayoutEditorScript = preload("res://src/ui/ui_layout_editor.gd")
+const SpeedBar = preload("res://src/ui/simulation_speed_bar.gd")
 const MusicPlayerPanelScript = preload("res://src/ui/music_player_panel.gd")
 const WorkerMonitorPanelScript = preload("res://src/ui/worker_monitor_panel.gd")
 const GameOptionsPanelScript = preload("res://src/ui/game_options_panel.gd")
+const SettingsOverlayScript = preload("res://src/ui/settings_overlay.gd")
 const SaveSlotsPanelScript = preload("res://src/ui/save_slots_panel.gd")
 const PanelAssets = preload("res://src/ui/panel_assets.gd")
 const TownUiTheme = preload("res://src/ui/ui_theme.gd")
 const TooltipPlacement = preload("res://src/ui/tooltip_placement.gd")
 const MousePointerManagerClass = preload("res://src/ui/mouse_pointer_manager.gd")
 
-# 第一行核心资源（决定存亡/扩张），第二行次级生产资源；顺序即网格填充顺序。
+# 核心资源在前，其余按原库存顺序后接新增货物。
 const CORE_RESOURCE_ORDER := ["residents", "food", "water", "gold"]
-# 次级生产资源：木材加工厂产出木板，置于石材之后
-const SECONDARY_RESOURCE_ORDER := ["wood", "stone", "plank", "coal", "crop", "iron_ore", "copper_ore", "iron_ingot", "copper_ingot"]
+const SECONDARY_RESOURCE_ORDER := ["wood", "stone", "plank", "coal", "crop", "iron_ore", "copper_ore", "iron_ingot", "copper_ingot",
+	"meat", "wool", "leather", "crafts"]
 const RESOURCE_BAR_ORDER := CORE_RESOURCE_ORDER + SECONDARY_RESOURCE_ORDER
 const RESOURCE_ICON_FRAME := "resource-icon-frame.png"
 const HUD_BASELINE := Vector2(1980.0, 1080.0)
@@ -30,9 +35,8 @@ const MESSAGES_PANEL_ID := "ui.panel-kit-v2.messages"
 const TRAY_PANEL_ID := "ui.panel-kit-v2.build-tray"
 const MUSIC_PANEL_ID := "ui.panel-kit-v2.music"
 const DIALOG_PANEL_ID := "ui.panel-kit-v2.dialog"
-const ACTION_PANEL_ID := "ui.panel-kit-v2.action"
-# 木石阶段只有这两类建筑，固定轨道与卡片区域共用托盘的垂直中心。
-const BUILD_TABS := {"基础": "base", "生产": "production"}
+# 四个建筑分类保留原热键和节点路径。纵轨最下方的 26px 留给独立的水利入口。
+const BUILD_TABS := {"基础": "base", "生产": "production", "存储": "storage", "贸易": "trade"}
 const BUILD_TAB_SIZE := Vector2(114.0, 24.0)
 const BUILD_TAB_ICON_SIZE := Vector2(24.0, 24.0)
 const BUILD_TAB_GAP := 2
@@ -68,13 +72,21 @@ const RESOURCE_BAR_CONFIG := {
 	"water": {"name": "水", "icon": "resource-icon-water.png"},
 	"stone": {"name": "石材", "icon": "resource-icon-stone.png"},
 	"plank": {"name": "木板", "icon": "resource-icon-plank.png"},
+	"meat": {"name": "肉类", "icon": "resource-icon-meat.png"},
+	"wool": {"name": "羊毛", "icon": "resource-icon-wool.png"},
+	"leather": {"name": "皮革", "icon": "resource-icon-leather.png"},
+	"crafts": {"name": "手工品", "icon": "resource-icon-crafts.png"},
 	"residents": {"name": "居民", "icon": "resource-icon-residents.png"},
 }
 
 var _minimap: MinimapControl
+var _townMapLayer: CanvasLayer
+var _townMapBoard: PanelContainer
 var _inspection_panel: InspectionPanel
 var _resource_bars: Dictionary = {}
-var _menu_surface: Control
+var _build_cost_highlight: Dictionary = {}
+var _upgrade_cost_highlight: Dictionary = {}
+var _menu_surface: SettingsOverlayScript
 var _minimap_surface: Control
 var _shortcut_button: Button
 var _music_player: MusicPlayerPanelScript
@@ -101,11 +113,12 @@ var _tooltip_cost_row: HBoxContainer
 var _build_tooltip_anchor: Control
 var _build_tabs: Control
 var _selected_build_tab: Button
+var _waterTab: Button
+var _waterMenu: WaterworksMenu
 var _build_tray_size: Vector2
 var _build_tray_insets: Vector4i
 var _build_tray_inner_size: Vector2
 var _compact_build_art := false
-var _construction_geometry_ready := false
 var _construction_fit_frames_remaining := 0
 var _economy
 var _worker_manager
@@ -125,7 +138,6 @@ func _ready() -> void:
 	_compose_fixed_shell()
 	_add_resource_strip()
 	_add_minimap()
-	_add_shortcut_menu()
 	_add_music_player()
 	_game_options_panel = GameOptionsPanelScript.new()
 	_game_options_panel.name = "GameOptionsPanel"
@@ -133,19 +145,28 @@ func _ready() -> void:
 	add_child(_game_options_panel)
 	_add_worker_monitor()
 	_add_save_slots_panel()
+	_add_shortcut_menu()
 	_add_build_tabs()
 	_add_inspection_panel()
 	_add_construction_info()
 	_add_build_card_tooltip()
 	call_deferred("_finish_layout_root_setup")
 	call_deferred("_setup_item_bar_scroller_wrapper")
-	get_viewport().size_changed.connect(_refresh_compact_visibility)
 	get_viewport().size_changed.connect(_refresh_thumbnail_tiers, CONNECT_DEFERRED)
 	($BottomPanel as Control).item_rect_changed.connect(_on_tray_rect_changed, CONNECT_DEFERRED)
 
 
 func _process(_delta: float) -> void:
 	_inspection_panel.set_layout_editing(_layout_editor.is_editing_mode())
+	if _waterMenu.visible:
+		if _layout_editor.is_editing_mode() or not $BottomPanel.visible:
+			_closeWaterworks()
+		else:
+			var status: Dictionary = get_parent().waterwork_status()
+			if status.kind.is_empty():
+				_closeWaterworks(false)
+			else:
+				_waterMenu.display(status)
 	_update_hover_tooltip()
 	if _minimap:
 		var camera := get_parent().get_node_or_null("Camera2D") as Camera2D
@@ -176,7 +197,8 @@ func _compose_fixed_shell() -> void:
 	title.custom_minimum_size = TownUiTheme.STATUS_PANEL_SIZE
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	title.mouse_filter = Control.MOUSE_FILTER_STOP
-	title.add_theme_stylebox_override("panel", TownUiTheme.industrial_panel(TownUiTheme.PANEL_HEADER_BG, TownUiTheme.BORDER_IRON, 4, 2))
+	title.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	title.add_theme_stylebox_override("panel", TownUiTheme.surface("title", 34, 6))
 	_town_title = $TopBar/TitlePlaque/Margin/Title as Label
 	TownUiTheme.apply_label(_town_title, TownUiTheme.FONT_TITLE, TownUiTheme.TEXT_TITLE, HORIZONTAL_ALIGNMENT_CENTER)
 	_town_title.clip_text = true
@@ -184,7 +206,6 @@ func _compose_fixed_shell() -> void:
 
 	var resource_surface := _panel_surface("TopResourceBoard", RESOURCE_PANEL_ID)
 	_top_resource_board = resource_surface
-	# 工业矢量框按 2x7 布局扩展至 400 高度，容纳木板且防裁切
 	resource_surface.custom_minimum_size = TownUiTheme.TOP_RESOURCE_SIZE
 	resource_surface.size = TownUiTheme.TOP_RESOURCE_SIZE
 	add_child(resource_surface)
@@ -212,7 +233,7 @@ func _compose_fixed_shell() -> void:
 	header_title.name = "HistoryHeader"
 	header_title.text = "消息记录"
 	header_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	TownUiTheme.apply_label(header_title, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_TITLE)
+	TownUiTheme.apply_paper_label(header_title, TownUiTheme.FONT_BODY, TownUiTheme.PAPER_INK)
 	hint_vbox.add_child(header_title)
 
 	_log_scroll = ScrollContainer.new()
@@ -238,7 +259,7 @@ func _compose_fixed_shell() -> void:
 	_hint_status.clip_text = true
 	_hint_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_hint_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	TownUiTheme.apply_label(_hint_status, TownUiTheme.FONT_SMALL, TownUiTheme.TEXT_TITLE)
+	TownUiTheme.apply_paper_label(_hint_status, TownUiTheme.FONT_SMALL, TownUiTheme.PAPER_MUTED)
 	hint_vbox.add_child(_hint_status)
 
 	append_log("欢迎来到开拓者小镇，消息记录已就绪")
@@ -336,7 +357,6 @@ func _add_resource_strip() -> void:
 	var strip := GridContainer.new()
 	strip.name = "ResourceStrip"
 	strip.columns = TownUiTheme.TOP_RESOURCE_COLUMNS
-	# 2 × 7 项连同间隙占 190 × 346，收在工业矢量面板 242 × 400（安全边距 26px，安全高 348）区域内。
 	strip.add_theme_constant_override("h_separation", 4)
 	strip.add_theme_constant_override("v_separation", 4)
 	strip.draw.connect(_draw_resource_dividers.bind(strip))
@@ -376,6 +396,8 @@ func bind_economy(economy) -> void:
 	economy.town_info_changed.connect(_refresh_town_progress)
 	_refresh_town_progress(economy.get_town_snapshot())
 	economy.resource_display_changed.connect(set_resource_scarcity)
+	if economy.has_signal("resources_changed"):
+		economy.resources_changed.connect(_on_economy_resources_changed)
 	set_resource_scarcity(economy.get_resource_display_snapshot())
 
 
@@ -384,7 +406,8 @@ func _add_town_progress() -> void:
 	_town_progress.name = "TownProgress"
 	_town_progress.custom_minimum_size = Vector2(TownUiTheme.STATUS_PANEL_SIZE.x, 48)
 	_town_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_town_progress.add_theme_stylebox_override("panel", TownUiTheme.industrial_panel(TownUiTheme.PANEL_BG, TownUiTheme.BORDER_IRON, 4, 1))
+	_town_progress.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_town_progress.add_theme_stylebox_override("panel", TownUiTheme.surface("dark-wood", 12, 6))
 	add_child(_town_progress)
 	var stack := VBoxContainer.new()
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -446,6 +469,7 @@ func bind_worker_manager(worker_manager) -> void:
 func bind_registry(registry, scenario_id: String) -> void:
 	_registry = registry
 	_minimap.set_registry(registry, scenario_id)
+	_minimap.bind_world(get_parent().get_node("World"))
 
 
 ## The simulation timer publishes both turnover counters and scarcity in one snapshot.
@@ -462,6 +486,67 @@ func set_resource_scarcity(snapshot: Dictionary) -> void:
 				bar.set_stock_amount(amount)
 			bar.set_scarcity_snapshot(row)
 	_refresh_resident_amount()
+	_refresh_cost_highlights()
+
+
+## 设置建造选址阶段待消耗资源高亮；传入空字典则清除建造高亮。
+func set_build_cost_highlight(cost: Dictionary) -> void:
+	var normalized := _normalize_cost_highlight(cost)
+	if normalized == _build_cost_highlight:
+		return
+	_build_cost_highlight = normalized
+	_refresh_cost_highlights()
+
+
+## 同时清除建造选址与升级悬浮两类资源消耗高亮。
+func clear_cost_highlights() -> void:
+	if _build_cost_highlight.is_empty() and _upgrade_cost_highlight.is_empty():
+		return
+	_build_cost_highlight.clear()
+	_upgrade_cost_highlight.clear()
+	_refresh_cost_highlights()
+
+
+## 返回当前生效的消耗高亮表：升级悬浮优先于建造选址。
+func get_active_cost_highlight() -> Dictionary:
+	return _upgrade_cost_highlight.duplicate() if not _upgrade_cost_highlight.is_empty() else _build_cost_highlight.duplicate()
+
+
+func _on_upgrade_hover_changed(cost: Dictionary) -> void:
+	var normalized := _normalize_cost_highlight(cost)
+	if normalized == _upgrade_cost_highlight:
+		return
+	_upgrade_cost_highlight = normalized
+	_refresh_cost_highlights()
+
+
+func _on_economy_resources_changed(_snapshot: Dictionary) -> void:
+	if not _build_cost_highlight.is_empty() or not _upgrade_cost_highlight.is_empty():
+		_refresh_cost_highlights()
+
+
+func _normalize_cost_highlight(cost: Dictionary) -> Dictionary:
+	var result: Dictionary = {}
+	for key in cost:
+		var amount := int(cost[key])
+		if amount > 0:
+			result[str(key)] = amount
+	return result
+
+
+## 按当前实时库存重算每个资源卡的高亮态：充足琥珀金框、不足铁锈红框。
+func _refresh_cost_highlights() -> void:
+	var active: Dictionary = _upgrade_cost_highlight if not _upgrade_cost_highlight.is_empty() else _build_cost_highlight
+	var stock_snapshot: Dictionary = _economy.get_snapshot() if _economy != null else {}
+	for resource: String in _resource_bars:
+		var bar: ResourceValueBar = _resource_bars[resource]
+		var required := int(active.get(resource, 0))
+		if required <= 0:
+			bar.set_cost_highlight(ResourceValueBar.COST_HIGHLIGHT_NONE, 0)
+			continue
+		var available := int(stock_snapshot.get(resource, 0)) if _economy != null else bar.get_stock_amount()
+		var state := ResourceValueBar.COST_HIGHLIGHT_SUFFICIENT if available >= required else ResourceValueBar.COST_HIGHLIGHT_INSUFFICIENT
+		bar.set_cost_highlight(state, required)
 
 
 func _refresh_resident_amount() -> void:
@@ -505,11 +590,67 @@ func _add_minimap() -> void:
 	var grid := get_parent().get_node_or_null("World/BuildGrid")
 	if grid and grid.has_method("get_world_bounds"):
 		_minimap.configure(grid.get_world_bounds())
-		# 建筑 footprint 换算需要世界格尺寸；minimap 不 preload BuildGrid，由 HUD 侧传入。
-		_minimap.set_cell_size(grid.cell_size)
-	_minimap.zoom_requested.connect(func() -> void: _dispatch_action("map_center"))
+	_minimap.expand_requested.connect(open_town_map)
+	_minimap.close_requested.connect(close_town_map)
 	_minimap.world_position_requested.connect(_on_minimap_position_requested)
 	content.add_child(_minimap)
+	for button in _minimap.map_buttons:
+		_attach_press_feedback(button)
+
+	# 独立画布不继承 HUD 的显隐，原各面板（含速度条）的显隐位无需逐一回放。
+	_townMapLayer = CanvasLayer.new()
+	_townMapLayer.name = "TownMap"
+	_townMapLayer.layer = layer + 2
+	_townMapLayer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_townMapLayer.hide()
+	add_child(_townMapLayer)
+	var shade := ColorRect.new()
+	shade.color = Color("112527")
+	shade.mouse_force_pass_scroll_events = false
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_townMapLayer.add_child(shade)
+	_townMapBoard = PanelContainer.new()
+	_townMapBoard.name = "MapBoard"
+	_townMapBoard.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_townMapBoard.add_theme_stylebox_override("panel", TownUiTheme.surface("slate", 24, 22))
+	_townMapBoard.mouse_force_pass_scroll_events = false
+	_townMapLayer.add_child(_townMapBoard)
+	get_viewport().size_changed.connect(_fitTownMap)
+
+
+func is_town_map_open() -> bool:
+	return _townMapLayer.visible
+
+
+func _fitTownMap() -> void:
+	var view := get_viewport().get_visible_rect().size
+	var ratio := minf(view.x / 1120.0, view.y / 650.0)
+	_townMapBoard.scale = Vector2.ONE * ratio
+	_townMapBoard.size = view / ratio
+
+
+func open_town_map() -> void:
+	if not visible or _layout_editor.is_editing_mode() or _menu_surface.backdrop.visible:
+		return
+	_closeWaterworks()
+	hide_build_card_tooltip()
+	_build_card_tooltip.hide()
+	_fitTownMap()
+	_minimap.reparent(_townMapBoard, false)
+	_minimap.set_expanded(true)
+	hide()
+	_townMapLayer.show()
+	town_map_visibility_changed.emit(true)
+
+
+func close_town_map() -> void:
+	if not is_town_map_open():
+		return
+	_townMapLayer.hide()
+	_minimap.set_expanded(false)
+	_minimap.reparent(_minimap_surface.get_node("Content"), false)
+	show()
+	town_map_visibility_changed.emit(false)
 
 
 func _on_minimap_position_requested(world_position: Vector2) -> void:
@@ -528,50 +669,42 @@ func _add_music_player() -> void:
 	_music_player.bind_background_music.call_deferred(get_parent().get_node_or_null("BackgroundMusic"))
 
 
-## The settings overlay uses a fixed 3 × 2 button grid and replaces the map while open.
+## 设置入口仍随右栏停靠。弹窗独立于 HUD 的布局和暂停状态。
 func _add_shortcut_menu() -> void:
 	var button := Button.new()
 	button.name = "SettingsEntry"
 	button.text = "设置"
+	button.icon = TownUiTheme.TownSkin.layer("guild-gear")
+	button.expand_icon = true
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	button.add_theme_constant_override("icon_max_width", 28)
+	button.add_theme_constant_override("h_separation", 2)
+	button.process_mode = Node.PROCESS_MODE_ALWAYS
 	button.custom_minimum_size = TownUiTheme.SHORTCUT_SIZE
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	TownUiTheme.apply_button_theme(button)
-	button.add_theme_stylebox_override("normal", TownUiTheme.button_accent())
+	TownUiTheme.apply_button_theme(button, "blue")
 	_attach_press_feedback(button)
 	button.pressed.connect(_toggle_menu)
 	add_child(button)
 	_shortcut_button = button
 
-	var menu := _panel_surface("ShortcutMenuOverlay", DIALOG_PANEL_ID)
-	menu.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	menu.offset_left = -TownUiTheme.SAFE_MARGIN - menu.custom_minimum_size.x
-	menu.offset_top = TownUiTheme.SHORTCUT_SIZE.y + TownUiTheme.GAP_SMALL
-	menu.offset_right = -TownUiTheme.SAFE_MARGIN
-	menu.offset_bottom = TownUiTheme.SHORTCUT_SIZE.y + TownUiTheme.GAP_SMALL + menu.custom_minimum_size.y
-	menu.visible = false
-	add_child(menu)
-	_menu_surface = menu
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	grid.add_theme_constant_override("h_separation", TownUiTheme.GAP_LARGE)
-	grid.add_theme_constant_override("v_separation", TownUiTheme.GAP_MEDIUM)
-	menu.get_node("Content").add_child(grid)
-	for action in [["商店", "shop"], ["科技", "technology"], ["重新开始", "restart"], ["存档", "slots"], ["游戏选项", "game_options"], ["关闭", "settings"]]:
-		var action_button := Button.new()
-		action_button.name = "GameOptions" if action[1] == "game_options" else action[1].capitalize()
-		action_button.text = action[0]
-		_apply_dialog_button(action_button)
-		if action[1] == "settings":
-			action_button.pressed.connect(_toggle_menu)
-		elif action[1] == "game_options":
-			action_button.pressed.connect(func() -> void: _game_options_panel.open())
-		elif action[1] == "slots":
-			action_button.pressed.connect(_open_save_slots)
-		else:
-			action_button.pressed.connect(_dispatch_action.bind(action[1], null))
-		grid.add_child(action_button)
+	_menu_surface = SettingsOverlayScript.new()
+	add_child(_menu_surface.backdrop)
+	add_child(_menu_surface)
+	for action_button: Button in _menu_surface.actions.get_children():
+		_attach_press_feedback(action_button)
+		match action_button.name:
+			&"Settings":
+				action_button.pressed.connect(_toggle_menu)
+			&"GameOptions":
+				action_button.pressed.connect(_game_options_panel.open)
+			&"Slots":
+				action_button.pressed.connect(_save_slots_panel.open)
+			_:
+				action_button.pressed.connect(_dispatch_action.bind(action_button.name.to_snake_case()))
+	_game_options_panel.visibility_changed.connect(_menu_surface.on_child_visibility.bind(_game_options_panel, ^"GameOptions"))
+	_save_slots_panel.visibility_changed.connect(_menu_surface.on_child_visibility.bind(_save_slots_panel, ^"Slots"))
 
 
 func _add_worker_monitor() -> void:
@@ -593,6 +726,9 @@ func refresh_town_monitor() -> void:
 	if not main.has_method("get_town_automation_state"):
 		return
 	var automation: Dictionary = main.get_town_automation_state()
+	var speed_bar := get_node_or_null("SimulationSpeedBar") as SpeedBar
+	if speed_bar:
+		speed_bar.sync_gather(automation.auto_gather_enabled)
 	_worker_monitor.refresh(automation, main.get_worker_monitor_rows())
 
 
@@ -604,20 +740,20 @@ func _add_save_slots_panel() -> void:
 	add_child(_save_slots_panel)
 
 
-func _open_save_slots() -> void:
-	_save_slots_panel.open()
-	_toggle_menu()
-
-
 func _toggle_menu() -> void:
-	var is_open := not _menu_surface.visible
-	_menu_surface.visible = is_open
-	_refresh_compact_visibility()
-	set_construction_tray_visible(not is_open)
+	if _menu_surface.visible:
+		_menu_surface.close()
+	elif not _game_options_panel.visible and not _save_slots_panel.visible:
+		_closeWaterworks()
+		hide_build_card_tooltip()
+		_build_card_tooltip.hide()
+		_menu_surface.open()
 
 
 ## Backdrop is reparented beside BottomPanel, so both nodes share tray visibility explicitly.
 func set_construction_tray_visible(is_visible: bool) -> void:
+	if not is_visible:
+		_closeWaterworks()
 	($BottomPanel as Control).visible = is_visible
 	($Backdrop as Control).visible = is_visible
 
@@ -641,6 +777,7 @@ func _add_build_tabs() -> void:
 	var rail := VBoxContainer.new()
 	rail.name = "BuildTabRail"
 	rail.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rail.offset_bottom = -BUILD_TAB_SIZE.y - BUILD_TAB_GAP
 	rail.alignment = BoxContainer.ALIGNMENT_CENTER
 	rail.add_theme_constant_override("separation", BUILD_TAB_GAP)
 	rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -663,8 +800,54 @@ func _add_build_tabs() -> void:
 		if _selected_build_tab == null:
 			_select_build_tab(button)
 
+	_waterTab = Button.new()
+	_waterTab.name = "BuildTab_waterworks"
+	_waterTab.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_waterTab.offset_top = -BUILD_TAB_SIZE.y
+	_add_build_tab_content(_waterTab, "水利", "waterworks")
+	_apply_build_tab_appearance(_waterTab, false)
+	_attach_press_feedback(_waterTab)
+	_waterTab.pressed.connect(_toggleWaterworks)
+	tabs.add_child(_waterTab)
+	_waterMenu = WaterworksMenu.new()
+	_waterMenu.hide()
+	_waterMenu.selected.connect(_selectWaterwork)
+	$BottomPanel/Margin/Content.add_child(_waterMenu)
+	for card in _waterMenu.cards.values():
+		_attach_press_feedback(card)
+
+
+## 水利与建筑共用卡片区，保留原分类、滚动位置和 F10 保存的节点路径。
+func _toggleWaterworks() -> void:
+	if _waterMenu.visible:
+		_closeWaterworks()
+		return
+	hide_build_card_tooltip()
+	$BottomPanel/Margin/Content/ItemBarScrollerWrapper.hide()
+	_apply_build_tab_appearance(_selected_build_tab, false)
+	_apply_build_tab_appearance(_waterTab, true)
+	_waterMenu.show()
+	_selectWaterwork("wheel")
+
+
+func _selectWaterwork(kind: String) -> void:
+	get_parent().select_waterwork(kind)
+	_waterMenu.display(get_parent().waterwork_status())
+
+
+func _closeWaterworks(cancel := true) -> void:
+	if not _waterMenu.visible:
+		return
+	_waterMenu.hide()
+	$BottomPanel/Margin/Content/ItemBarScrollerWrapper.show()
+	_apply_build_tab_appearance(_waterTab, false)
+	_apply_build_tab_appearance(_selected_build_tab, true)
+	if cancel:
+		get_parent().select_waterwork("")
+
 
 func _on_build_tab_pressed(action: String, button: Button) -> void:
+	_closeWaterworks()
 	_select_build_tab(button)
 	_dispatch_action(action)
 
@@ -680,6 +863,7 @@ func _select_build_tab(button: Button) -> void:
 func select_build_tab(category: String) -> void:
 	if _build_tabs == null:
 		return
+	_closeWaterworks()
 	var action: String = BUILD_TABS.get(category, category)
 	var rail := _build_tabs.get_node("BuildTabRail") as VBoxContainer
 	for child in rail.get_children():
@@ -689,20 +873,7 @@ func select_build_tab(category: String) -> void:
 
 
 func _apply_build_tab_appearance(button: Button, is_selected: bool) -> void:
-	TownUiTheme.apply_button_theme(button)
-	if is_selected:
-		var sel_style := TownUiTheme.button_accent()
-		sel_style.border_width_left = 3
-		sel_style.border_color = TownUiTheme.ACCENT_AMBER
-		button.add_theme_stylebox_override("normal", sel_style)
-		button.add_theme_stylebox_override("hover", sel_style)
-	else:
-		button.add_theme_stylebox_override("normal", TownUiTheme.button_normal())
-		button.add_theme_stylebox_override("hover", TownUiTheme.button_hover())
-	var focus := TownUiTheme.button_hover()
-	focus.draw_center = false
-	focus.set_border_width_all(2)
-	button.add_theme_stylebox_override("focus", focus)
+	TownUiTheme.apply_button_theme(button, "blue" if is_selected else "wood")
 	var label := button.get_node("Label") as Label
 	label.add_theme_color_override("font_color", TownUiTheme.TEXT_TITLE if is_selected else TownUiTheme.TEXT_PRIMARY)
 
@@ -710,7 +881,7 @@ func _apply_build_tab_appearance(button: Button, is_selected: bool) -> void:
 func _add_build_tab_content(button: Button, label_text: String, category: String) -> void:
 	var icon := TextureRect.new()
 	icon.name = "Icon"
-	icon.texture = PanelAssets.categoryIcon(category, _compact_build_art)
+	icon.texture = PanelAssets.resourceIcon("water") if category == "waterworks" else PanelAssets.categoryIcon(category, _compact_build_art)
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -736,6 +907,11 @@ func _add_inspection_panel() -> void:
 	_inspection_panel.managed_visibility = true
 	_inspection_panel.action_requested.connect(func(action: String) -> void: _dispatch_action(action))
 	_inspection_panel.production_selected.connect(func(production_id: String) -> void: _dispatch_action("detail_select_production", {"production_id": production_id}))
+	_inspection_panel.upgrade_hover_changed.connect(_on_upgrade_hover_changed)
+	_inspection_panel.release_worker_requested.connect(func(worker_id: String) -> void:
+		if get_parent().release_fixed_worker(worker_id):
+			refresh_town_monitor()
+	)
 	add_child(_inspection_panel)
 
 
@@ -775,13 +951,36 @@ func _finish_layout_root_setup() -> void:
 func _capture_compact_layout_defaults() -> void:
 	_center_layout_root_pivots()
 	_apply_compact_root_defaults()
-	_register_layout_roots()
-	# F10 records the full drawer rect; gameplay starts with the drawer folded.
+	# 注册会立即恢复该面板的存档。音乐的初始停靠点取决于恢复后的地图和设置入口。
+	_layout_editor.register_root("TitlePlaque", _title_plaque)
+	_layout_editor.register_root("TopResourceBoard", _top_resource_board)
+	_layout_editor.register_root("Minimap", _minimap_surface)
+	_layout_editor.register_root("SettingsEntry", _shortcut_button)
+	_layout_music_player()
+	_layout_editor.register_root("MusicPlayer", _music_player)
+	_layout_editor.register_root("ShortcutMenuOverlay", _menu_surface)
+	_menu_surface.fit_to_viewport()
+	_layout_editor.register_root("InspectionPanel", _inspection_panel)
+	_layout_editor.register_root("HintPanel", $HintPanel)
+	_layout_editor.register_root("BottomPanel", $BottomPanel)
+	get_viewport().size_changed.connect(_reflow_hud)
+	# F10 记录展开矩形后才收起抽屉。窄屏还需覆盖存档恢复的可见性。
 	_inspection_panel.set_expanded(false, false)
 	if get_viewport().get_visible_rect().size.x <= 900.0:
 		_inspection_panel.set_compact_hidden(true)
 	_decorate_build_palette()
 	call_deferred("_finalize_bottom_panel_visuals")
+
+
+## 先用展开的抽屉和默认停靠点更新 F10 重置基准，再按恢复后的实际位置收放抽屉和停靠右栏。
+func _reflow_hud() -> void:
+	var expanded := _inspection_panel.is_expanded()
+	_apply_compact_root_defaults()
+	_layout_editor.adopt_resized_defaults()
+	_menu_surface.fit_to_viewport()
+	_inspection_panel.set_drawer_dock_x(_inspection_panel.get_global_rect().position.x)
+	_inspection_panel.set_expanded(expanded, false)
+	_dock_right_rail()
 
 
 func _finalize_bottom_panel_visuals() -> void:
@@ -807,28 +1006,39 @@ func _apply_compact_root_defaults() -> void:
 	var viewport_size := get_viewport().get_visible_rect().size
 	var layout_scale := _layout_scale()
 	var safe_margin := HUD_BASE_SAFE_MARGIN * layout_scale
+	# 低分辨率下保留至少原字号的字形采样，避免先把汉字栅格化到六七像素。
+	var pixel_scale := get_viewport().get_final_transform().get_scale().x
+	get_viewport().oversampling_override = 1.0 if pixel_scale < 1.0 else 0.0
+	var readability := clampf(0.8 / pixel_scale, 1.0, 1.25)
 	_title_plaque.scale = Vector2.ONE * TITLE_DEFAULT_SCALE * layout_scale
 	_set_root_rect_position(_title_plaque, Vector2(safe_margin, safe_margin))
-	_top_resource_board.scale = Vector2.ONE * TOP_RESOURCE_DEFAULT_SCALE * layout_scale
+	var stock_scale := TOP_RESOURCE_DEFAULT_SCALE * layout_scale * readability
+	_top_resource_board.scale = Vector2.ONE * stock_scale
 	# === [自定义调整: 屏幕位置] ===
 	# 决定了整个资源栏在屏幕右上角的停靠坐标。safe_margin 是屏幕安全边距。
 	# 想往下移，可以把 y 轴的 safe_margin 改为 safe_margin + 20 诸如此类。
 	_set_root_rect_position(_top_resource_board, Vector2(
-		viewport_size.x - safe_margin - TownUiTheme.TOP_RESOURCE_SIZE.x * TOP_RESOURCE_DEFAULT_SCALE * layout_scale,
+		viewport_size.x - safe_margin - TownUiTheme.TOP_RESOURCE_SIZE.x * stock_scale,
 		safe_margin,
 	))
 	
 	_minimap_surface.scale = Vector2.ONE * MINIMAP_DEFAULT_SCALE * layout_scale
 	_set_root_rect_position(_minimap_surface, Vector2(
 		viewport_size.x - safe_margin - TownUiTheme.MINIMAP_SIZE.x * MINIMAP_DEFAULT_SCALE * layout_scale,
-		safe_margin + TownUiTheme.TOP_RESOURCE_SIZE.y * TOP_RESOURCE_DEFAULT_SCALE * layout_scale + TownUiTheme.GAP_MEDIUM * layout_scale,
+		safe_margin + TownUiTheme.TOP_RESOURCE_SIZE.y * stock_scale + TownUiTheme.GAP_MEDIUM * layout_scale,
 	))
 	_layout_settings(viewport_size, layout_scale, safe_margin)
-	_inspection_panel.scale = Vector2.ONE * layout_scale
+	_layout_bottom_panel()
+	# 详情、消息和倍速共用左栏。先给倍速行及其下缘留位，再按剩余高度放大正文。
+	var tray_top := ($BottomPanel as Control).get_global_rect().position.y
+	var available := tray_top - (216 + 2 * TownUiTheme.GAP_MEDIUM) * layout_scale
+	var column_height := TownUiTheme.DETAIL_SIZE.y + TownUiTheme.HINT_PANEL_SIZE.y * TownUiTheme.DETAIL_SIZE.x / TownUiTheme.HINT_PANEL_SIZE.x
+	var speed_height := SpeedBar.ROW_HEIGHT + TownUiTheme.GAP_MEDIUM
+	var fit := minf(available / (column_height + speed_height), (available - speed_height * SpeedBar.MIN_SCALE) / column_height)
+	_inspection_panel.scale = Vector2.ONE * clampf(fit, layout_scale, layout_scale * readability)
 	_set_root_rect_position(_inspection_panel, Vector2(safe_margin, 216.0 * layout_scale))
 	var inspection_rect := _inspection_panel.get_global_rect()
 	_inspection_panel.set_drawer_dock_x(inspection_rect.position.x)
-	_layout_bottom_panel()
 	var hint_panel := $HintPanel as PanelContainer
 	hint_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	hint_panel.custom_minimum_size = TownUiTheme.HINT_PANEL_SIZE
@@ -837,37 +1047,35 @@ func _apply_compact_root_defaults() -> void:
 	var hint_scale := inspection_rect.size.x / TownUiTheme.HINT_PANEL_SIZE.x
 	hint_panel.scale = Vector2.ONE * hint_scale
 	var hint_height := TownUiTheme.HINT_PANEL_SIZE.y * hint_scale
+	var speed_top := tray_top - speed_height * maxf(SpeedBar.MIN_SCALE, _inspection_panel.scale.x)
 	_set_root_rect_position(hint_panel, Vector2(
 		inspection_rect.position.x,
-		($BottomPanel as Control).get_global_rect().position.y - TownUiTheme.GAP_MEDIUM * layout_scale - hint_height,
+		speed_top - TownUiTheme.GAP_MEDIUM * layout_scale - hint_height,
 	))
 	assert(is_equal_approx(hint_panel.get_global_rect().position.x, inspection_rect.position.x))
 	assert(is_equal_approx(hint_panel.get_global_rect().end.x, inspection_rect.end.x))
 	assert(hint_panel.get_global_rect().end.y <= ($BottomPanel as Control).get_global_rect().position.y)
 	_refresh_compact_visibility()
+	_layout_music_player()
+	_layout_worker_monitor()
 	_layout_town_progress()
 
 
-## Narrow windows keep a touch-sized settings entry and fit the six menu actions together.
+## Narrow windows keep a touch-sized settings entry.
 func _layout_settings(viewport_size: Vector2, layout_scale: float, safe_margin: float) -> void:
 	_settings_are_compact = _uses_compact_settings()
 	var scale_factor := SHORTCUT_DEFAULT_SCALE * layout_scale
 	var button_top := _minimap_surface.get_global_rect().end.y + TownUiTheme.GAP_MEDIUM * layout_scale
 	var button_right := viewport_size.x - safe_margin
-	var menu_top := _minimap_surface.get_global_rect().position.y
 	if _settings_are_compact:
 		var canvas_scale := get_viewport().get_final_transform().get_scale().abs()
-		scale_factor = minf(1.0 / canvas_scale.x, (viewport_size.x - 2.0 * safe_margin) / _menu_surface.size.x)
+		# 入口沿用旧对话框宽度的缩放上限，避免 F10 在极窄画布上被超大按钮挡住。
+		scale_factor = minf(1.0 / canvas_scale.x, (viewport_size.x - 2.0 * safe_margin) / PanelAssets.size(DIALOG_PANEL_ID).x)
 		button_top = safe_margin
 		if viewport_size.x > 900.0:
 			button_right = _top_resource_board.get_global_rect().position.x - TownUiTheme.GAP_MEDIUM / canvas_scale.x
-		menu_top = button_top + TownUiTheme.SHORTCUT_SIZE.y * scale_factor + TownUiTheme.GAP_MEDIUM / canvas_scale.y
 	_shortcut_button.scale = Vector2.ONE * scale_factor
 	_set_root_rect_position(_shortcut_button, Vector2(button_right - _shortcut_button.size.x * scale_factor, button_top))
-	if _settings_are_compact:
-		scale_factor = minf(scale_factor, (viewport_size.y - menu_top - safe_margin) / _menu_surface.size.y)
-	_menu_surface.scale = Vector2.ONE * scale_factor
-	_set_root_rect_position(_menu_surface, Vector2(viewport_size.x - safe_margin - _menu_surface.size.x * scale_factor, menu_top))
 
 
 ## The production game stretches a 1980-wide canvas even in a small desktop window.
@@ -918,16 +1126,14 @@ func _layout_worker_monitor() -> void:
 	var bottom := viewport_rect.end.y
 	if viewport_rect.end.x - panel_size.x * preferred_scale < tray.end.x:
 		bottom = tray.position.y - gap
-	var top := _music_player.get_global_rect().end.y + gap if _minimap_surface.visible or _menu_surface.visible else viewport_rect.position.y
+	var top := _music_player.get_global_rect().end.y + gap if _minimap_surface.visible else viewport_rect.position.y
 	if _settings_are_compact:
-		var menu_or_button := _menu_surface if _menu_surface.visible else _shortcut_button
-		top = menu_or_button.get_global_rect().end.y + gap
+		top = _shortcut_button.get_global_rect().end.y + gap
 	var fit := minf(preferred_scale, maxf(0.0, (bottom - top) / panel_size.y))
 	_monitor_surface.visible = fit > 0.0
 	if fit > 0.0:
 		_monitor_surface.scale = Vector2.ONE * fit
 		_set_root_rect_position(_monitor_surface, Vector2(viewport_rect.end.x, bottom) - panel_size * fit)
-		_worker_monitor.set_compact_portraits(TownUiTheme.uses_compact_art(_monitor_surface))
 
 
 func _layout_bottom_panel() -> void:
@@ -975,31 +1181,20 @@ func _sync_backdrop_position(bottom_panel: PanelContainer, tray_scale: float) ->
 	backdrop.size = _build_tray_inner_size
 
 
-func _register_layout_roots() -> void:
-	_layout_editor.register_root("TitlePlaque", _title_plaque)
-	_layout_editor.register_root("TopResourceBoard", _top_resource_board)
-	_layout_editor.register_root("Minimap", _minimap_surface)
-	_layout_editor.register_root("SettingsEntry", _shortcut_button)
-	_layout_music_player()
-	_layout_editor.register_root("MusicPlayer", _music_player)
-	_layout_editor.register_root("ShortcutMenuOverlay", _menu_surface)
-	_layout_editor.register_root("InspectionPanel", _inspection_panel)
-	_layout_editor.register_root("HintPanel", $HintPanel)
-	_layout_editor.register_root("BottomPanel", $BottomPanel)
-
-
 func _refresh_compact_visibility() -> void:
-	if not _top_resource_board or not _minimap_surface or not _shortcut_button:
-		return
 	var narrow := get_viewport().get_visible_rect().size.x <= 900.0
 	_top_resource_board.visible = not narrow
-	_minimap_surface.visible = not narrow and not _menu_surface.visible
-	if _uses_compact_settings() or _settings_are_compact:
-		var layout_scale := _layout_scale()
-		_layout_settings(get_viewport().get_visible_rect().size, layout_scale, HUD_BASE_SAFE_MARGIN * layout_scale)
+	_minimap_surface.visible = not narrow
 	_inspection_panel.set_compact_hidden(narrow)
 	($HintPanel as Control).visible = not narrow
-	_layout_music_player()
+
+
+## 手动摆放的音乐栏只更新显隐，监察栏读取其实际下缘。
+func _dock_right_rail() -> void:
+	if _layout_editor.has_custom_transform("MusicPlayer"):
+		_music_player.visible = _minimap_surface.visible and _music_player_fits
+	else:
+		_layout_music_player()
 	_layout_worker_monitor()
 
 
@@ -1018,14 +1213,8 @@ func clear_inspection() -> void:
 func _make_resource_icon(res_key: String) -> TextureRect:
 	var icon := TextureRect.new()
 	var config: Dictionary = RESOURCE_BAR_CONFIG.get(res_key, {})
-	var icon_filename: String = str(config.get("icon", "resource-icon-%s.png" % res_key.replace("_", "-")))
-	var res_name: String = "木板" if res_key == "plank" else str(config.get("name", res_key))
-	
-	var texture := PanelAssets.resourceIcon(res_key) if res_key == "plank" else _load_ui_texture(icon_filename)
-	if texture == null and res_key != "plank":
-		texture = PanelAssets.resourceIcon(res_key, false)
-	
-	icon.texture = texture
+	var res_name: String = str(config.get("name", res_key))
+	icon.texture = PanelAssets.resourceIcon(res_key)
 	icon.custom_minimum_size = Vector2(18.0, 18.0)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -1066,12 +1255,15 @@ func _add_build_card_tooltip() -> void:
 	content.add_child(_tooltip_cost_row)
 
 
-## 展示建造卡提示：建筑名 + 建造材料（资源 ICON + 数量），定位于卡片正上方居中。
+## 前置条件只在悬停时显示，材料费用在锁定和可放置时都保留。
 func show_build_card_tooltip(definition: Dictionary, anchor: Control) -> void:
 	if _layout_editor.is_editing_mode():
 		return
 	_build_tooltip_anchor = anchor
 	_tooltip_title.text = str(definition.get("name", "建筑"))
+	var reason := str(definition.get("lock_reason", ""))
+	if not reason.is_empty():
+		_tooltip_title.text += "\n" + reason
 	for child in _tooltip_cost_row.get_children():
 		child.free()
 	var cost_dict: Dictionary = definition.get("cost", {})
@@ -1132,10 +1324,10 @@ func _update_hover_tooltip() -> void:
 		_tooltip_cost_row.hide()
 		_tooltip_title.text = description
 		_build_card_tooltip.reset_size()
-	_place_hover_tooltip()
+	_place_hover_tooltip(_inspection_panel.is_ancestor_of(hovered))
 
 
-func _place_hover_tooltip() -> void:
+func _place_hover_tooltip(from_inspection := false) -> void:
 	var viewport := get_viewport()
 	var cursor := MousePointerManagerClass.get_cursor_rect(viewport)
 	var tip_size := _build_card_tooltip.size
@@ -1143,6 +1335,14 @@ func _place_hover_tooltip() -> void:
 	if _build_tooltip_anchor != null:
 		var anchor_rect := _build_tooltip_anchor.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, _build_tooltip_anchor.size)
 		preferred = Vector2(anchor_rect.get_center().x - tip_size.x * 0.5, anchor_rect.position.y - tip_size.y - TooltipPlacement.GAP)
+	elif from_inspection:
+		# 详情提示贴在抽屉外侧，不盖住正在查看的成交、岗位和升级进度。
+		var panel := _inspection_panel.get_global_rect()
+		var right := panel.end.x + InspectionPanelScript.DRAWER_HANDLE_WIDTH * _inspection_panel.scale.x + TooltipPlacement.GAP
+		if right + tip_size.x <= viewport.get_visible_rect().end.x:
+			preferred.x = right
+		elif panel.position.x >= tip_size.x + TooltipPlacement.GAP:
+			preferred.x = panel.position.x - tip_size.x - TooltipPlacement.GAP
 	var placed := TooltipPlacement.place(preferred, tip_size, viewport.get_visible_rect(), cursor)
 	if placed.has_area() and _build_card_tooltip.position != placed.position:
 		_build_card_tooltip.position = placed.position
@@ -1212,6 +1412,7 @@ func show_construction_info(definition: Dictionary, footprint: Vector2i, _is_val
 		line_count += 1
 		
 		# 3. 消耗 (Upkeep) - 居左
+		var is_market: bool = definition.get("id", "") == "market"
 		var upkeep_dict: Dictionary = definition.get("upkeep_per_second", {})
 		var in_row := HBoxContainer.new()
 		in_row.alignment = BoxContainer.ALIGNMENT_BEGIN
@@ -1224,7 +1425,7 @@ func show_construction_info(definition: Dictionary, footprint: Vector2i, _is_val
 		if upkeep_dict.is_empty():
 			var none_label := Label.new()
 			none_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			none_label.text = "无"
+			none_label.text = "广场富余的非金币物资" if is_market else "无"
 			TownUiTheme.apply_label(none_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
 			in_row.add_child(none_label)
 		else:
@@ -1261,7 +1462,7 @@ func show_construction_info(definition: Dictionary, footprint: Vector2i, _is_val
 				out_row.add_child(_make_resource_icon(str(res_key)))
 				var val_label := Label.new()
 				val_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				val_label.text = " %d/s  " % rate
+				val_label.text = " 金币按商品售价结算" if is_market else " %d/s  " % rate
 				TownUiTheme.apply_label(val_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
 				out_row.add_child(val_label)
 		_construction_info_content.add_child(out_row)
@@ -1353,7 +1554,8 @@ func _append_log_item(text: String) -> void:
 		label.text = time_stamp + text
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		TownUiTheme.apply_label(label, TownUiTheme.FONT_SMALL, TownUiTheme.TEXT_PRIMARY)
+		TownUiTheme.apply_paper_label(label, TownUiTheme.FONT_SMALL, TownUiTheme.PAPER_INK)
+		TownUiTheme.fit_body_text(label, TownUiTheme.FONT_SMALL, 18)
 		_log_list.add_child(label)
 		
 		# 环形缓冲区：保留最多 80 条记录
@@ -1377,6 +1579,8 @@ func _scroll_log_to_bottom() -> void:
 
 
 func is_pointer_over_ui(screen_position: Vector2) -> bool:
+	if is_town_map_open():
+		return true
 	for child in get_children():
 		if child is Control and _control_contains_pointer(child, screen_position):
 			return true
@@ -1407,7 +1611,8 @@ func _decorate_build_palette() -> void:
 
 
 func _fit_construction_cards_now() -> void:
-	_layout_bottom_panel()
+	if not _layout_editor.has_custom_transform("BottomPanel"):
+		_layout_bottom_panel()
 	# 合并重复的卡片重排，保留最后一次重排后的三帧稳定期。HUD 释放时信号自动断开。
 	_construction_fit_frames_remaining = 3
 	var frame_signal := get_tree().process_frame
@@ -1422,21 +1627,15 @@ func _settle_construction_card_frame() -> void:
 	var viewport_size := get_viewport().get_visible_rect().size
 	var safe_margin := HUD_BASE_SAFE_MARGIN * _layout_scale()
 	bottom_panel.size = _build_tray_size
-	_set_root_rect_position(bottom_panel, Vector2(
-		safe_margin,
-		viewport_size.y - safe_margin - _build_tray_size.y * bottom_panel.scale.y,
-	))
+	if not _layout_editor.has_custom_transform("BottomPanel"):
+		_set_root_rect_position(bottom_panel, Vector2(
+			safe_margin,
+			viewport_size.y - safe_margin - _build_tray_size.y * bottom_panel.scale.y,
+		))
 	_construction_fit_frames_remaining -= 1
 	if _construction_fit_frames_remaining > 0:
 		get_tree().process_frame.connect(_settle_construction_card_frame, CONNECT_ONE_SHOT)
 		return
-	if not _construction_geometry_ready:
-		_construction_geometry_ready = true
-		# The editor took its first default snapshot before main populated cards. Re-register
-		# once so Reset returns to the completed construction module rather than its expanded
-		# pre-layout rectangle; a saved user transform is then reapplied by the editor.
-		_layout_editor.unregister_root("BottomPanel")
-		_layout_editor.register_root("BottomPanel", bottom_panel)
 
 
 func _on_tray_rect_changed() -> void:
@@ -1445,7 +1644,7 @@ func _on_tray_rect_changed() -> void:
 	_refresh_thumbnail_tiers()
 
 
-## Both bitmap tiers occupy the same card and keep the original full-color art.
+## 两档缩略图共用点击区域，底部给名称独留一行。
 func configure_build_card(button: Button) -> void:
 	var art := TextureRect.new()
 	art.name = "Artwork"
@@ -1455,14 +1654,13 @@ func configure_build_card(button: Button) -> void:
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(art)
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	art.offset_bottom = -24.0
 	button.custom_minimum_size = BUILD_CARD_SIZE
 	button.z_index = 1
 	button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	button.add_theme_stylebox_override("disabled", StyleBoxEmpty.new())
 	for state in ["hover", "pressed", "hover_pressed", "focus"]:
-		var border := TownUiTheme.button_hover()
-		border.draw_center = false
-		border.set_border_width_all(2)
+		var border := TownUiTheme.focus_border()
 		button.add_theme_stylebox_override(state, border)
 	_set_build_card_art(button)
 
@@ -1470,6 +1668,16 @@ func configure_build_card(button: Button) -> void:
 func _set_build_card_art(button: Button) -> void:
 	var art := button.get_node("Artwork") as TextureRect
 	art.texture = PanelAssets.buildingThumbnail(button.get_meta("definition_index"), _compact_build_art)
+	refresh_build_card_art(button)
+
+
+func refresh_build_card_art(button: Button) -> void:
+	# 仅乘缩略图的 RGB，保留原始透明度，名称和按钮热区不参与染色。
+	var art := button.get_node("Artwork") as TextureRect
+	art.self_modulate = Color.BLACK if button.disabled else Color.WHITE
+	if _build_tooltip_anchor == button and not button.disabled and _tooltip_title.text != button.accessibility_name:
+		_tooltip_title.text = button.accessibility_name
+		_build_card_tooltip.reset_size()
 
 
 ## Window stretch and the scaled tray both contribute to the physical thumbnail size.
@@ -1501,13 +1709,14 @@ func _panel_surface(surface_name: String, panel_id: String) -> Control:
 	var artwork := TextureRect.new()
 	artwork.name = "Artwork"
 	artwork.texture = null
-	artwork.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	artwork.set_anchors_preset(Control.PRESET_FULL_RECT)
 	artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	artwork.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	artwork.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var frame := TownUiTheme.surface("slate") if panel_id == MINIMAP_PANEL_ID else TownUiTheme.wood_panel()
 	artwork.draw.connect(func() -> void:
-		TownUiTheme.draw_industrial_frame(artwork, Rect2(Vector2.ZERO, artwork.size))
+		artwork.draw_style_box(frame, Rect2(Vector2.ZERO, artwork.size))
 	)
 	surface.add_child(artwork)
 	var content := MarginContainer.new()
@@ -1523,30 +1732,16 @@ func _panel_surface(surface_name: String, panel_id: String) -> Control:
 	return surface
 
 
-## Separate the fixed bitmap from container sizing. The messages root can align
-## with the detail panel while its 412px artwork remains centered at native size.
+## 延用内容安全区，木框和内衬独立随面板绘制。
 func _apply_fixed_panel(panel: PanelContainer, panel_id: String) -> void:
 	var insets := PanelAssets.insets(panel_id)
-	var spacing := StyleBoxEmpty.new()
+	var spacing := TownUiTheme.wood_panel() if panel_id == MESSAGES_PANEL_ID else TownUiTheme.bottom_panel()
 	spacing.content_margin_left = insets.x
 	spacing.content_margin_top = insets.y
 	spacing.content_margin_right = insets.z
 	spacing.content_margin_bottom = insets.w
 	panel.add_theme_stylebox_override("panel", spacing)
-	panel.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	panel.draw.connect(func() -> void:
-		TownUiTheme.draw_industrial_frame(panel, Rect2(Vector2.ZERO, panel.size))
-	)
-
-
-func _native_texture_style(_file_name: String, fallback: StyleBoxFlat) -> StyleBox:
-	return fallback
-
-
-func _apply_dialog_button(button: Button) -> void:
-	TownUiTheme.apply_button_theme(button)
-	button.custom_minimum_size = PanelAssets.size(ACTION_PANEL_ID)
-	_attach_press_feedback(button)
+	panel.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 func _apply_native_button_art(button: Button, _file_name: String, source_size: Vector2) -> void:
@@ -1567,8 +1762,19 @@ func _attach_press_feedback(button: Button) -> void:
 
 
 func _set_button_pressed(button: Button, is_pressed: bool) -> void:
-	# Fixed atlas geometry must not move or resize during feedback.
-	button.modulate = Color(0.72, 0.72, 0.68, 1.0) if is_pressed else Color.WHITE
+	# 只改变亮度，保持 HUD 命中框和 F10 缩放不动。移出按钮时不重复触发回弹。
+	if not is_pressed and not button.get_meta("press_active", false):
+		return
+	button.set_meta("press_active", is_pressed)
+	if button.has_meta("press_tween"):
+		button.get_meta("press_tween").kill()
+	var feedback := button.create_tween().set_ignore_time_scale()
+	button.set_meta("press_tween", feedback)
+	if is_pressed:
+		feedback.tween_property(button, "modulate", Color(0.78, 0.76, 0.72), 0.04)
+	else:
+		feedback.tween_property(button, "modulate", Color(1.12, 1.08, 1.02), 0.08)
+		feedback.tween_property(button, "modulate", Color.WHITE, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _resource_icon(resource: String) -> Texture2D:

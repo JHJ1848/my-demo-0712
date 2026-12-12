@@ -21,6 +21,10 @@ static var _is_left_pressed := false
 
 
 static func setup_custom_cursors() -> void:
+	if _is_initialized:
+		_apply_current_cursors()
+		return
+
 	_scaled_default_texture = _scale_texture(RAW_DEFAULT_TEXTURE)
 	_scaled_click_texture = _scale_texture(RAW_CLICK_TEXTURE)
 	_scaled_grab_texture = _scale_texture(RAW_GRAB_TEXTURE)
@@ -33,8 +37,21 @@ static func setup_custom_cursors() -> void:
 	# 原为 (29, 30)，缩放后约为 (20, 21)，要求以右下角为中心，所以设为 (14, 14)
 	_grab_hotspot = Vector2(14.0, 14.0)
 	
+	# 首页、加载页和小镇共用光标，只在根窗口退出时释放，避免晚于渲染服务销毁。
+	var tree := Engine.get_main_loop() as SceneTree
+	tree.root.tree_exiting.connect(_release_custom_cursors, CONNECT_ONE_SHOT)
 	_is_initialized = true
 	_apply_current_cursors()
+
+
+static func _release_custom_cursors() -> void:
+	for shape in [Input.CURSOR_ARROW, Input.CURSOR_POINTING_HAND, Input.CURSOR_DRAG, Input.CURSOR_CAN_DROP, Input.CURSOR_MOVE]:
+		Input.set_custom_mouse_cursor(null, shape)
+	_scaled_default_texture = null
+	_scaled_click_texture = null
+	_scaled_grab_texture = null
+	_is_initialized = false
+	_is_left_pressed = false
 
 
 static func _scale_texture(raw: Texture2D) -> ImageTexture:

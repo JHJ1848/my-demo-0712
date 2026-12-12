@@ -11,6 +11,9 @@ var _value_label: Label
 
 
 func _ready() -> void:
+	show_percentage = false
+	add_theme_stylebox_override("background", TownUiTheme.surface("slot"))
+	add_theme_stylebox_override("fill", TownUiTheme.surface("blue"))
 	_build_label()
 	_refresh_label()
 

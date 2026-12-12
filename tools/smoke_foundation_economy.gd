@@ -20,7 +20,8 @@ func _initialize() -> void:
 
 func _check_catalog_and_unlocks() -> void:
 	var economy := Economy.new()
-	_expect(economy.get_catalog().size() == 14 and Economy.FOUNDATION_BUILDING_INDICES == [0, 13, 10], "目录追加到 13，开放顺序固定")
+	# 适配独立货仓新规：索引 5（warehouse）加入基础开放建造目录。
+	_expect(economy.get_catalog().size() == 18 and Economy.FOUNDATION_BUILDING_INDICES == [0, 5, 13, 10, 1, 17, 2, 14, 16, 15], "目录追加到 17，开放顺序固定（含独立货仓索引 5）")
 	_expect(economy.get_catalog_entry(0)["id"] == "residence"
 		and economy.get_catalog_entry(10)["id"] == "underground_mine"
 		and economy.get_catalog_entry(12)["id"] == "task_square"
@@ -39,7 +40,7 @@ func _check_catalog_and_unlocks() -> void:
 	_expect(not economy.is_building_unlocked(13) and not economy.is_building_unlocked(10), "高镇等级不能替代首次完工")
 	economy.claim_first_build_exp(0)
 	_expect(not economy.is_building_unlocked(13), "单独领取经验不能替代完工")
-	_expect(not economy.is_building_unlocked(1), "历史建筑隐藏新建入口")
+	_expect(not economy.is_building_unlocked(1), "农场仍需先完成加工厂")
 	_expect(economy.place_building(1, 0)["ok"], "零资源仍可登记居民房工地")
 	_expect(not economy.is_building_unlocked(13), "放置未完工住房不会解锁加工厂")
 	_finish_site(economy, 1)
@@ -60,10 +61,10 @@ func _check_catalog_and_unlocks() -> void:
 	_expect(not early.upgrade_building(1)["ok"], "住房完工前不可升级")
 	_finish_site(early, 1)
 	_expect(early.upgrade_building(1)["ok"] and early.get_building_snapshot(1)["level"] == 1, "缺木材时可登记升级等待运料")
-	_expect(early.get_building_snapshot(1)["upgrade_cost"] == {"wood": 40}, "住房首次升级成本 40 木")
-	_supply(early, 1, {"wood": 40})
+	_expect(early.get_building_snapshot(1)["upgrade_cost"] == {"wood": 20, "plank": 5}, "住房首次升级成本 20 木 5 板")
+	_supply(early, 1, {"wood": 20, "plank": 5})
 	_expect(early.get_building_snapshot(1)["level"] == 2
-		and early.get_snapshot()["wood"] == 0 and early.get_town_snapshot()["town_level"] == 1, "镇 1 级即可用 40 木升级住房")
+		and early.get_snapshot()["wood"] == 0 and early.get_town_snapshot()["town_level"] == 1, "镇 1 级即可用 20 木 5 板升级住房")
 	early.free()
 
 
@@ -72,6 +73,8 @@ func _check_sawmill() -> void:
 	economy.place_building(1, 0)
 	_finish_site(economy, 1)
 	economy.place_building(2, 13)
+	# 按独立货仓新规，生产厂房物理产物必须存入独立货仓，先登记一座已完工仓库（索引 5）。
+	economy.register_building(3, Economy.WAREHOUSE_INDEX)
 	economy.refund({"wood": 5})
 	economy.set_assigned_workers(2, 1, 1)
 	var before := economy.get_total_stock()
@@ -104,7 +107,7 @@ func _check_sawmill() -> void:
 	_expect(restored.get_total_stock()["wood"] == 0 and restored.get_total_stock()["plank"] == 3, "读档后复工只结算当前周期")
 	restored.add_town_exp(2000)
 	_expect(restored.upgrade_building(2)["ok"], "加工厂可沿既有等级体系升级")
-	_supply(restored, 2, {"wood": 20, "stone": 10})
+	_supply(restored, 2, {"wood": 20, "plank": 5})
 	_supply(restored, 2, {"wood": 4})
 	restored.run_production_tick()
 	_expect(restored.get_total_stock()["wood"] == 0 and restored.get_total_stock()["plank"] == 5, "升级加工厂用 4 木产 2 板保持比例")
@@ -114,8 +117,9 @@ func _check_sawmill() -> void:
 
 func _check_mining() -> void:
 	var economy := Economy.new()
-	# 恢复和系统注册不消费新建解锁，保持历史建筑可运行。
+	# 恢复和系统注册不消费新建解锁，保持历史建筑可运行；同时登记独立货仓承接矿产产出。
 	_expect(economy.register_building(1, 10)["ok"], "可登记历史矿井")
+	economy.register_building(2, Economy.WAREHOUSE_INDEX)
 	_expect(economy.get_building_snapshot(1)["selected_production_id"] == "stone_mining", "新矿井默认采石")
 	_expect(economy.get_production_options(1).size() == 3, "矿井仅有三种配方")
 	economy.set_assigned_workers(1, 1, 1)
@@ -149,11 +153,14 @@ func _check_legacy_import() -> void:
 	_expect(economy.get_snapshot()["plank"] == 0 and economy.export_state()["buildings"].size() == 4, "新资源补零且建筑不丢失")
 	_expect(economy.export_state()["buildings"]["2"]["selected_production_id"] == "stone_mining", "旧铜矿选择显式迁移并导出")
 	_expect(economy.get_building_snapshot(2)["level"] == 3
-		and economy.get_production_options(2)[0]["output_per_second"] == {"stone": 2}, "旧矿井保留等级，配方每周期固定产 2 个")
+		and economy.get_production_options(2)[0]["output_per_second"] == {"stone": 6}, "旧三级矿井按等级每周期产 6 个")
 	_expect(economy.is_building_unlocked(13) and not economy.is_building_unlocked(10), "旧完工住房可解锁，旧在建加工厂不解锁")
+	# 保留旧档 4 座建筑导入断言，生产前按独立货仓新规建好一座仓库承接物理产物（走正式完工流程保证往返存档一致）。
+	economy.place_building(5, Economy.WAREHOUSE_INDEX)
+	_finish_site(economy, 5)
 	economy.run_production_tick()
-	_expect(economy.get_total_stock()["stone"] == 19 and economy.get_total_stock()["crop"] == 2
-		and economy.get_snapshot()["copper_ore"] == 5, "迁移矿井与隐藏旧农场仍可正常生产")
+	_expect(economy.get_total_stock()["stone"] == 23 and economy.get_total_stock()["crop"] == 2
+		and economy.get_snapshot()["copper_ore"] == 5, "迁移矿井与旧农场仍可正常生产")
 	_finish_site(economy, 4)
 	_expect(economy.is_building_unlocked(10), "旧在建加工厂完工后解锁矿井")
 	var round_trip := Economy.new()

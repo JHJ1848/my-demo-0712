@@ -3,6 +3,7 @@ extends SceneTree
 ## 信息层状态框统一锚点烟测：
 ## 建造进度条 / 状态图标 / 资源面板的底边都必须停在建筑可见顶边上方 GAP 处。
 const AnimSprite = preload("res://src/world/animated_building_sprite.gd")
+const Metrics = preload("res://src/world/texture_metrics_cache.gd")
 const Plate = preload("res://src/world/worksite_status_plate.gd")
 const BUILDING_TEXTURE = preload("res://assets/processed/main/building/building_anim.png")
 
@@ -56,13 +57,15 @@ func _init() -> void:
 	if not is_equal_approx(panel_bottom, expected_top - EXPECTED_GAP):
 		errors.append("selected panel bottom mismatch: %s vs %s" % [panel_bottom, expected_top - EXPECTED_GAP])
 
-	# 4) 静态建筑精灵（_add_item 的 offset 形式）也走同一公式。
+	# 4) 静态建筑精灵（_add_item 的 offset 形式）复用 TextureMetricsCache 扣除顶部透明留白。
 	var static_sprite := Sprite2D.new()
 	static_sprite.texture = BUILDING_TEXTURE
 	static_sprite.offset = Vector2(0.0, -BUILDING_TEXTURE.get_height() * 0.5 + 12.0)
-	var static_top := static_sprite.offset.y - BUILDING_TEXTURE.get_height() * 0.5
+	var static_rects := Metrics.get_frame_used_rects(static_sprite.texture, 1, 1)
+	var static_used_top := float(static_rects[0].position.y) if not static_rects.is_empty() and static_rects[0].size.y > 0 else 0.0
+	var static_top := static_sprite.offset.y - BUILDING_TEXTURE.get_height() * 0.5 + static_used_top
 	if not is_equal_approx(AnimSprite.visible_top_local_y(static_sprite), static_top):
-		errors.append("static sprite top mismatch")
+		errors.append("static sprite top mismatch: %s vs %s" % [AnimSprite.visible_top_local_y(static_sprite), static_top])
 
 	static_sprite.free()
 	plate.free()

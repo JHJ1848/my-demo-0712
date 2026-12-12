@@ -40,6 +40,7 @@ func _run() -> void:
 	_expect(exp(scheduler.candidate_log_weight(job, "gather")) < weight, "fractional scarcity inside the same displayed band affects the draw")
 	Options.reset_defaults()
 	_check_runtime_jobs()
+	_check_batch_observation()
 	_check_resource_entrances()
 	_world.free()
 	print("smoke_weighted_dispatch: %d failure(s)" % _failures)
@@ -47,7 +48,7 @@ func _run() -> void:
 
 
 func _check_runtime_jobs() -> void:
-	_setup("wood", 24)
+	_setup("wood", 24, Vector2i(2, 2))
 	_manager.set_dispatch_seed(401)
 	_economy.register_building(40, 10)
 	_manager.add_worksite(40, Vector2i(0, 4), 1)
@@ -66,7 +67,7 @@ func _check_runtime_jobs() -> void:
 	var jobs: Array = _manager._collect_jobs()
 	var kinds := {}
 	for raw in jobs:
-		var job: Dictionary = _manager._eligible_job("worker-0", raw)
+		var job: Dictionary = _manager._observe_job_candidate("worker-0", raw)
 		if not job.is_empty():
 			kinds[job.kind] = true
 	_expect(kinds.size() == 4, "actual worker sees gathering, ready processing, construction and shipping together")
@@ -90,7 +91,54 @@ func _check_runtime_jobs() -> void:
 	for direction in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 		_grid.place(Vector2i(20, 0) + direction, Vector2i.ONE)
 	var blocked := {"id": "blocked", "kind": "gather", "node": "blocked", "entry": Vector2i(20, 0), "remaining": 8, "output_resource": "wood"}
-	_expect(_manager._eligible_job("worker-0", blocked).is_empty(), "disconnected target never enters the lottery")
+	_expect(_manager._observe_job_candidate("worker-0", blocked).is_empty(), "disconnected target never enters the lottery")
+
+
+func _check_batch_observation() -> void:
+	_setup("stone", 0)
+	_economy.register_building(79, 10)
+	_economy.set_logistics_cell(79, Vector2i(6, 0))
+	_economy.set_assigned_workers(79, 1, 1)
+	for i in 11:
+		_economy.run_production_tick()
+	for id in ["a", "b"]:
+		_add_worker(id, SQUARE, SQUARE)
+	# 同轮第一人占 20，第二人必须立刻观察剩余 2 件，不能沿用整批资格。
+	var job_id := "79/0/stone"
+	_manager._run_task_scheduler()
+	_expect(_manager.export_worker_logistics("a").get("amount") == 20 and _manager.export_worker_logistics("b").is_empty(), "first carrier reserves twenty before the next draw")
+	_expect(_manager._batch_waits.get(job_id) == {"amount": 2, "delay": 8.0, "ready_at": 8.0}, "the second draw starts the tail timer in the same round")
+	_manager._workers.b.dragging = true
+	_manager._elapsed = 7.0
+	_economy.run_production_tick()
+	var offer: Dictionary = _economy.get_logistics_jobs()[0]
+	var original := offer.duplicate(true)
+	var waits: Dictionary = _manager._batch_waits.duplicate(true)
+	_expect(_manager._haul_remainder(offer).amount == 4 and _manager._haul_remainder(offer, "a").amount == 20, "remaining supply excludes the current carrier only on request")
+	_expect(offer == original and _manager._batch_waits == waits, "querying changed supply leaves both the offer and the old deadline untouched")
+	_manager._run_task_scheduler()
+	_expect(_manager.export_worker_logistics("a").get("amount") == 20 and _manager._batch_waits.get(job_id) == {"amount": 4, "delay": 8.0, "ready_at": 15.0}, "changed tail restarts while nobody is free and the current claim excludes itself")
+	_manager._workers.b.dragging = false
+	_manager._elapsed = 14.999
+	_manager._run_task_scheduler()
+	_expect(_manager.export_worker_logistics("b").is_empty(), "the previous deadline cannot release a changed tail early")
+	_manager._elapsed = 15.0
+	_manager._run_task_scheduler()
+	_expect(_manager.export_worker_logistics("b").get("amount") == 4 and _manager._batch_waits.is_empty(), "exactly eight seconds release the tail and clear its timer")
+
+	_setup("wood", 0)
+	_economy.register_building(41, 13)
+	_economy.set_logistics_cell(41, Vector2i(0, -5))
+	_economy.refund({"wood": 12})
+	_add_worker("a", SQUARE, SQUARE)
+	_manager._run_task_scheduler()
+	_manager._elapsed = 0.999
+	_manager._run_task_scheduler()
+	_expect(_manager.export_worker_logistics("a").is_empty(), "partial plaza load waits the full second")
+	_manager._elapsed = 1.25
+	_manager._run_task_scheduler(0.5)
+	var loading: Dictionary = _manager.export_worker_logistics("a")
+	_expect(loading.get("amount") == 12 and loading.get("loading_elapsed") == 0.25, "a long frame credits loading only after the one-second deadline")
 
 
 func _first_hauler() -> String:

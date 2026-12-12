@@ -49,7 +49,9 @@ const DROP_TARGET_GROUP := &"ui_layout_drop_target"
 var _roots: Dictionary = {}
 var _root_order: Array[String] = []
 var _defaults: Dictionary = {}
+var _custom_transforms: Dictionary = {}
 
+# 持久化索引保留隐藏子控件，保存、恢复和历史快照都需要它们。
 var _children: Dictionary = {}
 var _child_order: Array[String] = []
 var _child_defaults: Dictionary = {}
@@ -216,6 +218,11 @@ func set_editing_mode(enabled: bool) -> void:
 		_selected_child_id = ""
 		_selected_ids.clear()
 		_sync_component_tree_selection()
+		# 退出时鼠标可能仍按住，重新进入后不能继续或提交旧框选。
+		_marquee_active = false
+		_marquee_start = Vector2.ZERO
+		_marquee_rect = Rect2()
+		_marquee_additive = false
 		_moving = false
 		_resize_corner = Vector2.ZERO
 		_transaction_snapshot = {}
@@ -617,7 +624,7 @@ func select_root(component_name: String) -> void:
 
 
 func select_scanned_child(child_id: String) -> void:
-	_set_single_selection(child_id if _children.has(child_id) else "")
+	_set_single_selection(child_id if child_id in get_scanned_child_ids() else "")
 
 
 func get_selected_child_id() -> String:
@@ -629,7 +636,13 @@ func get_registered_names() -> Array[String]:
 
 
 func get_scanned_child_ids() -> Array[String]:
-	return _child_order.duplicate()
+	_refresh_rebuilt_children()
+	# 扫描已排除 Container。查询时再判断整条父链，显隐切换无需重建默认值。
+	var visible_ids: Array[String] = []
+	for child_id in _child_order:
+		if _children[child_id].is_visible_in_tree():
+			visible_ids.append(child_id)
+	return visible_ids
 
 
 func get_visible_selection_outline_ids() -> Array[String]:
@@ -1030,6 +1043,7 @@ func delete_saved_layout() -> bool:
 func reset_to_defaults() -> void:
 	var before := get_layout_snapshot()
 	_saved_components = {}
+	_custom_transforms.clear()
 	_restore_original_child_parents()
 	_scan_editable_children()
 
@@ -1038,8 +1052,8 @@ func reset_to_defaults() -> void:
 		if not control or not _defaults.has(component_name):
 			continue
 		var defaults := _defaults[component_name] as Dictionary
-		control.global_position = defaults.get("position", control.global_position)
 		control.scale = Vector2.ONE * float(defaults.get("scale", 1.0))
+		control.global_position = defaults.get("position", control.global_position)
 		control.visible = bool(defaults.get("visible", true))
 		_clamp_control(control)
 
@@ -1113,6 +1127,7 @@ func expire_save_feedback_for_testing() -> void:
 
 
 func get_layout_snapshot() -> Dictionary:
+	_refresh_rebuilt_children()
 	var components := {}
 	for component_name in _root_order:
 		var control := _roots.get(component_name) as Control
@@ -1124,9 +1139,13 @@ func get_layout_snapshot() -> Dictionary:
 				var child := _children.get(child_id) as Control
 				if child:
 					children[_child_storage_key(component_name, child_id)] = _child_state(child)
+		var pos := control.global_position
+		if control is InspectionPanel:
+			pos = control.layout_position()
 		components[component_name] = {
-			"position": [control.global_position.x, control.global_position.y],
+			"position": [pos.x, pos.y],
 			"scale": control.scale.x,
+			"custom_transform": _differs_from_default(component_name, pos, control.scale.x),
 			"visible": control.visible,
 			"children": children,
 		}
@@ -1155,16 +1174,61 @@ func _apply_saved_component(component_name: String, control: Control) -> void:
 	if not _saved_components.has(component_name):
 		return
 	var saved := _saved_components[component_name] as Dictionary
-	# 必须先应用 scale 再应用 position：中心 pivot 下 global_position(origin) 依赖当前
-	# 缩放，先设位置后改缩放会让矩形按 pivot×Δscale 偏移。
-	control.scale = Vector2.ONE * clampf(float(saved.get("scale", 1.0)), MIN_SCALE, MAX_SCALE)
+	var defaults := _defaults[component_name] as Dictionary
+	var pos: Vector2 = defaults.position
+	var factor := clampf(float(saved.get("scale", 1.0)), MIN_SCALE, MAX_SCALE)
 	var saved_position := saved.get("position", []) as Array
 	if saved_position.size() >= 2:
-		control.global_position = Vector2(float(saved_position[0]), float(saved_position[1]))
+		pos = Vector2(float(saved_position[0]), float(saved_position[1]))
+	# 旧布局没有标记，保留与当前默认值不同的位置和缩放。
+	if saved.get("custom_transform", _differs_from_default(component_name, pos, factor)):
+		_custom_transforms[component_name] = {"position": pos, "scale": factor}
+	else:
+		_custom_transforms.erase(component_name)
+	_apply_root_transform(control, _custom_transforms.get(component_name, defaults))
 	control.visible = bool(saved.get("visible", true))
 
 
+func _differs_from_default(key: String, pos: Vector2, factor: float) -> bool:
+	var base := _defaults[key] as Dictionary
+	return pos.distance_to(base.position) > 0.5 or not is_equal_approx(factor, base.scale)
+
+
+func _apply_root_transform(control: Control, state: Dictionary) -> void:
+	control.scale = Vector2.ONE * float(state.scale)
+	control.global_position = state.position
+	_clamp_control(control)
+
+
+## HUD 已按新画布完成默认排版。只重放玩家改过的根节点，缩窄时临时夹紧，不覆盖原坐标。
+func adopt_resized_defaults() -> void:
+	for key in _root_order:
+		var control := _roots[key] as Control
+		_defaults[key].position = control.global_position
+		_defaults[key].scale = control.scale.x
+		if _custom_transforms.has(key):
+			_apply_root_transform(control, _custom_transforms[key])
+
+
+func has_custom_transform(key: String) -> bool:
+	return _custom_transforms.has(key)
+
+
+## 切换建造页后，查询和快照都可能早于下次进入 F10。
+func _refresh_rebuilt_children() -> void:
+	for child in _children.values():
+		if not is_instance_valid(child):
+			_scan_editable_children()
+			return
+
+
 func _scan_editable_children() -> void:
+	# 路径会被新卡片复用。只清除已释放实例的成对记录，保留仍存活控件换父级前的默认值。
+	for child_id in _original_parents.keys():
+		var released_child := _children.has(child_id) and not is_instance_valid(_children[child_id])
+		if released_child or not is_instance_valid(_original_parents[child_id]):
+			_original_parents.erase(child_id)
+			_child_defaults.erase(child_id)
 	_children.clear()
 	_child_order.clear()
 	_child_ids_by_control.clear()
@@ -1240,8 +1304,8 @@ func _child_state(control: Control) -> Dictionary:
 	var child_id := String(_child_ids_by_control.get(control.get_instance_id(), ""))
 	if _detached_container_textures.has(child_id):
 		state["detached_from_container"] = true
-	var original_parent := _original_parents.get(child_id) as Node
-	if not child_id.is_empty() and original_parent and control.get_parent() != original_parent:
+	var original_parent: Variant = _original_parents.get(child_id)
+	if is_instance_valid(original_parent) and control.get_parent() != original_parent:
 		var parent_id := String(
 			_child_ids_by_control.get(control.get_parent().get_instance_id(), "")
 		)
@@ -1301,7 +1365,7 @@ func _apply_child_state(control: Control, state: Dictionary) -> void:
 func _restore_original_child_parents() -> void:
 	for child_id in _detached_container_textures:
 		var detached := _detached_container_textures.get(child_id) as TextureRect
-		var original := _original_parents.get(child_id) as Node
+		var original: Variant = _original_parents.get(child_id)
 		if detached and is_instance_valid(original) and detached.get_parent() != original:
 			_preserve_global_scale_reparent(detached, original)
 		var original_z := _detached_container_z.get(child_id, {}) as Dictionary
@@ -1311,10 +1375,10 @@ func _restore_original_child_parents() -> void:
 	_logical_child_parents.clear()
 	_detached_container_z.clear()
 	for child_id in _original_parents:
-		var child := _children.get(child_id) as Control
-		var original_parent := _original_parents.get(child_id) as Node
-		if child and is_instance_valid(original_parent) and child.get_parent() != original_parent:
-			_preserve_global_scale_reparent(child, original_parent as Node)
+		var child: Variant = _children.get(child_id)
+		var original_parent: Variant = _original_parents[child_id]
+		if is_instance_valid(child) and is_instance_valid(original_parent) and child.get_parent() != original_parent:
+			_preserve_global_scale_reparent(child, original_parent)
 
 
 func _detach_container_texture(control: TextureRect) -> void:
@@ -1386,6 +1450,15 @@ func _commit_snapshot(before: Dictionary) -> bool:
 	var after := get_layout_snapshot()
 	if before == after:
 		return false
+	for key in after.components:
+		var state: Dictionary = after.components[key]
+		var prior: Dictionary = before.components.get(key, {})
+		if prior.get("position") == state.position and prior.get("scale") == state.scale:
+			continue
+		if state.custom_transform:
+			_custom_transforms[key] = {"position": Vector2(state.position[0], state.position[1]), "scale": state.scale}
+		else:
+			_custom_transforms.erase(key)
 	_push_history(_undo_stack, before)
 	_redo_stack.clear()
 	_dirty = true
@@ -2256,26 +2329,16 @@ func _refresh_component_tree() -> void:
 	_component_tree_items.clear()
 	var hidden_root := _component_tree.create_item()
 	var visible_texture_items: Dictionary = {}
-	for child_id in _child_order:
-		var control := _children.get(child_id) as Control
-		if _is_directory_texture(control):
-			visible_texture_items[child_id] = true
-	for child_id in _child_order:
-		if not visible_texture_items.has(child_id):
-			continue
-		var control := _children.get(child_id) as TextureRect
+	for child_id in get_scanned_child_ids():
+		var control := _children[child_id] as Control
+		if control is TextureRect and not _is_editor_locked(control):
+			visible_texture_items[child_id] = control
+	for child_id in visible_texture_items:
+		var control := visible_texture_items[child_id] as TextureRect
 		var parent_item := _directory_parent_item_for(control, visible_texture_items, hidden_root)
 		var item := _component_tree.create_item(parent_item)
 		_setup_texture_tree_item(item, control, child_id)
 	_sync_component_tree_selection()
-
-
-func _is_directory_texture(control: Control) -> bool:
-	return (
-		control is TextureRect
-		and control.is_visible_in_tree()
-		and not _is_editor_locked(control)
-	)
 
 
 func _directory_parent_item_for(

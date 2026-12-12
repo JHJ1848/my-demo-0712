@@ -1,5 +1,12 @@
 # 矿区场景
 
+## 功能与场景索引
+
+<!-- project-memory:features:start -->
+- [存档持久化](../rule/save-persistence.md) - 注册表、稳定 ID、读档、恢复与原子写入
+- [场景边界](../rule/scenario-boundaries.md) - 主镇、矿区、港口、输入归属
+<!-- project-memory:features:end -->
+
 ## 2026-07-15 最小可运行切片
 
 - 新增 `src/scenarios/mine/mine_scenario.tscn` 与 `mine_scenario.gd`，直接使用已更新的 `assets/mine_scenario/base_map.png`，不改 `main` 或 `project.godot`；可由主会话以临时副本指定该场景运行。

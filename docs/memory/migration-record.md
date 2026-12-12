@@ -25,5 +25,4 @@ No source project files were modified during the review or migration.
 
 ## Follow-up
 
-Use [README.md](README.md) to assign the correct `game-<Chinese module>` topic before
-implementation. The source project remains read-only.
+Use the [topic index](../MEMORY.md) and [dispatch workflow](../rule/development-workflow.md) for current assignments. The source project remains read-only.

@@ -56,6 +56,26 @@ func _supply(id: int) -> void:
 		main.deliver_construction_material(id, cargo)
 
 
+func _check_door_arrival(site: int, worker_id: String, outside: Vector2i, inside: Vector2i) -> void:
+	var manager = main._worker_manager
+	# 物流停在门外，员工沿真实路线跨过门槛后才有门内驻留点。
+	_check(manager.begin_drag(worker_id) and manager.end_drag(worker_id, outside).ok, "worker can stand outside site %d" % site)
+	var job: Dictionary = manager._process_job(site, main._economy.get_building_snapshot(site))
+	var candidate: Dictionary = manager._observe_job_candidate(worker_id, job)
+	_check(candidate.get("entry") == inside, "worksite targets first inside cell at site %d" % site)
+	if candidate.is_empty():
+		return
+	manager._start_job(worker_id, candidate)
+	var worker: Dictionary = manager._workers[worker_id]
+	_check(worker.route == [outside, inside] and manager._get_work_visual_spot(worker_id, worker).is_empty(), "no work spot before crossing site %d threshold" % site)
+	# 以正常步速走完一格，两次过门合计短于 0.5 秒的下一轮派工。
+	manager._process(0.24)
+	var spot: Dictionary = manager._get_work_visual_spot(worker_id, worker)
+	var center: Vector2 = main.grid.cell_to_world_center(inside)
+	_check(worker.get("work_exit") == outside and worker.sprite.position == center and spot.get("position") == center, "worker stays at the oriented door after arrival at site %d" % site)
+	_check(main._economy.get_building_snapshot(site).present_workers == 1, "arrival counts as on-site staffing at site %d" % site)
+
+
 func _run() -> void:
 	node_added.connect(Fixture.silence_fixture_music)
 	root.size = Vector2i(1980, 1080)
@@ -95,7 +115,7 @@ func _run() -> void:
 	_check(not arrow.visible and main._placed_buildings[house].flip_h and main._economy.get_logistics_cell(house) == first, "mirrored house uses its entrance and clears arrow")
 	_check(main._worker_manager._logistics_entry(house, Vector2i.ZERO) == first, "builders target the same door")
 	_supply(house)
-	main.advance_building_construction(house, 1.0)
+	main.advance_building_construction(house, 6.0)
 	main._begin_selected_building_move()
 	_key(KEY_H)
 	_key(KEY_Q)
@@ -112,7 +132,7 @@ func _run() -> void:
 	_check(main._worker_manager._haul_entry({"destination": house, "destination_cell": first}, "destination", Vector2i.ZERO, origin) == second, "existing order follows rotated entrance")
 	main._begin_selected_building_move()
 	_key(KEY_H)
-	main.advance_building_construction(house, 4.0)
+	main.advance_building_construction(house, 18.0)
 	_check(not main.preview.flip_h and main._placed_buildings[house].flip_h, "completion during drag preserves pending mirror separately")
 	_place(origin)
 	_check(not main._placed_buildings[house].flip_h and main._placed_buildings[house].texture.resource_path.ends_with("-r180.png"), "committed house retains rear view")
@@ -120,16 +140,19 @@ func _run() -> void:
 	var chimney = home.get_node("BuildingActivity")._stacks[0]
 	var uv: Vector2 = (chimney.position - home.get_rect().position) / home.get_rect().size
 	_check(chimney.color_ramp.sample(.17).a > .6 and chimney.color_ramp.sample(1).a == 0, "smoke fades out before recycling")
-	_check(chimney.emitting and uv.is_equal_approx(Vector2(.361,.047)), "completed rear house emits at its chimney")
+	_check(chimney.emitting and uv.is_equal_approx(Vector2(174.6, 78.5) / 320.0), "completed rear house emits at its chimney")
 	main._select_building(13)
 	_key(KEY_R)
 	var mill := _place(Vector2i(-17, -13))
 	_supply(mill)
-	main.advance_building_construction(mill, 4.0)
+	main.advance_building_construction(mill, 36.0)
 	var factory = main._placed_buildings[mill]
 	var saw = factory.get_node("BuildingActivity")
 	var plate = main.get_worksite_status_plate(mill)
-	main._economy.set_assigned_workers(mill, 1, 1)
+	var mill_door := Vector2i(-15, -8)
+	_check(main._worker_manager._worksites[mill].entry_cell == mill_door and main._economy.get_logistics_cell(mill) == mill_door, "completed mill uses left-front entrance")
+	var workers: Array = main._worker_manager.get_worker_ids()
+	_check_door_arrival(mill, workers[0], mill_door, mill_door + Vector2i.UP)
 	plate.refresh()
 	_check(not saw._motion.visible and not saw._stacks[0].emitting, "staffed mill waits for local wood")
 	main._economy.register_carried_goods("wood", 2)
@@ -141,13 +164,6 @@ func _run() -> void:
 	main._economy.run_production_tick()
 	plate.refresh()
 	_check(not saw._motion.visible and not saw._stacks[0].emitting and factory.self_modulate.a == 1, "last input consumed restores still and stops emission")
-	var mill_door := Vector2i(-15, -8)
-	_check(main._worker_manager._worksites[mill].entry_cell == mill_door and main._economy.get_logistics_cell(mill) == mill_door, "completed mill uses left-front entrance")
-	var worker_id: String = main._worker_manager.get_worker_ids()[0]
-	var worker: Dictionary = main._worker_manager._workers[worker_id].duplicate()
-	worker.merge({"task_state":"worksite", "worksite_id":mill, "cell":mill_door, "worksite_standing_cell":mill_door}, true)
-	var spot: Dictionary = main._worker_manager._get_work_visual_spot(worker_id, worker)
-	_check(spot.position == main.grid.cell_to_world_center(mill_door), "worker stays at the oriented door after arrival")
 	main._select_building(0)
 	var neighbor := _place(mill_door)
 	_check(main._worker_manager._worksites[mill].entry_cell != mill_door and main._worker_manager._worksites[mill].entry_cell == main._economy.get_logistics_cell(mill), "blocked front automatically uses the nearest available edge")
@@ -162,7 +178,9 @@ func _run() -> void:
 	main._select_building_production("iron_mining")
 	var sprite: Sprite2D = main._placed_buildings[mine]
 	var hoist = sprite.get_node("BuildingActivity")
-	main._economy.set_assigned_workers(mine, 1, 1)
+	var mine_door := Vector2i(19, 13)
+	_check(main._economy.get_logistics_cell(mine) == mine_door, "mirrored mine uses right-front entrance")
+	_check_door_arrival(mine, workers[1], mine_door, mine_door + Vector2i.LEFT)
 	main.get_worksite_status_plate(mine).refresh()
 	hoist._process(.4)
 	_check(hoist._motion.visible and hoist._motion.frame > 0 and hoist._motion.flip_h, "staffed mine winds mirrored hoist")
@@ -219,7 +237,7 @@ func _run() -> void:
 	_key(KEY_R)
 	_place(Vector2i(22, 11))
 	_check(sprite.texture.resource_path.ends_with("coal-mine-r90.png"), "turning back reveals coal after reload")
-	for index in [2, 3, 4, 8, 9]:
+	for index in [3, 4, 8, 9]:
 		var legacy := Sprite2D.new()
 		root.add_child(legacy)
 		legacy.texture = main._oriented_texture(main._building_asset_path(index), 0)

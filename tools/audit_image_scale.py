@@ -116,6 +116,22 @@ CODE_DERIVATIONS: Dict[str, Tuple[List[int], str, str]] = {
         "src/ui/ui_theme.gd:22",
         "头像框标准设计尺寸 48x48",
     ),
+    # 全屏启动首页背景与加载转场静态图（按 1920x1080 1:1 渲染）
+    "assets/ui/processed/loading-carpenter-still.png": (
+        [1920, 1080],
+        "assets/processed/manifest.json",
+        "女木匠加载转场同构图静态图 (1920x1080)",
+    ),
+    "assets/ui/processed/loading-miner-still.png": (
+        [1920, 1080],
+        "assets/processed/manifest.json",
+        "男矿工加载转场静态图 (1920x1080)",
+    ),
+    "assets/ui/processed/title-screen-bg.png": (
+        [1920, 1080],
+        "assets/processed/manifest.json",
+        "开拓者小镇启动首页主视觉背景图 (1920x1080)",
+    ),
     # 系统光标
     "assets/ui/cursor_default.png": (
         [32, 32],
@@ -251,14 +267,14 @@ def audit_single_image(
     src_w, src_h = im.size
 
     # 母图源库与备份目录免审（仅作母图归档保护，不属于运行时发布库）
-    if rel_path.startswith("assets/source/") or "backup_" in rel_path:
+    if rel_path.startswith("assets/source/") or rel_path.startswith("assets/ui/source/") or "backup_" in rel_path:
         return {
             "path": rel_path,
             "src_size": [src_w, src_h],
             "display_px": [src_w, src_h],
             "scale": 1.0,
             "tier": "OK(母图)",
-            "ref": "母图源库免审归档 (assets/source/ 或备份目录)",
+            "ref": "母图源库免审归档 (assets/source/、assets/ui/source/ 或备份目录)",
             "layer": "源图库",
         }
 

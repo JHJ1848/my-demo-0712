@@ -2,6 +2,7 @@ class_name WorkerRecruitmentDialog
 extends Control
 
 const TownUiTheme = preload("res://src/ui/ui_theme.gd")
+const PanelAssets = preload("res://src/ui/panel_assets.gd")
 const WorkerNamePool = preload("res://src/economy/worker_name_pool.gd")
 
 signal recruitment_requested(candidate_data: Dictionary)
@@ -33,14 +34,7 @@ func _ready() -> void:
 	offset_bottom = DIALOG_SIZE.y * 0.5
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
-	# 暗色半透明背景遮罩
-	var mask := ColorRect.new()
-	mask.color = Color(0, 0, 0, 0.45)
-	mask.set_anchors_preset(Control.PRESET_FULL_RECT)
-	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(mask)
-
-	# 主面板背景框
+	# 羊皮纸自带圆角木框，背后不再叠放等大的方形底色。
 	var backdrop := PanelContainer.new()
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	backdrop.add_theme_stylebox_override("panel", TownUiTheme.wood_panel())
@@ -63,9 +57,9 @@ func _ready() -> void:
 	content.add_child(header)
 
 	var title_label := Label.new()
-	title_label.text = "招聘中心 (工人招聘)"
+	title_label.text = "工人招聘"
 	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	TownUiTheme.apply_label(title_label, TownUiTheme.FONT_TITLE, TownUiTheme.TEXT_TITLE)
+	TownUiTheme.apply_paper_label(title_label, TownUiTheme.FONT_TITLE, TownUiTheme.PAPER_INK)
 	header.add_child(title_label)
 
 	_refresh_button = Button.new()
@@ -76,15 +70,14 @@ func _ready() -> void:
 	header.add_child(_refresh_button)
 
 	_close_button = Button.new()
-	_close_button.text = " ✕ "
-	_close_button.custom_minimum_size = Vector2(32, 28)
-	TownUiTheme.apply_button_theme(_close_button)
+	_close_button.text = "关闭"
+	TownUiTheme.apply_button_theme(_close_button, "blue")
 	_close_button.pressed.connect(close_dialog)
 	header.add_child(_close_button)
 
 	# 状态汇总栏 (工人上限 & 持有金币)
 	_info_label = Label.new()
-	TownUiTheme.apply_label(_info_label, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
+	TownUiTheme.apply_paper_label(_info_label, TownUiTheme.FONT_BODY, TownUiTheme.PAPER_INK)
 	content.add_child(_info_label)
 
 	# 筛选控制栏 (下拉框筛选类别)
@@ -94,7 +87,7 @@ func _ready() -> void:
 
 	var filter_label := Label.new()
 	filter_label.text = "候选人分类筛选:"
-	TownUiTheme.apply_label(filter_label, TownUiTheme.FONT_SMALL, TownUiTheme.TEXT_CARD)
+	TownUiTheme.apply_paper_label(filter_label, TownUiTheme.FONT_SMALL, TownUiTheme.PAPER_INK)
 	filter_box.add_child(filter_label)
 
 	_filter_option = OptionButton.new()
@@ -182,10 +175,12 @@ func _build_candidate_row(candidate: Dictionary) -> PanelContainer:
 	hbox.add_theme_constant_override("separation", TownUiTheme.GAP_LARGE)
 	margin.add_child(hbox)
 
-	# 头像图标
+	# 候选人尚未分配正式头像，使用已登记的招聘图标。
 	var avatar := TextureRect.new()
-	avatar.texture = load("res://assets/processed/ui/components/icon_worker.png") if ResourceLoader.exists("res://assets/processed/ui/components/icon_worker.png") else load("res://assets/ui/processed/icon_resource.png") as Texture2D
-	avatar.custom_minimum_size = Vector2(36, 36)
+	avatar.texture = PanelAssets.townIcon("recruit")
+	avatar.custom_minimum_size = avatar.texture.get_size()
+	avatar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	avatar.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	hbox.add_child(avatar)
@@ -219,7 +214,7 @@ func _build_candidate_row(candidate: Dictionary) -> PanelContainer:
 	var recruit_btn := Button.new()
 	recruit_btn.text = "招聘"
 	recruit_btn.custom_minimum_size = Vector2(72, 32)
-	TownUiTheme.apply_button_theme(recruit_btn)
+	TownUiTheme.apply_button_theme(recruit_btn, "blue")
 
 	var can_afford: bool = _gold_amount >= cost_val
 	var can_add: bool = _current_workers < _max_workers

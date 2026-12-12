@@ -11,6 +11,7 @@
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/ui/drag-start/entity-drag-start.ogg" id="9_entity_drag_start_sfx"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/ui/drag-accepted/entity-drag-accepted.ogg" id="10_entity_drag_accepted_sfx"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/ui/construction/building-commit.ogg" id="11_building_commit_sfx"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ui/selection/worker-select.ogg" id="12_worker_select_sfx"]
 
 [node name="Main" type="Node2D" unique_id=596607358]
 script = ExtResource("1_main")
@@ -54,7 +55,11 @@ script = ExtResource("7_ui_sfx_script")
 
 [node name="EntitySelection" type="AudioStreamPlayer" parent="UiSoundEffects"]
 stream = ExtResource("8_entity_select_sfx")
-volume_db = -20.0
+volume_db = -13.0
+
+[node name="WorkerSelection" type="AudioStreamPlayer" parent="UiSoundEffects"]
+stream = ExtResource("12_worker_select_sfx")
+volume_db = -13.0
 
 [node name="EntityDragStart" type="AudioStreamPlayer" parent="UiSoundEffects"]
 stream = ExtResource("9_entity_drag_start_sfx")

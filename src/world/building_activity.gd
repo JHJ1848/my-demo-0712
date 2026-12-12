@@ -1,12 +1,21 @@
 extends Node2D
 
+const Art = preload("res://src/world/foundation_art.gd")
 const Feedback = preload("res://src/world/map_item_click_feedback.gd")
 
 # 烟口坐标基于整帧左上角。住宅按四张原画标定，加工厂由母模投影导出。
-const HOUSE := [Vector2(.70,.051), Vector2(.485,.17), Vector2(.361,.047), Vector2(.502,.032)]
+const HOUSE := [
+	Vector2(145.3, 17.6) / 320.0, Vector2(212.7, 39.6) / 320.0,
+	Vector2(174.6, 78.5) / 320.0, Vector2(107.3, 56.5) / 320.0,
+]
 const MILL := [Vector2(.4708,.0787), Vector2(.7154,.2052), Vector2(.5292,.3714), Vector2(.2846,.2448)]
+# 四向模型的烟口像素，以 320×320 静帧为基准。
+const MODEL_STACKS := {
+	2: [Vector2(152, 33), Vector2(221, 63), Vector2(168, 103), Vector2(99, 72)],
+	14: [Vector2(165, 30), Vector2(224, 71), Vector2(155, 105), Vector2(96, 65)],
+}
 const STACKS := {
-	2: [Vector2(.694,.035)], 3: [Vector2(.278,.09)],
+	3: [Vector2(.278,.09)],
 	4: [Vector2(.364,.278), Vector2(.496,.228)],
 	8: [Vector2(.668,.21)], 9: [Vector2(.659,.20)],
 }
@@ -46,7 +55,7 @@ static func still(path: String) -> Texture2D:
 
 
 static func attach(sprite: Sprite2D, index: int, turns: int) -> void:
-	if index not in [0, 10, 13] and not STACKS.has(index):
+	if index not in [0, 10, 13] and not STACKS.has(index) and not Art.MODELS.has(index):
 		return
 	var activity = sprite.get_node_or_null("BuildingActivity")
 	if activity == null:
@@ -58,15 +67,15 @@ static func attach(sprite: Sprite2D, index: int, turns: int) -> void:
 
 
 func _align(sprite: Sprite2D, index: int, turns: int) -> void:
-	if index in [10, 13]:
+	if index in [10, 13] or Art.MODELS.has(index):
 		if not _motion:
 			_motion = Sprite2D.new()
 			_motion.name = "Mechanism"
-			_motion.hframes = 8
+			_motion.hframes = 6 if Art.MODELS.has(index) else 8
 			_motion.visible = false
 			add_child(_motion)
 		_motion.texture = load(sprite.texture.resource_path.get_basename() + "-working.png")
-		# 每行八格，矿井升降用两行，加工厂锯切用一行。
+		# 六列模型为四行，旧矿井和加工厂仍沿用八列图集。
 		_motion.vframes = _motion.texture.get_height() / sprite.texture.get_height()
 		_motion.offset = sprite.offset
 		_motion.flip_h = sprite.flip_h
@@ -75,6 +84,8 @@ func _align(sprite: Sprite2D, index: int, turns: int) -> void:
 		mouths = [HOUSE[turns]]
 	elif index == 13:
 		mouths = [MILL[turns]]
+	elif MODEL_STACKS.has(index):
+		mouths = [MODEL_STACKS[index][turns] / 320.0]
 	for i in mouths.size():
 		if i >= _stacks.size():
 			_stacks.append(_make_stack(index == 0))
@@ -108,7 +119,7 @@ func set_running(value: bool) -> void:
 
 
 func _process(delta: float) -> void:
-	_elapsed += delta * 8.0
+	_elapsed += delta * (10.0 if _motion.hframes == 6 else 8.0)
 	var next := floori(_elapsed) % (_motion.hframes * _motion.vframes)
 	if next != _motion.frame:
 		_motion.frame = next

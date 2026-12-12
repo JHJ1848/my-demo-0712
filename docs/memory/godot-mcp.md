@@ -1,4 +1,14 @@
-# Godot MCP Maintenance
+# Godot MCP 维护
+
+## 功能与场景索引
+
+<!-- project-memory:features:start -->
+- [实机验收](../rule/runtime-acceptance.md) - 前台窗口、正式入口、截图与错误日志
+<!-- project-memory:features:end -->
+
+## 引擎参考
+
+本机为 Godot 4.7.1-rc1 mono。API、节点、脚本、导出和渲染问题优先查 `C:/Dev/etc/Godot_v4.7.1-rc1_mono_win64/Godot_Docs`，答复注明文档相对路径。引擎在其父目录。官方文档为独立只读浅克隆，禁止修改、提交或复制进本项目。需要更新时只在该文档目录执行 `git pull`。
 
 ## Scope
 

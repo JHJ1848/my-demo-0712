@@ -1,5 +1,17 @@
 # Game Numbers
 
+## 功能与场景索引
+
+<!-- project-memory:features:start -->
+- [居民自主行为](../rule/emergent-town-simulation.md) - 放置、采集、调度与生产
+<!-- project-memory:features:end -->
+
+## 水利造价与供水（2026-12-12）
+
+- `Economy.waterwork_cost(record)` 供预览和扣款共用。木桥每水格 2 木，石桥每水格 1 木 3 石。水车 20 木 10 石，含两端的水渠每 4 格加 1 石，余数向上取整。控制器对有效方案用 `validate_affordability` 核对广场可用量，施工前调用一次 `charge`。
+- `set_active_waterwheels(count)` 接收已完工且连通的总台数。每模拟秒每台直送广场 1 水，收入在当秒采样前计一次，无搬运。成功读档清零台数，由控制器恢复设施后重设，存量和流量沿用原账本。
+- 隔离无窗口验证 `smoke_waterworks_economy.gd` 29 项、`smoke_foundation_economy.gd` 98 项通过。两台运行三秒比零台多 6 水，农场、厨房产出及搬运任务一致。本机 Godot_Docs 参考 `classes/class_@globalscope.rst`（`ceili`）。
+
 ## 当前资源收支与派工口径（2026-12-02）
 
 全镇资源分别统计实际增加量与实际消耗量。5、10、30 个游戏秒的收支样本用于估算供需，人口单独按住房容量展示。建筑加工读取厂内实物，工人承担入料和成品运输。当前覆盖公式、五格边界、可调权重和结算时序见[资源物流与调度约定](../change/core-building-loop/2026-12-02_资源物流与调度约定.md)。
@@ -96,3 +108,26 @@ demolition refund. Verify snapshots, resource deltas, and event log entries agre
 - `tools/smoke_foundation_economy.gd` 在 RC1 `4.7.1.rc1.mono.official.17e2686e0` 下完成 `73` 项断言，退出码 `0`，覆盖三种配方、全零新局、完工链、旧账本/旧建筑/旧铜矿、存档往返与非法导入原子性、居民房早期升级、木板输入守恒和复工。
 - 独立只读复核发现普通新建接口仍允许任务广场，已去除系统豁免并补测新建拒绝与开局注册成功。新建经济入口严格限定 `[0, 13, 10]`。
 - 在临时最小项目中仅复制经济脚本与烟测，隔离 `APPDATA` 后执行 `--headless --script res://tools/smoke_foundation_economy.gd`；原 `smoke_placement_rollback.gd` 同样通过，退出码 `0`。正式主场景与可见窗口由核心流程统筹统一验收。
+
+## 生产产物强制入独立货仓与满仓停产（2026-12-11）
+
+- 生产厂房、工坊与厨房的非金币物理产出统一存入**本建筑自带独立货仓**（`building["storage_inventory"]`，容量 `DEFAULT_STORAGE_CAPACITY * level`，1~4 级对应 `20/40/60/80` 格），不再要求全镇必须先另建索引 5 仓库建筑；同时保留 `WAREHOUSE_INDEX := 5` 于 `FOUNDATION_BUILDING_INDICES`（`[0, 5, 13, 10, 1, 17, 2, 14, 16, 15]`）作为可选 200 格大仓储建筑，且大仓库内存货不会被自动搬回广场。
+- 规则范围由 `_requires_warehouse_output(building)` 统一判定：所有 `category == "生产"` 建筑及 `id == "kitchen"`，且本次 `_production_for(building)` 含至少 1 件非金币物理产出（`resource != "gold"`）时生效；市场、零售铺、工具店以及铁匠铺铸币、化工厂等纯金币产出不受独立货仓格位限制，沿用原 `output_inventory` 路径。
+- 本厂空间校验与停产提示：
+  - `_building_storage_free_capacity(building)` 计算本建筑扣除已有 `storage_inventory` 与在途 `storage_orders` 预约后的真实剩余格位；`_has_warehouse_space(building)` 校验该剩余格位不少于本次物理产出总件数。
+  - `_has_warehouse_space(building)` 纳入 `_is_operational(building)`，但 `_can_staff_production(building)` 保持不变，确保本厂独立货仓满仓时工人留岗不遣散，仅停产不耗料不产出。
+  - `_operation_reason(building)` 在原料与到岗工人均满足但本厂独立货仓空间不足时返回 `"独立货仓空间不足（已停产）"`。
+  - 信号 `warehouse_storage_blocked(placement_id, building_name, reason)` 与追踪字典 `_storage_blocked_ids` 在 `run_production_tick()` 首次进入阻塞态时发射一次防刷屏，空间恢复、退出阻塞态、读档或拆除时清除标记（移动时迁移标记）。
+- 产物落仓、工人自动搬空防死锁与快照同步：
+  - `run_production_tick()` 生产成功时，满足 `_requires_warehouse_output(building)` 的全部非金币物理产出直接写入本建筑 `storage_inventory`（不写入本厂 `output_inventory`，也不直接进广场 `_resources`）；金币产出仍走 `output_inventory`；`resources_changed` 与 `resource_display_changed` 同步刷新。
+  - `get_logistics_jobs()` 除继续将 `storage_inventory` 纳入 `stores` 供下游工地/厂房直送外，额外为生产类建筑 `storage_inventory` 中非 `storage_orders` 占用的物理成品生成回广场（`destination = 0`）的搬运任务，并与同资源 `output_inventory` 合并为单条 `id/0/resource` 任务避免重复 `job.id`。正常沿用 `HAUL_BATCH_UNITS` 并参与 `downstream_shortages` 放行；当本厂独立货仓剩余空间不足一次生产、已用格位达到 `容量 - 本次产出件数`、建筑已暂停或该资源为切换配方后的旧成品时，回广场批次门槛降为 `1`，防止多品种混装（如牧场 18/20 各 6 件）满仓死锁。
+  - `_building_snapshot()` 的 `storage_blocked: bool` 与 `warehouse_free_space: int` 分别反映本厂独立货仓阻塞状态与本厂真实剩余格位。
+  - `get_warehouse_free_space(resource = "")`、`has_active_warehouse(resource = "")` 与 `_active_warehouses(resource = "")` 保留为全镇可选大仓库建筑（含供水塔）的查询接口。
+
+### 验证事实（2026-12-11）
+
+- 隔离 `APPDATA` + `--headless --audio-driver Dummy` 执行 `--check-only --script res://src/economy/economy.gd`：通过，退出码 `0`。
+- 隔离 `APPDATA` + `--headless --audio-driver Dummy` 执行临时专项脚本 `verify_own_storage.gd`（测完已删）：`51` 项断言全部 PASS，退出码 `0`，覆盖无索引 5 仓库直产入本厂 `storage_inventory`、满仓 `20/20` 停产不耗料不遣散工人、防刷屏信号与腾位复产重触发、牧场 `18/20` 混装降 `batch = 1` 防死锁、配方切换旧成品清运、`storage_orders` 防冲突、纯金币豁免、升 2 级自动扩容至 40 格及索引 5 大仓库保留。
+- 隔离 `APPDATA` + `--headless --audio-driver Dummy` 执行 `res://tools/smoke_foundation_economy.gd`：`98 checks, 0 failures`，退出码 `0`。
+- 隔离 `APPDATA` + `--headless --audio-driver Dummy` 执行 `res://tools/smoke_production_dispatch.gd`：`0 failure(s)`，退出码 `0`。
+- 交叉运行 `res://tools/smoke_physical_production.gd`（未修改 `tools/`）：`446 checks, 17 failures`，失败项均因旧脚本断言成品写入 `output_inventory` 且 `storage_inventory` 为空，与本次新规则一致。

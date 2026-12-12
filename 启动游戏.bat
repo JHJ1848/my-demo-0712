@@ -1,9 +1,9 @@
 @echo off
-setlocal EnableExtensions EnableDelayedExpansion
+setlocal EnableExtensions DisableDelayedExpansion
 
 rem Resolve the project from this script's own directory.
 for %%I in ("%~dp0.") do set "PROJECT_DIR=%%~fI"
-set "GODOT=C:\Dev\etc\Godot_v4.7-stable_win64.exe\Godot_v4.7-stable_win64.exe"
+set "GODOT=C:\Dev\etc\Godot_v4.7.1-rc1_mono_win64\Godot_v4.7.1-rc1_mono_win64.exe"
 set "GAME_PROJECT=%PROJECT_DIR%"
 
 if not exist "%PROJECT_DIR%\project.godot" (
@@ -19,12 +19,13 @@ if not exist "%GODOT%" (
 )
 
 set "RUNNING_PIDS="
-for /f "usebackq delims=" %%P in (`powershell -NoProfile -ExecutionPolicy Bypass -Command "$project = [IO.Path]::GetFullPath($env:GAME_PROJECT); $projectName = [regex]::Match((Get-Content -Raw (Join-Path $project 'project.godot')), 'config/name=\x22([^\x22]+)\x22').Groups[1].Value; foreach ($process in (Get-CimInstance Win32_Process)) { if ($process.Name -like 'Godot*') { $target = $process.CommandLine -and $process.CommandLine -match [regex]::Escape($project); if (-not $target -and -not $process.CommandLine) { $window = Get-Process -Id $process.ProcessId -ErrorAction SilentlyContinue; $target = $window -and $window.MainWindowTitle -like ('*' + $projectName + '*DEBUG*') }; if ($target) { $process.ProcessId } } }"`) do (
-  set "RUNNING_PIDS=!RUNNING_PIDS! %%P"
+rem Match an exact --path in engine arguments only. Editors and test scripts may share that path.
+for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "$p = $env:GAME_PROJECT; $ids = foreach ($proc in (Get-CimInstance Win32_Process)) { if ($proc.Name -notlike 'Godot*.exe' -or -not $proc.CommandLine) { continue }; $argsLine = ($proc.CommandLine -split '\s+--\s+', 2)[0]; if ($argsLine -match '(?:^|\s)(?:--(?:editor|project-manager|headless|import|script|check-only|display-driver(?:=|\s+)headless)|-[eps])(?=\s|$)') { continue }; if ($argsLine -match '(?:^|\s)--path(?:=|\s+)(?:\x22([^\x22]+)\x22|(\S+))') { $dir = ($Matches[1] + $Matches[2]).Replace('/', '\').TrimEnd('\'); if ($dir -eq $p) { $proc.ProcessId } } }; $ids -join ' '"`) do (
+  set "RUNNING_PIDS=%%P"
 )
 
 if defined RUNNING_PIDS (
-  echo [INFO] A Godot process already targets this project:%RUNNING_PIDS%
+  echo [INFO] A Godot game already targets this project: %RUNNING_PIDS%
   echo [INFO] Existing processes were left running; launch canceled.
   exit /b 0
 )

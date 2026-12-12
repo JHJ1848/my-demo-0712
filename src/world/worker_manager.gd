@@ -9,7 +9,34 @@ const RUN_ANIM_FPS := 60.0 * STRIDE_RATE_SCALE
 const RUN_FRAME_COUNT := 38
 const RUN_FRAME_SIZE := Vector2(72, 84)
 const RUN_PIVOT := Vector2(36, 69.07)
+const CHOP_SHEETS := [
+	preload("res://assets/processed/main/role_anim/male-worker-chop-8way.png"),
+	preload("res://assets/processed/main/role_anim/female-worker-chop-8way.png"),
+]
+const MINE_SHEETS := [
+	preload("res://assets/processed/main/role_anim/male-worker-mine-8way.png"),
+	preload("res://assets/processed/main/role_anim/female-worker-mine-8way.png"),
+]
+const TOOL_FRAME_SIZE := Vector2(136, 128)
+const TOOL_PIVOT := Vector2(68, 108.07)
+const TOOL_FRAMES_PER_SECOND := 16
+const CHOP_IMPACT_FRAME := 10 # 男女横斧共用第 11 张，见 render-worker-chop.py 的 tips[10]。
+const ResourceArt := preload("res://src/world/resource_art.gd")
+# 斧击高度处的树干半径除以各自源图宽度，排除地皮、侧枝和无树冠的树桩。
+const TRUNK_RADIUS := {
+	ResourceArt.ROOT + "item-002.png": 11.0 / 256.0,
+	ResourceArt.ROOT + "item-003.png": 7.0 / 256.0,
+	ResourceArt.ROOT + "item-004.png": 18.0 / 384.0,
+	ResourceArt.ROOT + "item-005.png": 13.0 / 384.0,
+}
+const CHOP := &"chop_frame"
+const MINE := &"mine_frame"
+const GROUND_PROJECTION := Vector2(1.0, 0.5773502692)
 const Facing := preload("res://src/world/building_facing.gd")
+const FixedWorksites := preload("res://src/world/fixed_worksites.gd")
+const ConstructionStages := preload("res://src/world/construction_stages.gd")
+const Feedback := preload("res://src/world/map_item_click_feedback.gd")
+const WorkerOcclusion := preload("res://src/world/worker_occlusion.gd")
 const RoadTrafficTrackerClass := preload("res://src/world/road_traffic_tracker.gd")
 const CARGO_CAPACITY := 20
 const PARTIAL_PLAZA_BATCH_WAIT := 1.0 # 广场货少于一趟所需时，留一个游戏秒并单。
@@ -20,6 +47,8 @@ const UNLOAD_SECONDS := 0.1
 
 signal assignments_changed
 signal plaza_material_picked(at: Vector2, amount: int, capacity: int)
+signal resource_gathered(at: Vector2, resource: String)
+signal tree_chop_impact(resource_node_id: String)
 signal chatter(at: Vector2, female: bool)
 signal worker_cells_changed(cells: Array)
 signal road_built(cell: Vector2i) # 工人修路落成后广播，供 main 侧登记世界元素注册表
@@ -29,9 +58,12 @@ var _economy
 var _traffic_tracker
 var _road_network
 var _fruit_tree_provider
+var _occlusion_world
+var _auto_gather: AutoGatherCoordinator
 var _task_scheduler
 var _workers: Dictionary = {}
 var _worksites: Dictionary = {}
+var _fixed := FixedWorksites.new()
 var _kitchen_tasks: Dictionary = {} # kitchen placement id -> worker id
 var _claimed_fruit_trees: Dictionary = {} # registry id -> worker id
 var _claimed_resource_nodes: Dictionary = {} # registry id -> Array[worker_id]
@@ -88,10 +120,18 @@ func configure(grid, economy, traffic_tracker, road_network, fruit_tree_provider
 	_town_square_center_provider = town_square_center_provider
 	_worker_render_z_index_provider = worker_render_z_index_provider
 	_task_scheduler = load("res://src/world/task_scheduler.gd").new()
+	# 行走、跑步和待机由 Main 预热，工具图集也只在初始化时建立透明遮罩。
+	_occlusion_world = fruit_tree_provider if fruit_tree_provider != null and "_decoration_hit_index" in fruit_tree_provider else null
+	if _occlusion_world != null:
+		for sheet in CHOP_SHEETS + MINE_SHEETS:
+			_occlusion_world._texture_metrics.register_texture(sheet)
 
 
 ## 协调器更换时按新标记重新派工。标记的内容由 Main 写入资源注册表。
-func set_auto_gather_coordinator(_coordinator: AutoGatherCoordinator) -> void:
+func set_auto_gather_coordinator(coordinator: AutoGatherCoordinator) -> void:
+	_auto_gather = coordinator
+	if coordinator != null:
+		coordinator.set_entry_provider(_resource_entry)
 	mark_dispatch_pending()
 
 
@@ -106,16 +146,30 @@ func register_worker(worker_id: String, sprite: Sprite2D, plaza_cell: Vector2i, 
 	var spawn_cell: Vector2i = initial_cell if initial_cell != Vector2i(999999, 999999) else plaza_cell
 	_workers[worker_id] = {"sprite": sprite, "plaza_cell": plaza_cell, "cell": spawn_cell, "worksite_id": -1, "worksite_standing_cell": spawn_cell, "dragging": false, "drag_origin_cell": spawn_cell, "route": [spawn_cell], "route_index": 1, "target_cell": spawn_cell, "task_state": "worksite", "cargo": {}, "kitchen_id": -1, "fruit_tree_id": "", "fruit_tree_cell": plaza_cell, "resource_node_id": "", "resource_node_cell": plaza_cell, "construction_placement_id": -1, "construction_site_cell": plaza_cell, "construction_provider": null, "task_ready_at": 0.0, "display_name": display_name}
 	_workers[worker_id]["facing_row"] = facing_row
+	if _occlusion_world != null:
+		sprite.add_child(WorkerOcclusion.new(_occlusion_world, _workers[worker_id]))
 	_set_standing_frame(_workers[worker_id])
 	sprite.position = _grid.cell_to_world_center(spawn_cell)
 	_apply_worker_render_depth(sprite, spawn_cell)
 	_traffic_tracker.register_worker(worker_id, spawn_cell, _elapsed)
+	var placement: Dictionary = _grid.get_placement_at(spawn_cell)
+	if _door_anchor_for_placement(placement, Vector2i.MAX, true) == spawn_cell:
+		# Main 恢复建筑后才生成工人。门内存档仍能从原门正常走出。
+		_workers[worker_id]["work_exit"] = _door_anchor_for_placement(placement, Vector2i.MAX)
+		_workers[worker_id]["work_building"] = placement.id
+		_rebuild_route(worker_id)
 	_refresh_assignments()
 	_publish_worker_cells_if_changed()
 
 
 func add_worksite(placement_id: int, entry_cell: Vector2i, required_workers: int) -> void:
-	_worksites[placement_id] = {"entry_cell": entry_cell, "required_workers": required_workers}
+	var is_new := not _worksites.has(placement_id)
+	var site: Dictionary = _worksites.get_or_add(placement_id, {})
+	site["entry_cell"] = entry_cell
+	site["required_workers"] = required_workers
+	if is_new:
+		# 新登记及旧档恢复都由工人实际抵达后确认在岗。
+		_economy.set_assigned_workers(placement_id, 0, 0)
 	_refresh_assignments()
 
 
@@ -127,17 +181,65 @@ func export_state() -> Dictionary:
 		worksites[str(placement_id)] = {
 			"entry_cell": [worksite["entry_cell"].x, worksite["entry_cell"].y],
 			"required_workers": worksite["required_workers"],
+			"fixed_workers": _fixed.ids_at(placement_id),
 		}
 	return {"worksites": worksites, "traffic": _traffic_tracker.export_state()}
 
 
+## 按稳定的 worker_id 导出独立存档记录，区分广场归属格、实时逻辑格和在途货物。
+func export_workers_for_save() -> Dictionary:
+	var workers: Dictionary = {}
+	for worker_id in _workers:
+		var worker: Dictionary = _workers[worker_id]
+		var sprite: Sprite2D = worker["sprite"]
+		var plaza: Vector2i = worker["plaza_cell"]
+		var cell: Vector2i = worker["cell"]
+		workers[worker_id] = {
+			"plaza_cell": [plaza.x, plaza.y],
+			"cell": [cell.x, cell.y],
+			"display_name": str(worker.get("display_name", "")),
+			"avatar_index": int(sprite.get_meta("avatar_index", 0)),
+			"facing_row": int(worker.get("facing_row", 0)),
+			"cargo": worker.get("cargo", {}).duplicate(true),
+			"logistics": export_worker_logistics(worker_id).duplicate(true),
+			"fruit_cargo": worker.get("task_state") == "returning",
+			"marked_cargo": worker.get("task_state") == "returning_marked_resource",
+		}
+		if worker.has("work_exit"):
+			var outside: Vector2i = worker.work_exit
+			workers[worker_id]["work_door"] = {"building": worker.work_building, "outside": [outside.x, outside.y]}
+	return workers
+
+
+## 轮换门的位置后，恢复时仍须区分原门和新门，避免在撤离途中读档被计为已到岗。
+func restore_worker_door(worker_id: String, state: Dictionary) -> void:
+	if state.is_empty():
+		return
+	var worker: Dictionary = _workers[worker_id]
+	var placement_id: int = state.building
+	if _grid.get_placement(placement_id).is_empty():
+		return
+	var outside: Array = state.outside
+	worker["work_exit"] = Vector2i(int(outside[0]), int(outside[1]))
+	worker["work_building"] = placement_id
+	_rebuild_route(worker_id)
+
+
 ## 存档导入：建筑与道路恢复完成后调用，placement id 与落盘时一致（main 侧 place_with_id 保证）。
 func import_state(state: Dictionary) -> void:
+	restore_state(state)
+
+
+func restore_state(state: Dictionary) -> void:
+	_fixed.by_worker.clear()
 	for id_key in state.get("worksites", {}):
 		var worksite: Dictionary = state["worksites"][id_key]
 		var entry: Array = worksite["entry_cell"]
 		_worksites[int(id_key)] = {"entry_cell": Vector2i(int(entry[0]), int(entry[1])), "required_workers": int(worksite["required_workers"])}
+		for id: String in worksite.get("fixed_workers", []):
+			_fixed.by_worker[id] = int(id_key)
 	_traffic_tracker.import_state(state.get("traffic", {}))
+	_sync_all_worksite_presence()
 	_refresh_assignments()
 
 
@@ -159,7 +261,8 @@ func _return_gathered_cargo(worker_id: String, cargo: Dictionary) -> void:
 func _haul_record(job: Dictionary) -> Dictionary:
 	var record := {"id": str(job.id), "source": int(job.source), "destination": int(job.destination),
 		"resource": str(job.resource), "output_resource": str(job.output_resource),
-		"amount": int(job.amount), "construction": bool(job.get("construction", false))}
+		"amount": int(job.amount), "construction": bool(job.get("construction", false)),
+		"market_sale": bool(job.get("market_sale", false))}
 	for key in ["source_cell", "destination_cell"]:
 		if job.has(key):
 			var cell: Vector2i = job[key]
@@ -228,7 +331,10 @@ func _release_haul(worker_id: String) -> void:
 	worker.erase("logistics")
 	worker.task_state = "worksite"
 	worker.construction_placement_id = -1
-	_rebuild_route(worker_id)
+	if _fixed.by_worker.has(worker_id):
+		_return_to_factory(worker_id)
+	else:
+		_rebuild_route(worker_id)
 	mark_dispatch_pending()
 
 
@@ -256,10 +362,12 @@ func _validate_haul(worker_id: String, live_jobs: Dictionary) -> void:
 	if worker.cargo.is_empty():
 		var offered: Dictionary = live_jobs.get(claim.id, {})
 		var source := _haul_entry(claim, "source", square, worker.cell)
-		if offered.is_empty() or _travel_steps(worker.cell, source) < 0 or _travel_steps(source, destination) < 0:
+		if offered.is_empty() or not _can_fetch(worker_id, offered) or _travel_steps(_worker_exit_approach(worker), source) < 0 or _travel_steps(source, destination) < 0:
 			_release_haul(worker_id)
 			return
-		var available := _available_haul(offered, worker_id)
+		# 同一市场同种材料可能从待售改作升级建材，端点和运单 id 都相同。
+		claim.market_sale = offered.get("market_sale", false)
+		var available: int = _haul_remainder(offered, worker_id).amount
 		# 去取货途中可扩单。广场已在装的批次只随有效货量缩小。
 		claim.amount = mini(claim.amount, available) if worker.task_state == "loading_at_plaza" else available
 		if claim.amount <= 0:
@@ -288,8 +396,8 @@ func _advance_logistics(worker_id: String, delta: float) -> float:
 		# 走到取货点时再次核实订单。期间被撤销的需求不会触发取货。
 		var offered := 0
 		for job: Dictionary in _economy.get_logistics_jobs():
-			if job.id == claim.id:
-				offered = _available_haul(job, worker_id)
+			if job.id == claim.id and _can_fetch(worker_id, job):
+				offered = _haul_remainder(job, worker_id).amount
 				break
 		if offered <= 0:
 			_release_haul(worker_id)
@@ -309,7 +417,8 @@ func _advance_logistics(worker_id: String, delta: float) -> float:
 		claim.amount = offered
 		worker.cargo = {resource: offered}
 		_set_haul_state(worker)
-		var taken: int = _economy.take_logistics_goods(claim.source, resource, offered)
+		# 市场在实际提货时按目的地重算可售余量，保护途中新增的生产和建造需求。
+		var taken: int = _economy.take_logistics_goods(claim.source, resource, offered, claim.destination)
 		if taken <= 0:
 			worker.cargo = {}
 			_release_haul(worker_id)
@@ -348,6 +457,7 @@ func remove_all_workers() -> void:
 		if is_instance_valid(sprite):
 			sprite.queue_free()
 	_workers.clear()
+	_fixed.by_worker.clear()
 	_last_synced_presence.clear()
 	_waiting_since.clear()
 	_batch_waits.clear()
@@ -364,6 +474,14 @@ func remove_worksite(placement_id: int) -> void:
 	if _kitchen_tasks.has(placement_id):
 		_cancel_kitchen_task(placement_id)
 	_worksites.erase(placement_id)
+	for id in _fixed.ids_at(placement_id):
+		_fixed.by_worker.erase(id)
+	for id in _workers:
+		var worker: Dictionary = _workers[id]
+		if worker.worksite_id == placement_id:
+			_leave_worksite(id)
+		elif worker.has("logistics") and worker.logistics.destination == placement_id:
+			_cancel_haul(id)
 	_building_sprite_cache.erase(placement_id)
 	_last_synced_presence.erase(placement_id)
 	cancel_construction_task(placement_id)
@@ -377,21 +495,21 @@ func relocate_worksite(placement_id: int, new_entry_cell: Vector2i, required_wor
 		_worksites[placement_id]["entry_cell"] = new_entry_cell
 		if required_workers > 0:
 			_worksites[placement_id]["required_workers"] = required_workers
+	if _pending_construction_tasks.has(placement_id):
+		_pending_construction_tasks[placement_id]["entry_cell"] = new_entry_cell
+	var changed := false
 	for worker_id in _workers:
 		var worker: Dictionary = _workers[worker_id]
 		if worker.construction_placement_id == placement_id and worker.task_state in ["to_construction", "constructing_building"]:
-			worker.construction_site_cell = new_entry_cell
-			worker.task_state = "to_construction"
-			_rebuild_route(worker_id)
+			_retarget_construction(worker_id)
 		elif worker.worksite_id == placement_id and _worksites.has(placement_id):
-			var standing := _worksite_standing_cell(worker_id, placement_id)
-			if standing == Vector2i.MAX or not is_walkable_cell(new_entry_cell):
-				worker.worksite_id = -1
-			else:
-				worker.worksite_standing_cell = standing
-			_rebuild_route(worker_id)
+			_retarget_worksite(worker_id)
+			changed = true
 		elif worker.kitchen_id == placement_id or (worker.has("logistics") and placement_id in [worker.logistics.source, worker.logistics.destination]):
 			_rebuild_route(worker_id)
+	if changed:
+		_sync_all_worksite_presence()
+		assignments_changed.emit()
 	mark_dispatch_pending()
 
 
@@ -414,16 +532,32 @@ func get_worker_count() -> int:
 	return _workers.size()
 
 
+func has_worker(worker_id: String) -> bool:
+	return _workers.has(worker_id)
+
+
+## 已登记工人的详情只在货物变化或重新打开时取快照，位置读取绑定当前实例。
+func get_worker_detail(worker_id: String, previous_cargo: Dictionary, include_unchanged: bool) -> Dictionary:
+	var worker: Dictionary = _workers[worker_id]
+	var cargo: Dictionary = worker["cargo"]
+	if not include_unchanged and cargo == previous_cargo:
+		return {}
+	# 待释放的头像仍可读取这名工人的最后一格，避免读到重建后的同名工人。
+	return {
+		"cargo": cargo.duplicate(),
+		"read_worker_cell": func() -> Vector2i: return worker["cell"],
+	}
+
+
 func get_worker_snapshot(worker_id: String, include_route: bool = true) -> Dictionary:
 	var worker: Dictionary = _workers.get(worker_id, {})
 	if worker.is_empty():
 		return {}
 	var snapshot := worker.duplicate()
+	snapshot["fixed_worksite_id"] = _fixed.by_worker.get(worker_id, -1)
 	if not include_route:
 		snapshot.erase("route")
-	var worksite: Dictionary = _worksites.get(worker["worksite_id"], {})
-	var standing_cell: Vector2i = worker.get("worksite_standing_cell", worksite.get("entry_cell", worker["cell"]))
-	snapshot["at_worksite"] = worker["worksite_id"] >= 0 and worker["task_state"] == "worksite" and not worker["dragging"] and worker["cell"] == standing_cell
+	snapshot["at_worksite"] = worker.worksite_id >= 0 and _is_at_worksite(worker, _worksite_door(worker.worksite_id))
 	return snapshot.duplicate(true)
 
 
@@ -442,6 +576,7 @@ func begin_drag(worker_id: String) -> bool:
 		_set_haul_state(worker)
 	worker["drag_origin_cell"] = worker["cell"]
 	worker["dragging"] = true
+	_clear_builder_pair(worker)
 	var sprite: Sprite2D = worker["sprite"]
 	_set_standing_frame(worker)
 	var ghost := Sprite2D.new()
@@ -480,9 +615,13 @@ func end_drag(worker_id: String, target_cell: Vector2i) -> Dictionary:
 	var worker: Dictionary = _workers[worker_id]
 	if not worker["dragging"]:
 		return {"ok": false, "cell": worker["cell"]}
-	var accepted: bool = _road_network.has_road(target_cell) or _grid.can_place(target_cell, Vector2i.ONE)
+	var accepted: bool = not _grid.is_resource_cell(target_cell) and (_road_network.has_road(target_cell) or _grid.can_place(target_cell, Vector2i.ONE))
 	var settled_cell: Vector2i = target_cell if accepted else worker["drag_origin_cell"]
 	worker["cell"] = settled_cell
+	worker.erase("threshold_step")
+	if settled_cell != worker.drag_origin_cell:
+		worker.erase("work_exit")
+		worker.erase("work_building")
 	worker["dragging"] = false
 	var sprite: Sprite2D = worker["sprite"]
 	sprite.position = _grid.cell_to_world_center(settled_cell)
@@ -495,6 +634,8 @@ func end_drag(worker_id: String, target_cell: Vector2i) -> Dictionary:
 	_workers[worker_id] = worker
 	_traffic_tracker.set_worker_cell(worker_id, settled_cell)
 	_rebuild_route(worker_id)
+	if worker.task_state == "constructing_building" and _at_work_door(worker, worker.construction_placement_id, worker.construction_site_cell):
+		_pair_builders(worker_id, worker)
 	_publish_worker_cells_if_changed()
 	mark_dispatch_pending()
 	return {"ok": accepted, "cell": settled_cell}
@@ -508,37 +649,230 @@ func cancel_drag(worker_id: String) -> Dictionary:
 
 
 func refresh_assignments() -> void:
+	_refresh_work_standing_workers()
 	_refresh_assignments()
 
 
 func is_walkable_cell(cell: Vector2i) -> bool:
-	return _road_network.has_road(cell) or _grid.can_place(cell, Vector2i.ONE)
+	# 资源禁止穿行，旧档中重叠的道路也只有采空后才能重新通行。
+	if _grid.is_resource_cell(cell):
+		return false
+	# 成桥只开放步行。踩踏成路仍以 can_place 判断，水面始终不能铺路。
+	return _road_network.has_road(cell) or _grid.can_place(cell, Vector2i.ONE) or _grid.is_bridge_cell(cell)
 
 
-## A worker may keep a job while travelling, but a blocked route must not occupy its slot forever.
-func _can_reach_cell(from: Vector2i, target: Vector2i) -> bool:
-	var route := _find_route(from, target)
-	return from == target or route.size() > 1
+func can_remove_waterwork(record: Dictionary) -> bool:
+	if record.kind == "wheel" or not record.complete:
+		return true
+	var deck: Array = record.cells
+	for worker: Dictionary in _workers.values():
+		# 脚点与逻辑格在跨格途中不同，改派撤回时旧的下一步也可能已被替换。
+		if worker.cell in deck or _grid.world_to_cell(worker.sprite.position) in deck:
+			return false
+		if worker.route_index < worker.route.size() and worker.route[worker.route_index] in deck:
+			return false
+	return true
 
 
+## 工作站位判定：禁止站在道路上，必须为地图内空闲可站立格。
+func _is_nonroad_standing_cell(cell: Vector2i) -> bool:
+	return not _grid.is_resource_cell(cell) and not _road_network.has_road(cell) and _grid.can_place(cell, Vector2i.ONE)
+
+
+## 根据建筑占格与朝向元数据，计算紧贴正对出口立面外侧 1 格宽的整条前缘格带，按距 Facing.door() 曼哈顿距离由近到远排序。
+func _delivery_front_cells(placement: Dictionary) -> Array[Vector2i]:
+	if placement.is_empty():
+		return []
+	var meta: Dictionary = placement.get("metadata", {})
+	if not meta.has("definition_index") or not meta.has("quarter_turns"):
+		return []
+	var origin: Vector2i = placement["origin"]
+	var size: Vector2i = placement["size"]
+	var def_index: int = int(meta["definition_index"])
+	var turns: int = int(meta["quarter_turns"])
+	var mirrored: bool = bool(meta.get("mirrored", false))
+	var door_cell: Vector2i = Facing.door(origin, size, def_index, turns, mirrored)
+	var dir: Vector2i = Facing.direction(def_index, turns, mirrored)
+	var cells: Array[Vector2i] = []
+	if dir == Vector2i.RIGHT:
+		for y in range(origin.y, origin.y + size.y):
+			cells.append(Vector2i(origin.x + size.x, y))
+	elif dir == Vector2i.LEFT:
+		for y in range(origin.y, origin.y + size.y):
+			cells.append(Vector2i(origin.x - 1, y))
+	elif dir == Vector2i.DOWN:
+		for x in range(origin.x, origin.x + size.x):
+			cells.append(Vector2i(x, origin.y + size.y))
+	elif dir == Vector2i.UP:
+		for x in range(origin.x, origin.x + size.x):
+			cells.append(Vector2i(x, origin.y - 1))
+	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var da := _route_manhattan(a, door_cell)
+		var db := _route_manhattan(b, door_cell)
+		if da != db:
+			return da < db
+		return a.x < b.x or (a.x == b.x and a.y < b.y)
+	)
+	return cells
+
+
+func _perimeter_cells(origin: Vector2i, size: Vector2i) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var min_x := origin.x - 1
+	var max_x := origin.x + size.x
+	var min_y := origin.y - 1
+	var max_y := origin.y + size.y
+	for x in range(min_x, max_x + 1):
+		cells.append(Vector2i(x, min_y))
+	for y in range(min_y + 1, max_y + 1):
+		cells.append(Vector2i(max_x, y))
+	for x in range(max_x - 1, min_x - 1, -1):
+		cells.append(Vector2i(x, max_y))
+	for y in range(max_y - 1, min_y, -1):
+		cells.append(Vector2i(min_x, y))
+	return cells
+
+
+## Facing.door 返回门外格，门内站位向建筑内收一格。
+func _door_anchor_for_placement(placement: Dictionary, fallback: Vector2i, inside: bool = false) -> Vector2i:
+	if placement.is_empty():
+		return fallback
+	var meta: Dictionary = placement.get("metadata", {})
+	if meta.has("definition_index") and meta.has("quarter_turns"):
+		var index: int = meta.definition_index
+		var turns: int = meta.quarter_turns
+		var mirrored: bool = meta.get("mirrored", false)
+		var outside := Facing.door(placement.origin, placement.size, index, turns, mirrored)
+		return outside - Facing.direction(index, turns, mirrored) if inside else outside
+	return fallback
+
+
+func _worksite_door(placement_id: int) -> Vector2i:
+	if not _worksites.has(placement_id):
+		return Vector2i.MAX
+	return _door_anchor_for_placement(_grid.get_placement(placement_id), _worksites[placement_id].entry_cell, true)
+
+
+func _construction_door(placement_id: int) -> Vector2i:
+	if not _pending_construction_tasks.has(placement_id):
+		return Vector2i.MAX
+	return _door_anchor_for_placement(_grid.get_placement(placement_id), _pending_construction_tasks[placement_id].entry_cell, true)
+
+
+func _work_approach(placement_id: int, door: Vector2i) -> Vector2i:
+	return _door_anchor_for_placement(_grid.get_placement(placement_id), door)
+
+
+func _work_door_open(placement_id: int, door: Vector2i) -> bool:
+	if door == Vector2i.MAX:
+		return false
+	if _is_waterwork_task(placement_id):
+		return not _grid.is_resource_cell(door) and _grid.can_place(door, Vector2i.ONE, true)
+	var approach := _work_approach(placement_id, door)
+	return _is_nonroad_standing_cell(door) if approach == door else is_walkable_cell(approach)
+
+
+## 室内工作点只作为员工路线最后一格，地图导航始终以门外为终点。
+func _work_travel_steps(worker: Dictionary, placement_id: int, door: Vector2i) -> int:
+	if not _work_door_open(placement_id, door):
+		return -1
+	var approach := _work_approach(placement_id, door)
+	var start := _worker_exit_approach(worker)
+	if worker.cell == door and worker.get("work_exit", worker.cell) == approach:
+		return 0
+	if start != worker.cell and not is_walkable_cell(start):
+		return -1
+	var steps := _travel_steps(start, approach)
+	if steps < 0:
+		return -1
+	return steps + _route_manhattan(worker.cell, start) + int(approach != door)
+
+
+## 一栋建筑只允许在门内第一格工作。旧工位使用明确登记的入口。
 func _worksite_standing_cell(worker_id: String, placement_id: int) -> Vector2i:
-	var entry_cell: Vector2i = _worksites[placement_id]["entry_cell"]
-	var worker: Dictionary = _workers[worker_id]
-	var candidates: Array[Vector2i] = [entry_cell, entry_cell + Vector2i(1, 0), entry_cell + Vector2i(-1, 0), entry_cell + Vector2i(0, 1), entry_cell + Vector2i(0, -1)]
-	for candidate in candidates:
-		if not is_walkable_cell(candidate) or not _can_reach_cell(worker["cell"], candidate):
+	var door := _worksite_door(placement_id)
+	if _work_travel_steps(_workers[worker_id], placement_id, door) < 0:
+		return Vector2i.MAX
+	for other_id in _workers:
+		var other: Dictionary = _workers[other_id]
+		if other_id != worker_id and other.worksite_id >= 0 and other.worksite_id != placement_id and other.worksite_standing_cell == door:
+			return Vector2i.MAX
+	return door
+
+
+func _construction_standing_cell(worker_id: String, placement_id: int) -> Vector2i:
+	var door := _construction_door(placement_id)
+	return door if _work_travel_steps(_workers[worker_id], placement_id, door) >= 0 else Vector2i.MAX
+
+
+func _is_at_worksite(worker: Dictionary, door: Vector2i) -> bool:
+	return not worker.dragging and worker.task_state == "worksite" and worker.worksite_standing_cell == door and _at_work_door(worker, worker.worksite_id, door)
+
+
+func _at_work_door(worker: Dictionary, placement_id: int, door: Vector2i) -> bool:
+	if worker.cell != door or not _work_door_open(placement_id, door):
+		return false
+	if _is_waterwork_task(placement_id):
+		return worker.sprite.position == _grid.cell_to_world_center(door)
+	var approach := _work_approach(placement_id, door)
+	return approach == door or (worker.get("work_exit", Vector2i.MAX) == approach and worker.sprite.position == _grid.cell_to_world_center(door))
+
+
+## 门口变更或被封时立刻校正旧预约，不能继续在已经失效的站位工作。
+func _refresh_work_standing_workers(emit_change: bool = true) -> bool:
+	var changed := false
+	for worker_id in _workers:
+		var worker: Dictionary = _workers[worker_id]
+		if worker.dragging:
 			continue
-		var occupied := false
-		for other_id in _workers:
-			if other_id == worker_id:
+		if worker.worksite_id >= 0 and worker.task_state == "worksite" and _worksites.has(worker.worksite_id):
+			var door := _worksite_door(worker.worksite_id)
+			if worker.worksite_standing_cell != door or not _work_door_open(worker.worksite_id, door):
+				_retarget_worksite(worker_id)
+				changed = true
+		elif worker.task_state in ["to_construction", "constructing_building"]:
+			var door := _construction_door(worker.construction_placement_id)
+			if worker.construction_site_cell != door or not _work_door_open(worker.construction_placement_id, door):
+				_retarget_construction(worker_id)
+				changed = true
+	if changed and emit_change:
+		_sync_all_worksite_presence()
+		assignments_changed.emit()
+	return changed
+
+
+func _retarget_worksite(worker_id: String) -> void:
+	var worker: Dictionary = _workers[worker_id]
+	var door := _worksite_standing_cell(worker_id, worker.worksite_id)
+	worker.erase("process_tick")
+	if door == Vector2i.MAX:
+		worker.worksite_id = -1
+	else:
+		worker.worksite_standing_cell = door
+	_rebuild_route(worker_id)
+
+
+func _retarget_construction(worker_id: String) -> void:
+	var worker: Dictionary = _workers[worker_id]
+	_clear_builder_pair(worker)
+	var door := _construction_standing_cell(worker_id, worker.construction_placement_id)
+	if door == Vector2i.MAX:
+		_finish_construction_task(worker_id)
+	else:
+		worker.construction_site_cell = door
+		worker.task_state = "to_construction"
+		_rebuild_route(worker_id)
+
+
+## 朝向建筑的门外按普通道路处理。仅旧档登记的露天站位仍禁止自动成路。
+func _is_legacy_work_cell(cell: Vector2i) -> bool:
+	for jobs: Dictionary in [_worksites, _pending_construction_tasks]:
+		for site in jobs:
+			if jobs[site].entry_cell != cell or jobs[site].has("waterwork"):
 				continue
-			var other: Dictionary = _workers[other_id]
-			if other.worksite_id >= 0 and other.worksite_standing_cell == candidate:
-				occupied = true
-				break
-		if not occupied:
-			return candidate
-	return Vector2i.MAX
+			if _door_anchor_for_placement(_grid.get_placement(site), Vector2i.MAX) == Vector2i.MAX:
+				return true
+	return false
 
 
 ## 只对移动的下一格排队。停车或卸货可共享入口，正式工位保留独立站位。
@@ -558,7 +892,7 @@ func _can_enter_cell(worker_id: String, next_cell: Vector2i) -> bool:
 		# Stable id ordering resolves two agents choosing the same next cell this tick.
 		if other_has_next and other_next == next_cell and worker_id > str(other_id):
 			return false
-		if stopping_at_worksite and not other_has_next and other["cell"] == next_cell and other["task_state"] == "worksite" and other["worksite_id"] >= 0:
+		if stopping_at_worksite and not other_has_next and other["cell"] == next_cell and other["task_state"] == "worksite" and other["worksite_id"] >= 0 and other.worksite_id != worker.worksite_id:
 			return false
 	return true
 
@@ -581,9 +915,21 @@ func add_construction_task(placement_id: int, cell: Vector2i, size: Vector2i, pr
 		"placement_id": placement_id,
 		"cell": cell,
 		"size": size,
+		"entry_cell": get_construction_entry_cell(cell, size),
 		"provider": provider
 	}
+	# 新工地可能占住邻居的工作门格，即使其物流交接格没有变化。
+	refresh_assignments()
+
+
+## 水利放置时已扣料，直接在可铺路的干岸施工，不生成建筑或运单。
+func add_waterwork_task(id: int, entry: Vector2i, provider: Object) -> void:
+	_pending_construction_tasks[id] = {"entry_cell": entry, "provider": provider, "waterwork": true}
 	mark_dispatch_pending()
+
+
+func _is_waterwork_task(id: int) -> bool:
+	return _pending_construction_tasks.has(id) and _pending_construction_tasks[id].has("waterwork")
 
 
 func _process(delta: float) -> void:
@@ -636,13 +982,21 @@ func _process(delta: float) -> void:
 				_update_resting_visual_position(worker_id, worker, delta)
 			continue
 		var next_cell: Vector2i = route[route_index]
-		if not is_walkable_cell(next_cell):
+		var changing_cell: bool = next_cell != worker.cell
+		var entering_work_door := false
+		var interior_exit_step := false
+		if changing_cell and not is_walkable_cell(next_cell):
+			entering_work_door = next_cell == worker.target_cell and _worker_work_approach(worker, next_cell) == worker.cell and is_walkable_cell(worker.cell)
+			interior_exit_step = _can_follow_interrupted_exit(worker, next_cell)
+			if _grid.is_resource_cell(next_cell) or (not entering_work_door and not interior_exit_step):
+				_set_standing_frame(worker)
+				_rebuild_route(worker_id)
+				continue
+		if changing_cell and not _can_enter_cell(worker_id, next_cell):
 			_set_standing_frame(worker)
-			_rebuild_route(worker_id)
 			continue
-		if not _can_enter_cell(worker_id, next_cell):
-			_set_standing_frame(worker)
-			continue
+		if entering_work_door or (changing_cell and worker.has("work_exit")):
+			worker["threshold_step"] = next_cell
 		var target: Vector2 = _grid.cell_to_world_center(next_cell)
 		var sprite: Sprite2D = worker["sprite"]
 		
@@ -656,6 +1010,13 @@ func _process(delta: float) -> void:
 		if sprite.position == target:
 			worker["cell"] = next_cell
 			worker["route_index"] = route_index + 1
+			worker.erase("threshold_step")
+			if entering_work_door:
+				worker["work_exit"] = departure_cell
+				worker["work_building"] = _grid.get_placement_at(next_cell).id
+			elif changing_cell and not interior_exit_step and worker.has("work_exit"):
+				worker.erase("work_exit")
+				worker.erase("work_building")
 			_workers[worker_id] = worker
 			_apply_worker_render_depth(sprite, next_cell)
 			if next_cell != departure_cell:
@@ -690,12 +1051,14 @@ func _process(delta: float) -> void:
 
 
 func _record_road_step(worker_id: String, cell: Vector2i) -> void:
-	var is_empty: bool = _grid.can_place(cell, Vector2i.ONE)
+	var is_empty := _is_nonroad_standing_cell(cell)
 	var traffic: int = _traffic_tracker.record_arrival(worker_id, cell, _elapsed, is_empty)
 	if not is_empty:
 		return
 	if traffic < RoadTrafficTrackerClass.TARGET_TRAFFIC:
 		_road_network.update_road_overlay(cell, traffic)
+	elif _is_legacy_work_cell(cell):
+		_road_network.remove_road_overlay(cell)
 	elif _road_network.place_road(cell):
 		_traffic_tracker.clear_cell_traffic(cell)
 		road_built.emit(cell)
@@ -704,7 +1067,7 @@ func _record_road_step(worker_id: String, cell: Vector2i) -> void:
 ## Refresh only cells with live road traffic, including when workers stop moving.
 func _refresh_road_traffic() -> void:
 	for cell in _traffic_tracker.get_traffic_cells():
-		if not _grid.can_place(cell, Vector2i.ONE):
+		if not _is_nonroad_standing_cell(cell):
 			_traffic_tracker.clear_cell_traffic(cell)
 			_road_network.remove_road_overlay(cell)
 		else:
@@ -712,16 +1075,14 @@ func _refresh_road_traffic() -> void:
 
 func _sync_all_worksite_presence() -> void:
 	for placement_id in _worksites:
-		var worksite: Dictionary = _worksites[placement_id]
 		var assigned := 0
 		var present := 0
-		var entry_cell: Vector2i = worksite["entry_cell"]
+		var door := _worksite_door(placement_id)
 		for worker_id in _workers:
 			var w: Dictionary = _workers[worker_id]
-			if w.get("worksite_id", -1) == placement_id:
+			if _fixed.by_worker.get(worker_id, w.worksite_id) == placement_id:
 				assigned += 1
-				var standing_cell: Vector2i = w.get("worksite_standing_cell", entry_cell)
-				if not w.dragging and w.task_state == "worksite" and w.cell == standing_cell:
+				if w.worksite_id == placement_id and _is_at_worksite(w, door):
 					present += 1
 					if not w.has("process_tick"):
 						w["process_tick"] = _economy.get_tick_count()
@@ -784,11 +1145,53 @@ func _set_standing_frame(worker: Dictionary) -> void:
 		frame.region = region
 	sprite.texture = frame
 	sprite.flip_h = false
-	sprite.offset = sprite.get_meta("prerender_offset")
+	sprite.offset = sprite.get_meta("prerender_offset") + worker.get("builder_offset", Vector2.ZERO)
 
 
 func _direction_row(direction: Vector2) -> int:
 	return posmod(roundi(atan2(direction.x, direction.y) / (PI / 4.0)), 8)
+
+
+## 挥斧和挖掘各一秒一轮。使用采集开始时刻，不随每件入包清零，也不重复应用游戏倍速。
+func _set_work_frame(worker: Dictionary, spot: Dictionary) -> void:
+	if not spot.has("tool_row"):
+		_set_standing_frame(worker)
+		return
+	var sprite: Sprite2D = worker.sprite
+	var frame: AtlasTexture = sprite.get_meta(worker.tool_action)
+	var continuing := sprite.texture == frame
+	var seconds := _elapsed - float(worker.tool_started_at)
+	var tick := floori(seconds * TOOL_FRAMES_PER_SECOND + 0.0000001)
+	var column := tick % TOOL_FRAMES_PER_SECOND
+	worker.facing_row = spot.tool_row
+	var region := Rect2(Vector2(column, spot.tool_row) * TOOL_FRAME_SIZE, TOOL_FRAME_SIZE)
+	if frame.region != region:
+		frame.region = region
+	sprite.texture = frame
+	sprite.flip_h = false
+	sprite.offset = TOOL_FRAME_SIZE * 0.5 - TOOL_PIVOT
+	if worker.tool_action == CHOP:
+		_emit_chop_impacts(worker, spot.target, tick, continuing)
+
+
+## 用绝对接触轮次去重。连续挥斧允许跨帧，刚到位或提起放回时不补发先前的斧击。
+func _emit_chop_impacts(worker: Dictionary, target: Sprite2D, tick: int, continuing: bool) -> void:
+	var cycle := floori(float(tick - CHOP_IMPACT_FRAME) / TOOL_FRAMES_PER_SECOND)
+	var previous: int = worker.get("chop_cycle", -1)
+	if cycle <= previous:
+		return
+	worker["chop_cycle"] = cycle
+	if not continuing:
+		if tick % TOOL_FRAMES_PER_SECOND != CHOP_IMPACT_FRAME:
+			return
+		previous = cycle - 1
+	if target.is_queued_for_deletion() or target.texture.resource_path not in TRUNK_RADIUS:
+		return
+	# 木材耗尽但仍有果实时树会留在场景中。
+	var node: Dictionary = _fruit_tree_provider.get_resource_node(worker.resource_node_id)
+	if node.get("remaining", 0) > 0:
+		for _impact in range(previous + 1, cycle + 1):
+			tree_chop_impact.emit(worker.resource_node_id)
 
 
 ## 图集由屏幕正下方起，每 45 度一行；换向时沿用当前步相和固定地面脚点。
@@ -890,7 +1293,7 @@ func _trigger_random_idle_wander_and_chat() -> void:
 	var candidate_ids: Array[String] = []
 	for worker_id in _workers:
 		var worker: Dictionary = _workers[worker_id]
-		if worker["dragging"]:
+		if worker["dragging"] or worker.has("work_exit") or _fixed.by_worker.has(worker_id):
 			continue
 		# 严格过滤：必须是无岗位在身(worksite_id == -1)的广场空闲工人，在岗值守工人绝不游走脱岗
 		if int(worker.get("worksite_id", -1)) != -1:
@@ -1027,29 +1430,35 @@ func _refresh_assignments() -> void:
 	mark_dispatch_pending()
 
 
+## 选取建筑/工地/资源点的物流交接格：有朝向元数据时优先出口立面 1 格内非道路空闲格，
+## 其次外围距门最近的非道路空闲格；若整圈无非道路格则回退至可走格保障物流交接。
 func get_construction_entry_cell(origin: Vector2i, size: Vector2i) -> Vector2i:
 	var preferred := Vector2i.MAX
 	var placement: Dictionary = _grid.get_placement_at(origin)
-	if not placement.is_empty() and placement.origin == origin and placement.size == size and placement.metadata.has("quarter_turns"):
+	if not placement.is_empty() and placement.origin == origin and placement.size == size and placement.metadata.has("quarter_turns") and placement.metadata.has("definition_index"):
 		var meta: Dictionary = placement.metadata
-		preferred = Facing.door(origin, size, meta.definition_index, meta.quarter_turns, meta.mirrored)
-		if is_walkable_cell(preferred):
-			return preferred
-	var candidates: Array[Vector2i] = []
-	var min_x := origin.x - 1
-	var max_x := origin.x + size.x
-	var min_y := origin.y - 1
-	var max_y := origin.y + size.y
-	# 顺时针四周外围遍历：顶边(向右) -> 右边(向下) -> 底边(向左) -> 左边(向上)
-	for x in range(min_x, max_x + 1):
-		candidates.append(Vector2i(x, min_y))
-	for y in range(min_y + 1, max_y + 1):
-		candidates.append(Vector2i(max_x, y))
-	for x in range(max_x - 1, min_x - 1, -1):
-		candidates.append(Vector2i(x, max_y))
-	for y in range(max_y - 1, min_y, -1):
-		candidates.append(Vector2i(min_x, y))
-	# 紧邻其他建筑或地图边界时，自动选离门最近的可走外围格。
+		preferred = Facing.door(origin, size, int(meta.definition_index), int(meta.quarter_turns), bool(meta.get("mirrored", false)))
+		for cell in _delivery_front_cells(placement):
+			if _is_nonroad_standing_cell(cell):
+				return cell
+	var candidates := _perimeter_cells(origin, size)
+	# 优先外围距门最近的非道路空闲格
+	var best_nonroad := Vector2i.MAX
+	var best_nonroad_dist := 2147483647
+	for cell in candidates:
+		if not _is_nonroad_standing_cell(cell):
+			continue
+		if preferred == Vector2i.MAX:
+			return cell
+		var steps := _route_manhattan(preferred, cell)
+		if steps < best_nonroad_dist:
+			best_nonroad_dist = steps
+			best_nonroad = cell
+	if best_nonroad != Vector2i.MAX:
+		return best_nonroad
+	# 整圈无非道路空闲格时，回退至可走格（兼容物流交接与整圈铺路场景）
+	if preferred != Vector2i.MAX and is_walkable_cell(preferred):
+		return preferred
 	var best := origin + size
 	var distance := 2147483647
 	for cell in candidates:
@@ -1085,14 +1494,94 @@ func _target_cell(worker: Dictionary) -> Vector2i:
 	return worker["plaza_cell"]
 
 
+func _worker_work_approach(worker: Dictionary, target: Vector2i) -> Vector2i:
+	if worker.task_state == "worksite" and worker.worksite_id >= 0 and target == _worksite_door(worker.worksite_id):
+		return _work_approach(worker.worksite_id, target)
+	if worker.task_state in ["to_construction", "constructing_building"] and target == _construction_door(worker.construction_placement_id):
+		return _work_approach(worker.construction_placement_id, target)
+	return target
+
+
+## 重叠搬迁可能把原门外也围入同一栋建筑。只给这栋建筑里原有的工人改用新门撤离。
+func _worker_exit_approach(worker: Dictionary) -> Vector2i:
+	if not worker.has("work_exit"):
+		return worker.cell
+	var old_exit: Vector2i = worker.work_exit
+	if is_walkable_cell(old_exit):
+		return old_exit
+	if is_walkable_cell(worker.cell):
+		# 搬迁后原站位已在室外，原门外即使被新占地覆盖，也可从脚下直接改道。
+		return worker.cell
+	var placement: Dictionary = _grid.get_placement(worker.work_building)
+	if not placement.is_empty():
+		var occupied := Rect2i(placement.origin, placement.size)
+		if occupied.has_point(worker.cell) and occupied.has_point(old_exit):
+			return _door_anchor_for_placement(placement, old_exit)
+	return old_exit
+
+
+func _can_follow_interrupted_exit(worker: Dictionary, next_cell: Vector2i) -> bool:
+	if not worker.has("work_exit"):
+		return false
+	var outside := _worker_exit_approach(worker)
+	if outside == worker.work_exit or outside == worker.cell or not is_walkable_cell(outside):
+		return false
+	var placement: Dictionary = _grid.get_placement(worker.work_building)
+	var inside := _door_anchor_for_placement(placement, Vector2i.MAX, true)
+	return Rect2i(placement.origin, placement.size).has_point(next_cell) and _route_manhattan(next_cell, inside) < _route_manhattan(worker.cell, inside)
+
+
 func _rebuild_route(worker_id: String) -> void:
 	var worker: Dictionary = _workers[worker_id]
+	# 取消、采尽、装满和受阻都经此处改道，立即撤下工具，包括暂停中的取消。
+	var leaving_tool: bool = worker.task_state != "gathering_marked_resource" and worker.has("tool_action")
+	if leaving_tool:
+		_clear_tool_action(worker)
 	var target: Vector2i = _target_cell(worker)
 	if worker.task_state == "loading_at_plaza" and not _at_transfer_point(worker, target):
 		worker.logistics.erase("_loading_started_at")
 		_set_haul_state(worker)
 	worker["target_cell"] = target
-	worker["route"] = _find_route(worker["cell"], target)
+	var current: Vector2i = worker.cell
+	var approach := _worker_work_approach(worker, target)
+	var start := _worker_exit_approach(worker)
+	if start == current and worker.has("work_exit"):
+		worker.erase("work_exit")
+		worker.erase("work_building")
+	var route: Array[Vector2i] = [current]
+	# 门内格从不送入寻路。只有此员工的路线可拼接从门内走出的首步或走入的末步。
+	if current != target or (approach != target and worker.get("work_exit", current) != approach):
+		if start == current or is_walkable_cell(start):
+			route = _find_route(start, approach)
+			if route.back() == approach and approach != target and is_walkable_cell(approach):
+				route.append(target)
+			if start != current:
+				var exit_path: Array[Vector2i] = [current]
+				if start != worker.work_exit:
+					var inside := _door_anchor_for_placement(_grid.get_placement(worker.work_building), Vector2i.MAX, true)
+					var cell := current
+					while cell != inside:
+						if cell.x != inside.x:
+							cell.x += signi(inside.x - cell.x)
+						else:
+							cell.y += signi(inside.y - cell.y)
+						exit_path.append(cell)
+				exit_path.append_array(route)
+				route = exit_path
+	# 在岸边半步改派时，先走回站位中心才能开工。
+	elif _is_waterwork_task(worker.construction_placement_id) and worker.sprite.position != _grid.cell_to_world_center(current):
+		route.append(current)
+	# 工具站位可能偏离入口，离开时先退回边格，再走四邻路线，避免斜切相邻资源。
+	if leaving_tool and route.size() > 1 and worker.sprite.position != _grid.cell_to_world_center(current):
+		route.insert(1, current)
+	# 门槛跨到一半时若改道，先走回逻辑格中心，再沿新路线前进。
+	if worker.has("threshold_step") and (route.size() < 2 or route[1] != worker.threshold_step):
+		if worker.sprite.position != _grid.cell_to_world_center(current):
+			route.insert(1, current)
+			worker["threshold_step"] = current
+		else:
+			worker.erase("threshold_step")
+	worker["route"] = route
 	worker["route_index"] = 1
 	_workers[worker_id] = worker
 
@@ -1146,10 +1635,51 @@ func _advance_marked_resource_task(worker_id: String) -> void:
 		_gather_units(worker_id, false)
 
 
+## 按实际作业对象选工具。旧档可能保留与外观不一致的产出，动画不改库存或结算。
+func _gather_action(node: Dictionary) -> StringName:
+	var resource: String = node.get("resource_key", "")
+	match node.get("display_kind", ""):
+		"stone":
+			return MINE
+		"tree":
+			return CHOP if resource == "wood" else &""
+		"": # 仅有资源键的旧节点
+			if resource == "wood":
+				return CHOP
+			if resource in ["stone", "coal", "iron_ore", "copper_ore"]:
+				return MINE
+	return &""
+
+
+func _clear_tool_action(worker: Dictionary) -> void:
+	worker.erase("tool_action")
+	worker.erase("tool_started_at")
+	worker.erase("chop_cycle")
+	worker.erase("tool_slot")
+	_set_standing_frame(worker)
+
+
 func _begin_gathering(worker: Dictionary, kitchen: bool, started_at: float = -1.0) -> void:
+	if worker.has("tool_action"):
+		_clear_tool_action(worker)
 	worker.task_state = "gathering" if kitchen else "gathering_marked_resource"
 	worker["gather_progress"] = 0.0
 	worker["gather_clock"] = _elapsed if started_at < 0.0 else started_at
+	if not kitchen and worker.sprite.has_meta("idle_frame"):
+		var node: Dictionary = _fruit_tree_provider.get_resource_node(worker.resource_node_id)
+		var action := _gather_action(node)
+		if action == &"":
+			return
+		# 每人每套动作只创建一个裁区。石材与旧档的露天矿石使用同一套铁镐。
+		var sprite: Sprite2D = worker.sprite
+		if not sprite.has_meta(action):
+			var frame := AtlasTexture.new()
+			var bank := CHOP_SHEETS if action == CHOP else MINE_SHEETS
+			frame.atlas = bank[int(sprite.get_meta("avatar_index")) % 2]
+			frame.filter_clip = true
+			sprite.set_meta(action, frame)
+		worker["tool_action"] = action
+		worker["tool_started_at"] = worker.gather_clock
 
 
 ## 累计模拟时间的零头，每个事件只取一件。资源点耗尽时 Main 会同步撤销认领。
@@ -1161,8 +1691,7 @@ func _gather_units(worker_id: String, kitchen: bool) -> void:
 		if worker.cargo.is_empty():
 			_release_empty_task(worker_id)
 		else:
-			worker.task_state = "returning" if kitchen else "returning_marked_resource"
-			_rebuild_route(worker_id)
+			_leave_source(worker_id, kitchen)
 		return
 	var elapsed: float = _elapsed - float(worker.gather_clock)
 	worker.gather_clock = _elapsed
@@ -1175,6 +1704,8 @@ func _gather_units(worker_id: String, kitchen: bool) -> void:
 			worker.cargo[resource] = int(worker.cargo.get(resource, 0)) + 1
 			worker["cargo_source_node"] = source_id
 			_economy.register_collected_cargo(resource, 1)
+			if not kitchen:
+				resource_gathered.emit(worker.sprite.global_position, resource)
 		var empty: bool = int(unit.get("remaining_crop" if kitchen else "remaining", -1)) == 0 or int(unit.get("amount", 0)) == 0
 		var limit: int = worker.fruit_reservation if kitchen else CARGO_CAPACITY
 		if empty or worker.task_state not in ["gathering", "gathering_marked_resource"] or int(worker.cargo.get(resource, 0)) >= limit:
@@ -1184,24 +1715,79 @@ func _gather_units(worker_id: String, kitchen: bool) -> void:
 				else:
 					_finish_marked_resource_task(worker_id)
 			else:
-				worker.task_state = "returning" if kitchen else "returning_marked_resource"
-				_rebuild_route(worker_id)
+				_leave_source(worker_id, kitchen)
 			return
 
 
 func _advance_construction_task(worker_id: String, delta: float) -> void:
 	var worker: Dictionary = _workers[worker_id]
-	if worker.task_state == "to_construction" and worker.cell == worker.construction_site_cell:
+	if worker.task_state not in ["to_construction", "constructing_building"]:
+		return
+	var door := _construction_door(worker.construction_placement_id)
+	if worker.construction_site_cell != door or not _work_door_open(worker.construction_placement_id, door):
+		_retarget_construction(worker_id)
+		return
+	if _at_work_door(worker, worker.construction_placement_id, door):
 		worker.task_state = "constructing_building"
-	if worker.task_state == "constructing_building":
 		if worker.construction_provider.advance_building_construction(worker.construction_placement_id, delta):
 			_finish_construction_task(worker_id)
+		elif not worker.has("builder_offset"):
+			_pair_builders(worker_id, worker)
+
+
+## 只改变绘制偏移。门内中心、门外路线和计时判定共用原坐标。
+func _pair_builders(worker_id: String, worker: Dictionary) -> void:
+	var site: int = worker.construction_placement_id
+	if not worker.has("work_exit") or _is_waterwork_task(site):
+		return
+	var meta: Dictionary = _grid.get_placement(site).metadata
+	if not ConstructionStages.is_staged(meta.definition_index):
+		return
+	for id in _workers:
+		var peer: Dictionary = _workers[id]
+		if id == worker_id or peer.dragging or peer.task_state != "constructing_building" or peer.construction_placement_id != site:
+			continue
+		var door: Vector2i = worker.cell
+		if peer.construction_site_cell != door or not _at_work_door(peer, site, door):
+			continue
+		var building := _find_building_sprite(site)
+		if not is_instance_valid(building):
+			return
+		# 由实际出入口推导墙面切线，旋转及镜像均用网格投影，按工号稳定分侧。
+		var normal: Vector2i = worker.work_exit - door
+		var side := Vector2i(-normal.y, normal.x) * (1 if worker_id < id else -1)
+		var shift: Vector2 = _grid.cell_to_world_center(door + side) - _grid.cell_to_world_center(door)
+		# 刚跨门的当帧尚未走驻留分支，后向门也要立即显示在施工层上方。
+		worker.sprite.z_index = building.z_index + 1
+		peer.sprite.z_index = building.z_index + 1
+		_set_builder_shift(worker, shift)
+		_set_builder_shift(peer, -shift)
+		return
+
+
+func _set_builder_shift(worker: Dictionary, shift: Vector2) -> void:
+	var sprite: Sprite2D = worker.sprite
+	if shift == Vector2.ZERO:
+		worker.erase("builder_offset")
+	else:
+		worker["builder_offset"] = shift / Vector2(sprite.get_meta(Feedback.BASE_SCALE_META))
+	_set_standing_frame(worker)
+	Feedback.sync_hover_glow(sprite)
+
+
+func _clear_builder_pair(worker: Dictionary) -> void:
+	if not worker.has("builder_offset"):
+		return
+	for other: Dictionary in _workers.values():
+		if other.construction_placement_id == worker.construction_placement_id and other.has("builder_offset"):
+			_set_builder_shift(other, Vector2.ZERO)
 
 
 func _finish_construction_task(worker_id: String) -> void:
 	if not _workers.has(worker_id):
 		return
 	var worker: Dictionary = _workers[worker_id]
+	_clear_builder_pair(worker)
 	var placement_id: int = int(worker.get("construction_placement_id", -1))
 	var provider: Object = worker.get("construction_provider")
 	if placement_id >= 0:
@@ -1290,7 +1876,18 @@ func cancel_marked_resource_task(resource_node_id: String) -> void:
 	mark_dispatch_pending()
 
 
-func _finish_marked_resource_task(worker_id: String) -> void:
+## 返程只保留货物和交付目标，卸货不再持有采集名额。
+func _leave_source(worker_id: String, kitchen: bool) -> void:
+	var worker: Dictionary = _workers[worker_id]
+	if kitchen:
+		_claimed_fruit_trees.erase(worker.fruit_tree_id)
+	else:
+		_release_marked_slot(worker_id)
+	worker.task_state = "returning" if kitchen else "returning_marked_resource"
+	_rebuild_route(worker_id)
+
+
+func _release_marked_slot(worker_id: String) -> void:
 	var worker: Dictionary = _workers[worker_id]
 	var resource_node_id := str(worker.get("resource_node_id", ""))
 	if not resource_node_id.is_empty() and _claimed_resource_nodes.has(resource_node_id):
@@ -1298,9 +1895,14 @@ func _finish_marked_resource_task(worker_id: String) -> void:
 		list.erase(worker_id)
 		if list.is_empty():
 			_claimed_resource_nodes.erase(resource_node_id)
+	worker.resource_node_id = ""
+
+
+func _finish_marked_resource_task(worker_id: String) -> void:
+	var worker: Dictionary = _workers[worker_id]
+	_release_marked_slot(worker_id)
 	worker["task_state"] = "worksite"
 	worker["cargo"] = {}
-	worker["resource_node_id"] = ""
 	worker["task_ready_at"] = 0.0
 	_workers[worker_id] = worker
 	_rebuild_route(worker_id)
@@ -1313,7 +1915,7 @@ func _finish_kitchen_task(worker_id: String) -> void:
 	var tree_id: String = str(worker.get("fruit_tree_id", ""))
 	if kitchen_id >= 0:
 		_kitchen_tasks.erase(kitchen_id)
-	if not tree_id.is_empty():
+	if _claimed_fruit_trees.get(tree_id) == worker_id:
 		_claimed_fruit_trees.erase(tree_id)
 	worker["task_state"] = "worksite"
 	worker["cargo"] = {}
@@ -1339,24 +1941,78 @@ func _cancel_kitchen_task(kitchen_id: int) -> void:
 		_finish_kitchen_task(worker_id)
 
 
-## 手动确认的操作使用同一可达性、工位和抽样入口，带货的工人先交货。
+## 手动驻厂不依赖即时生产单，带货的工人先交货。
 func assign_worker_to_worksite(worker_id: String, placement_id: int) -> bool:
 	if not _workers.has(worker_id) or not _worksites.has(placement_id):
 		return false
 	var worker: Dictionary = _workers[worker_id]
 	if not worker.cargo.is_empty():
 		return false
-	var jobs := _collect_jobs().filter(func(job): return job.kind == "process" and job.site == placement_id)
-	var choice := _choose_worker_job(worker_id, jobs, _economy.get_scarcity_snapshot())
-	if choice.is_empty():
+	if _fixed.other_count(_workers, placement_id, worker_id) >= _worksites[placement_id].required_workers:
 		return false
+	if _worksite_standing_cell(worker_id, placement_id) == Vector2i.MAX:
+		return false
+	# 先验新岗，再释放原任务。缺料时也可驻厂，满员或不可达不改变原有预约。
 	_release_empty_task(worker_id)
 	if worker.dragging:
 		cancel_drag(worker_id)
-	_start_job(worker_id, choice)
+	_fixed.by_worker[worker_id] = placement_id
+	_return_to_factory(worker_id)
+	mark_dispatch_pending()
 	_sync_all_worksite_presence()
 	assignments_changed.emit()
 	return true
+
+
+func _return_to_factory(worker_id: String) -> void:
+	var worker: Dictionary = _workers[worker_id]
+	worker.task_state = "worksite"
+	worker.worksite_id = _fixed.by_worker[worker_id]
+	worker.last_job_kind = "process"
+	_retarget_worksite(worker_id)
+
+
+func _leave_worksite(worker_id: String) -> void:
+	var worker: Dictionary = _workers[worker_id]
+	worker.worksite_id = -1
+	worker.erase("process_tick")
+	_rebuild_route(worker_id)
+
+
+func get_worksite_staff(placement_id: int) -> Array[Dictionary]:
+	if not _worksites.has(placement_id):
+		return []
+	return _fixed.staff(_workers, placement_id)
+
+
+func release_fixed_worker(worker_id: String) -> bool:
+	if not _workers.has(worker_id) or not _fixed.by_worker.has(worker_id):
+		return false
+	_fixed.by_worker.erase(worker_id)
+	var worker: Dictionary = _workers[worker_id]
+	if worker.has("logistics"):
+		# 已提货按原单交付，空手则立即腾出两端预约。
+		if worker.cargo.is_empty():
+			_release_haul(worker_id)
+	else:
+		_leave_worksite(worker_id)
+	mark_dispatch_pending()
+	_sync_all_worksite_presence()
+	assignments_changed.emit()
+	return true
+
+
+func set_recruitment_enabled(placement_id: int, enabled: bool) -> void:
+	if not _worksites.has(placement_id):
+		return
+	_worksites[placement_id]["recruitment_enabled"] = enabled
+	if not enabled:
+		for id in _workers:
+			if _workers[id].worksite_id == placement_id and not _fixed.by_worker.has(id):
+				_leave_worksite(id)
+		_sync_all_worksite_presence()
+		assignments_changed.emit()
+	mark_dispatch_pending()
 
 
 func set_dispatch_seed(value: int) -> void:
@@ -1364,11 +2020,17 @@ func set_dispatch_seed(value: int) -> void:
 
 
 func _process_job(site: int, building: Dictionary) -> Dictionary:
-	return {"id": "process_%d" % site, "kind": "process", "site": site, "output_resource": building.target_resource}
+	return {"id": "process_%d" % site, "kind": "process", "site": site,
+		"output_resource": building.target_resource, "target_resources": building.target_resources}
+
+
+func _gather_job(node_id: String, resource_node: Dictionary) -> Dictionary:
+	return {"id": "gather_" + node_id, "kind": "gather", "node": node_id, "remaining": resource_node.remaining,
+		"resource_node": resource_node, "entry": _resource_entry(resource_node), "output_resource": resource_node.resource_key}
 
 
 ## 每轮从世界状态重建同一批机会。目的地未到货的需求和来源尚未取出的库存分别扣除预约。
-func _collect_jobs() -> Array:
+func _collect_jobs(fixed_inputs: Dictionary = {}) -> Array:
 	var jobs: Array = []
 	var marked := {}
 	for node_id in _fruit_tree_provider.marked_ids():
@@ -1376,15 +2038,28 @@ func _collect_jobs() -> Array:
 		if resource_node.is_empty() or resource_node.remaining <= 0:
 			continue
 		marked[node_id] = true
-		jobs.append({"id": "gather_" + node_id, "kind": "gather", "node": node_id, "remaining": resource_node.remaining,
-			"resource_node": resource_node, "entry": _resource_entry(resource_node), "output_resource": resource_node.resource_key})
+		jobs.append(_gather_job(node_id, resource_node))
 	for node_id in _claimed_resource_nodes.keys():
 		if not marked.has(node_id):
 			cancel_marked_resource_task(node_id)
+			continue
+		# 直接移除的工人不会再经过任务收尾，先清掉已离职的预约。
+		var claims: Array = _claimed_resource_nodes[node_id]
+		for i in range(claims.size() - 1, -1, -1):
+			if not _workers.has(claims[i]):
+				claims.remove_at(i)
+		if claims.is_empty():
+			_claimed_resource_nodes.erase(node_id)
+	for tree_id in _claimed_fruit_trees.keys():
+		if not _workers.has(_claimed_fruit_trees[tree_id]):
+			_claimed_fruit_trees.erase(tree_id)
+	var hungry := {}
 	for site in _worksites:
 		var building: Dictionary = _economy.get_building_snapshot(site)
 		if building.get("can_staff_production", false):
 			jobs.append(_process_job(site, building))
+		elif fixed_inputs.has(site):
+			hungry[site] = building
 	for site in _kitchen_tasks.keys():
 		if not _worksites.has(site):
 			_cancel_kitchen_task(site)
@@ -1400,6 +2075,8 @@ func _collect_jobs() -> Array:
 		job["kind"] = "haul"
 		job["construction"] = _pending_construction_tasks.has(job.destination)
 		jobs.append(job)
+		if hungry.has(job.destination) and FixedWorksites.is_input(job, hungry[job.destination], _economy.INPUT_BUFFER_CYCLES):
+			fixed_inputs[job.destination].append(job)
 	for site in _pending_construction_tasks.keys():
 		var task: Dictionary = _pending_construction_tasks[site]
 		var status: Dictionary = task.provider.get_construction_status(site)
@@ -1415,7 +2092,9 @@ func _resource_entry(node: Dictionary, from: Vector2i = Vector2i.MAX) -> Vector2
 	if footprint is Array:
 		footprint = Vector2i(footprint[0], footprint[1])
 	var usual := get_construction_entry_cell(node.cell, footprint)
-	if from == Vector2i.MAX or _travel_steps(from, usual) >= 0:
+	if from == Vector2i.MAX:
+		return usual if is_walkable_cell(usual) else Vector2i.MAX
+	if _travel_steps(from, usual) >= 0:
 		return usual
 	return _reachable_edge(Rect2i(node.cell, footprint).grow(1), from)
 
@@ -1439,7 +2118,7 @@ func _haul_entry(job: Dictionary, end: String, square: Vector2i, from: Vector2i)
 	var cell = job.get(end + "_cell", Vector2i.MAX)
 	var location: Vector2i = Vector2i(cell[0], cell[1]) if cell is Array else cell
 	if site > 0:
-		if _economy.get_building_snapshot(site).is_empty():
+		if not _economy.has_building(site):
 			return Vector2i.MAX
 		var placement: Dictionary = _grid.get_placement(site)
 		if not placement.is_empty():
@@ -1517,7 +2196,8 @@ func _reserved_delivery(worker: Dictionary, site: int, resource: String) -> int:
 	return 0
 
 
-func _available_haul(job: Dictionary, exclude_worker: String = "") -> int:
+## 一次扫描算出本趟目标和实际可取量。复核已有预约时排除本人，查询不改运单或计时。
+func _haul_remainder(job: Dictionary, exclude_worker: String = "") -> Dictionary:
 	var supply: int = job.available
 	var demand: int = job.needed
 	for worker_id in _workers:
@@ -1526,20 +2206,23 @@ func _available_haul(job: Dictionary, exclude_worker: String = "") -> int:
 		var worker: Dictionary = _workers[worker_id]
 		var claim: Dictionary = worker.get("logistics", {})
 		if claim.get("source") == job.source and claim.get("resource") == job.resource and worker.cargo.is_empty():
-			supply -= int(claim.amount)
+			# 可售余量已扣除生产、建造和存仓需求，只再扣其他市场的未提货预约。
+			if not job.get("market_sale", false) or claim.get("market_sale", false):
+				supply -= int(claim.amount)
 		if job.destination != 0:
 			demand -= _reserved_delivery(worker, job.destination, job.resource)
 	var target := mini(CARGO_CAPACITY, demand)
-	var amount := mini(target, mini(job.amount, supply))
-	return _new_batch_amount(job, amount, target) if exclude_worker.is_empty() else amount
+	return {"target": target, "amount": mini(target, mini(job.amount, supply))}
 
 
-## 派单下限按两端扣除预约后的实际余量判断。货量变化或领走一批都重新计时。
-func _new_batch_amount(job: Dictionary, amount: int, target: int) -> int:
+## 仅新单推进合批等待，更新运单放行时间并返回当前可派件数。
+func _update_batch_wait(job: Dictionary) -> int:
+	var remaining := _haul_remainder(job)
+	var amount: int = remaining.amount
 	var delay := 0.0
 	if not job.get("batch_ready", true) or amount < int(job.get("batch_min_amount", 1)):
 		delay = STALLED_BATCH_WAIT
-	elif job.source == 0 and amount < target:
+	elif job.source == 0 and amount < remaining.target:
 		delay = PARTIAL_PLAZA_BATCH_WAIT
 	if amount <= 0 or delay == 0.0:
 		_batch_waits.erase(job.id)
@@ -1553,20 +2236,25 @@ func _new_batch_amount(job: Dictionary, amount: int, target: int) -> int:
 	return amount if _elapsed + 0.0000001 >= waiting.ready_at else 0
 
 
-func _eligible_job(worker_id: String, raw: Dictionary) -> Dictionary:
+## 同轮前一人可能刚领走一批。逐人重看余量并更新等待，仍在可达性筛选前观察。
+func _observe_job_candidate(worker_id: String, raw: Dictionary) -> Dictionary:
 	var worker: Dictionary = _workers[worker_id]
 	var job := raw.duplicate()
+	var start := _worker_exit_approach(worker)
+	if start != worker.cell and not is_walkable_cell(start):
+		return {}
 	var entry: Vector2i
+	var distance := -1
 	var extra_steps := 0
 	var crowd := 0
 	match job.kind:
 		"haul":
-			var amount := _available_haul(job)
+			var amount := _update_batch_wait(job)
 			if amount <= 0:
 				return {}
 			job.amount = amount
 			var square := _square_cell(worker)
-			entry = _haul_entry(job, "source", square, worker.cell)
+			entry = _haul_entry(job, "source", square, start)
 			var destination := _haul_entry(job, "destination", square, entry)
 			if entry == Vector2i.MAX or not is_walkable_cell(entry):
 				return {}
@@ -1575,19 +2263,21 @@ func _eligible_job(worker_id: String, raw: Dictionary) -> Dictionary:
 				if other.get("logistics", {}).get("id", "") == job.id:
 					crowd += 1
 		"process":
-			for other: Dictionary in _workers.values():
-				if not is_same(other, worker) and other.worksite_id == job.site:
-					crowd += 1
-			if crowd >= _worksites[job.site].required_workers or not is_walkable_cell(_worksites[job.site].entry_cell):
+			if not _worksites[job.site].get("recruitment_enabled", true):
+				return {}
+			crowd = _fixed.other_count(_workers, job.site, worker_id)
+			if crowd >= _worksites[job.site].required_workers:
 				return {}
 			entry = _worksite_standing_cell(worker_id, job.site)
+			distance = _work_travel_steps(worker, job.site, entry)
 		"build":
 			for other: Dictionary in _workers.values():
 				if other.construction_placement_id == job.site and other.task_state in ["to_construction", "constructing_building"]:
 					crowd += 1
 			if crowd >= 2:
 				return {}
-			entry = _logistics_entry(job.site, _square_cell(worker))
+			entry = _construction_standing_cell(worker_id, job.site)
+			distance = _work_travel_steps(worker, job.site, entry)
 		"gather":
 			if job.has("kitchen"):
 				if _kitchen_tasks.get(job.kitchen, "") != "":
@@ -1595,10 +2285,13 @@ func _eligible_job(worker_id: String, raw: Dictionary) -> Dictionary:
 				var excluded := _claimed_fruit_trees.duplicate()
 				var tree: Dictionary
 				while true:
-					tree = _fruit_tree_provider.find_nearest_fruit_tree(worker.cell, FRUIT_SEARCH_RANGE_CELLS, excluded)
+					tree = _fruit_tree_provider.find_nearest_fruit_tree(start, FRUIT_SEARCH_RANGE_CELLS, excluded)
 					if tree.is_empty():
 						return {}
-					entry = _resource_entry(tree, worker.cell)
+					if _claimed_resource_nodes.get(tree.id, []).size() >= ResourceNodeService.gather_limit(_fruit_tree_provider.get_resource_node(tree.id)):
+						excluded[tree.id] = true
+						continue
+					entry = _resource_entry(tree, start)
 					if entry != Vector2i.MAX:
 						break
 					excluded[tree.id] = true
@@ -1612,22 +2305,27 @@ func _eligible_job(worker_id: String, raw: Dictionary) -> Dictionary:
 				extra_steps = _travel_steps(entry, _worksites[job.kitchen].entry_cell)
 			else:
 				var remaining: int = job.remaining
+				# 同一点的采果、手动与自动采集共用名额。出发时占用，离开时释放。
+				crowd = int(_claimed_fruit_trees.has(job.node))
 				for id in _claimed_resource_nodes.get(job.node, []):
 					var gatherer: Dictionary = _workers[id]
 					if gatherer.task_state in ["to_marked_resource", "gathering_marked_resource"]:
 						crowd += 1
 						remaining -= CARGO_CAPACITY - int(gatherer.cargo.get(job.output_resource, 0))
-				if remaining <= 0:
+				if remaining <= 0 or crowd >= ResourceNodeService.gather_limit(job.get("resource_node", {})):
 					return {}
 				entry = job.entry
-				if job.has("resource_node") and _travel_steps(worker.cell, entry) < 0:
-					entry = _resource_entry(job.resource_node, worker.cell)
+			if job.has("resource_node") and _travel_steps(start, entry) < 0:
+				entry = _resource_entry(job.resource_node, start)
 				if entry == Vector2i.MAX or not is_walkable_cell(entry):
 					return {}
 				extra_steps = _travel_steps(entry, _square_cell(worker))
 	if extra_steps < 0:
 		return {}
-	var distance := _travel_steps(worker.cell, entry)
+	if job.kind not in ["process", "build"]:
+		distance = _travel_steps(start, entry)
+		if distance >= 0:
+			distance += _route_manhattan(start, worker.cell)
 	if distance < 0:
 		return {}
 	job["entry"] = entry
@@ -1639,10 +2337,10 @@ func _eligible_job(worker_id: String, raw: Dictionary) -> Dictionary:
 func _choose_worker_job(worker_id: String, jobs: Array, scarcity: Dictionary) -> Dictionary:
 	var candidates: Array = []
 	for raw: Dictionary in jobs:
-		var job := _eligible_job(worker_id, raw)
+		var job := _observe_job_candidate(worker_id, raw)
 		if job.is_empty():
 			continue
-		job["pressure"] = scarcity.get(job.output_resource, {}).get("pressure", 0.0)
+		_task_scheduler.apply_resource_pressure(job, scarcity)
 		job["waiting"] = _elapsed - float(_waiting_since.get(job.id, _elapsed))
 		candidates.append(job)
 	return _task_scheduler.choose_candidate(candidates, _workers[worker_id].get("last_job_kind", ""))
@@ -1693,8 +2391,41 @@ func _start_job(worker_id: String, job: Dictionary, dispatch_at: float = -1.0) -
 	_rebuild_route(worker_id)
 
 
+func _can_fetch(worker_id: String, job: Dictionary) -> bool:
+	if not _fixed.by_worker.has(worker_id):
+		return true
+	var site := _fixed.by_worker[worker_id]
+	return job.destination == site and FixedWorksites.is_input(
+		job, _economy.get_building_snapshot(site), _economy.INPUT_BUFFER_CYCLES)
+
+
+## 先复用已预约的货物，再让缺料的固定工竞争本厂原料。回厂和在途都保留岗位。
+func _dispatch_fixed(deliveries: Dictionary, scarcity: Dictionary, dispatch_at: float) -> bool:
+	var changed := false
+	for id in _fixed.by_worker:
+		var worker: Dictionary = _workers.get(id, {})
+		if worker.is_empty() or worker.dragging or worker.has("logistics"):
+			continue
+		var site := _fixed.by_worker[id]
+		if worker.worksite_id != site or (worker.cell != worker.target_cell and worker.route_index >= worker.route.size()):
+			_return_to_factory(id)
+			changed = true
+		if worker.worksite_id < 0 or deliveries[site].is_empty():
+			continue
+		var choice := _choose_worker_job(id, deliveries[site], scarcity)
+		if not choice.is_empty():
+			worker.worksite_id = -1
+			worker.erase("process_tick")
+			_start_job(id, choice, dispatch_at)
+			changed = true
+	return changed
+
+
 func _run_task_scheduler(dispatch_at: float = -1.0) -> void:
-	var jobs := _collect_jobs()
+	var fixed_inputs := {}
+	for site in _fixed.by_worker.values():
+		fixed_inputs[site] = []
+	var jobs := _collect_jobs(fixed_inputs)
 	var live_jobs := {}
 	for job: Dictionary in jobs:
 		live_jobs[job.id] = job
@@ -1704,7 +2435,7 @@ func _run_task_scheduler(dispatch_at: float = -1.0) -> void:
 		if not live_jobs.has(id):
 			_waiting_since.erase(id)
 			_batch_waits.erase(id)
-	var changed := false
+	var changed := _refresh_work_standing_workers(false)
 	var scarcity: Dictionary = _economy.get_scarcity_snapshot()
 	# 先把所有既有运单按两端实物补足，再让空手工人竞争余量，与工人登记顺序无关。
 	for worker_id in _workers:
@@ -1714,24 +2445,34 @@ func _run_task_scheduler(dispatch_at: float = -1.0) -> void:
 	# 即使工人都在忙也观察实际尾量；运单已覆盖的需求清掉原来的等待时间。
 	for job: Dictionary in jobs:
 		if job.kind == "haul":
-			_available_haul(job)
+			_update_batch_wait(job)
+	if _dispatch_fixed(fixed_inputs, scarcity, dispatch_at):
+		changed = true
+	var can_expand := _auto_gather != null
 	for worker_id in _workers:
 		var worker: Dictionary = _workers[worker_id]
-		if worker.dragging:
+		if worker.dragging or _fixed.by_worker.has(worker_id):
 			continue
 		if worker.worksite_id >= 0 and worker.task_state == "worksite":
 			var site: int = worker.worksite_id
 			# 在岗完成一个真实生产周期或岗位失效才重新抽样，途中保留可达的站位。
-			if not live_jobs.has("process_%d" % site) or _travel_steps(worker.cell, worker.worksite_standing_cell) < 0 or (worker.has("process_tick") and worker.process_tick != _economy.get_tick_count()):
-				worker.worksite_id = -1
-				worker.erase("process_tick")
-				_rebuild_route(worker_id)
+			if not live_jobs.has("process_%d" % site) or _work_travel_steps(worker, site, worker.worksite_standing_cell) < 0 or (worker.has("process_tick") and worker.process_tick != _economy.get_tick_count()):
+				_leave_worksite(worker_id)
 				changed = true
 		if _can_start_task(worker):
 			var choice := _choose_worker_job(worker_id, jobs, scarcity)
+			if choice.is_empty() and can_expand and _travel_steps(_worker_exit_approach(worker), _square_cell(worker)) >= 0:
+				var extra := _auto_gather.expand_for_idle(jobs, _claimed_fruit_trees)
+				# 所有工人共用广场和本轮资源索引，无可补标的点时只查一次。
+				can_expand = not extra.is_empty()
+				if can_expand:
+					jobs.append(_gather_job(extra.id, extra))
+					choice = _choose_worker_job(worker_id, [jobs.back()], scarcity)
 			if not choice.is_empty():
 				_start_job(worker_id, choice, dispatch_at)
 				changed = true
+		if worker.has("work_exit") and worker.cell != worker.target_cell and worker.route_index >= worker.route.size():
+			_rebuild_route(worker_id)
 	_dispatch_pending = false
 	if changed:
 		_sync_all_worksite_presence()
@@ -1836,6 +2577,68 @@ func _compute_sprite_work_anchor(target_sprite: Sprite2D, slot_index: int, slot_
 	}
 
 
+## 派工认领决定谁能采集。到位时只分配一次视觉站位，同伴增减不挪动已站定的人。
+func _reserve_tool_slot(worker: Dictionary, approach: Vector2) -> int:
+	var occupied := {}
+	for id in _claimed_resource_nodes.get(worker.resource_node_id, []):
+		var other: Dictionary = _workers[id]
+		if other.has("tool_slot"):
+			occupied[other.tool_slot] = true
+	var preferred := _direction_row(approach / GROUND_PROJECTION)
+	# 先隔开四分之一圈，再填间隙。多人超出一圈时向外错开，不改变认领人数。
+	const ORDER := [0, 2, -2, 4, 1, -1, 3, -3]
+	var index := 0
+	var slot := preferred
+	while occupied.has(slot):
+		index += 1
+		slot = index - index % 8 + posmod(preferred + ORDER[index % 8], 8)
+	return slot
+
+
+func _tool_depth(target_z: int, center_y: float, feet_y: float) -> int:
+	return target_z + (-1 if feet_y < center_y - 0.01 else 1)
+
+
+## 站位、工具朝向和前后层级共用底座中心。未校准的旧图仍按原脚点估算。
+func _tool_work_spot(worker: Dictionary, target: Sprite2D) -> Dictionary:
+	var chopping: bool = worker.tool_action == CHOP
+	var width := target.get_rect().size.x * target.scale.x
+	var ground := target.global_position
+	var calibrated_tree := chopping and target.has_meta("tree_root") and target.texture.resource_path in TRUNK_RADIUS
+	var pivot := &"tree_root" if calibrated_tree else &"ground_center"
+	if target.has_meta(pivot):
+		# 校准点对应登记时的占地锚点。精灵单独平移时底座随图移动，不能留在原格。
+		var anchor: Vector2 = _grid.footprint_anchor(target.get_meta("grid_cell"), target.get_meta("footprint"))
+		ground += target.get_meta(pivot) - anchor
+	else:
+		ground.y -= width * (0.22 if chopping else 0.285)
+	var center: Vector2 = worker.sprite.get_parent().to_local(ground)
+	if not worker.has("tool_slot"):
+		worker["tool_slot"] = _reserve_tool_slot(worker, center - _grid.cell_to_world_center(worker.cell))
+	var slot: int = worker.tool_slot
+	var row := slot % 8
+	var ring := floori(slot / 8.0)
+	# 工具命中帧的水平伸长量加上树干或岩体的半径，斧刃朝向树根，脚留在外面。
+	var trunk: float = TRUNK_RADIUS[target.texture.resource_path] if calibrated_tree else 0.065
+	var radius := (26.4 + width * trunk if chopping else 18.4 + width * 0.22) + ring * 20.0
+	var inward := Vector2.DOWN.rotated(-(row + 0.5 * (ring % 2)) * PI / 4.0)
+	var feet := center - inward * radius * GROUND_PROJECTION
+	var depth := _tool_depth(target.z_index, center.y, feet.y)
+	return {"position": feet, "z_index": depth, "tool_row": row, "center": center, "target_z": target.z_index, "target": target}
+
+
+## 到对侧站位时沿外围移动，避免直接穿过树心。仅作用于画面，不改入口格或采集时钟。
+func _approach_tool_spot(sprite: Sprite2D, spot: Dictionary, distance: float) -> void:
+	var center: Vector2 = spot.center
+	var current := (sprite.position - center) / GROUND_PROJECTION
+	var goal: Vector2 = (spot.position - center) / GROUND_PROJECTION
+	var turn := current.angle_to(goal)
+	var waypoint: Vector2 = spot.position
+	if absf(turn) > PI / 3.0:
+		waypoint = center + current.normalized().rotated(signf(turn) * PI / 3.0) * goal.length() * GROUND_PROJECTION
+	sprite.position = sprite.position.move_toward(waypoint, distance)
+
+
 ## 查询工人当前工作态的视觉站位，非工作态或找不到目标精灵返回空字典
 func _get_work_visual_spot(worker_id: String, worker: Dictionary) -> Dictionary:
 	var task_state: String = worker.get("task_state", "")
@@ -1845,13 +2648,14 @@ func _get_work_visual_spot(worker_id: String, worker: Dictionary) -> Dictionary:
 
 	var worksite_id: int = int(worker.get("worksite_id", -1))
 	if worksite_id >= 0 and task_state == "worksite":
-		var standing_cell: Vector2i = worker.get("worksite_standing_cell", _worksites[worksite_id]["entry_cell"] if _worksites.has(worksite_id) else worker["cell"])
-		if worker["cell"] == standing_cell:
+		if _is_at_worksite(worker, _worksite_door(worksite_id)):
 			target_sprite = _find_building_sprite(worksite_id)
 			target_type = "worksite"
 			target_key = str(worksite_id)
 	elif task_state == "constructing_building":
 		var const_id: int = int(worker.get("construction_placement_id", -1))
+		if _is_waterwork_task(const_id):
+			return {}
 		if const_id >= 0:
 			var site_cell: Vector2i = worker.get("construction_site_cell", worker["cell"])
 			if worker["cell"] == site_cell:
@@ -1884,6 +2688,13 @@ func _get_work_visual_spot(worker_id: String, worker: Dictionary) -> Dictionary:
 	if not is_instance_valid(target_sprite):
 		return {}
 
+	if target_type == "resource_node" and worker.has("tool_action"):
+		return _tool_work_spot(worker, target_sprite)
+
+	# 门内驻留点固定，有朝向的建筑无需再枚举同岗工人。
+	if target_type in ["worksite", "construction"] and worker.has("work_exit"):
+		return {"position": _grid.cell_to_world_center(worker.cell), "z_index": target_sprite.z_index + 1}
+
 	var peers: Array[String] = []
 	for other_id in _workers:
 		var other: Dictionary = _workers[other_id]
@@ -1904,16 +2715,6 @@ func _get_work_visual_spot(worker_id: String, worker: Dictionary) -> Dictionary:
 	var slot_index := maxi(peers.find(worker_id), 0)
 	var slot_count := maxi(peers.size(), 1)
 
-	# 有方向的建筑在实际交接格驻留，避免到门口后又穿过屋顶滑到贴图中心。
-	if target_type in ["worksite", "construction"]:
-		var placement: Dictionary = _grid.get_placement(int(target_key))
-		if not placement.is_empty() and placement.metadata.has("quarter_turns"):
-			var position: Vector2 = _grid.cell_to_world_center(worker.cell)
-			if target_type == "construction":
-				position.x += (slot_index - (slot_count - 1) * 0.5) * 12.0
-			var depth := int(_worker_render_z_index_provider.call(worker.cell)) if _worker_render_z_index_provider.is_valid() else target_sprite.z_index + 1
-			return {"position": position, "z_index": depth}
-
 	return _compute_sprite_work_anchor(target_sprite, slot_index, slot_count, worker.get("sprite"))
 
 
@@ -1929,22 +2730,29 @@ func _update_resting_visual_position(worker_id: String, worker: Dictionary, delt
 		var target_z: int = int(work_spot["z_index"])
 		var dist := sprite.position.distance_to(target_pos)
 		if dist > 0.5:
-			if worker.task_state in ["gathering", "gathering_marked_resource"]:
+			if work_spot.has("tool_row"):
+				_approach_tool_spot(sprite, work_spot, WALK_SPEED_PIXELS_PER_SECOND * delta)
+				_set_standing_frame(worker)
+			elif worker.task_state in ["gathering", "gathering_marked_resource"]:
 				sprite.position = sprite.position.move_toward(target_pos, WALK_SPEED_PIXELS_PER_SECOND * delta)
 				_set_standing_frame(worker)
 			else:
 				_move_worker_toward(worker, target_pos, WALK_SPEED_PIXELS_PER_SECOND * delta)
 			_workers[worker_id] = worker
-			var logical_depth: int = int(_worker_render_z_index_provider.call(worker["cell"])) if _worker_render_z_index_provider.is_valid() else 0
-			sprite.z_index = maxi(logical_depth, target_z)
+			if work_spot.has("tool_row"):
+				# 接近过程也按实际脚点切层，避免从背后越过树冠时突然浮到最前。
+				sprite.z_index = _tool_depth(work_spot.target_z, work_spot.center.y, sprite.position.y)
+			else:
+				var logical_depth: int = int(_worker_render_z_index_provider.call(worker["cell"])) if _worker_render_z_index_provider.is_valid() else 0
+				sprite.z_index = maxi(logical_depth, target_z)
 			if sprite.position.distance_to(target_pos) <= 0.5:
 				sprite.position = target_pos
 				sprite.z_index = target_z
-				_set_standing_frame(worker)
+				_set_work_frame(worker, work_spot)
 		else:
 			sprite.position = target_pos
 			sprite.z_index = target_z
-			_set_standing_frame(worker)
+			_set_work_frame(worker, work_spot)
 	else:
 		var rest_pos: Vector2 = _grid.cell_to_world_center(worker["cell"])
 		var dist := sprite.position.distance_to(rest_pos)

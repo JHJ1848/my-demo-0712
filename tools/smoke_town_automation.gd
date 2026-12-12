@@ -25,6 +25,7 @@ func _run() -> void:
 	)
 	var main := _load_world(_save_path, SEED)
 	current_scene = main
+	_expect(main.get_town_automation_state().auto_gather_enabled, "new towns collect autonomously")
 	var generated := _check_generated_map(main)
 	var repeat := _load_world(_save_path + ".repeat", SEED)
 	_expect(_resource_geometry(repeat.get_decoration_snapshot()) == generated, "separate new games with the same seed reproduce coordinates and stock")
@@ -73,7 +74,7 @@ func _check_generated_map(main: Node) -> Dictionary:
 		for dx in size.x:
 			for dy in size.y:
 				var covered := cell + Vector2i(dx, dy)
-				legal = legal and not cells.has(covered)
+				legal = legal and not cells.has(covered) and not main.grid.water_cells.has(covered)
 				cells[covered] = true
 		if cell in [Vector2i(18, -6), Vector2i(-18, 6)]:
 			near_large[cell] = [size.x, element.metadata.resource_key, int(element.metadata.resource_remaining)]
@@ -89,10 +90,13 @@ func _check_generated_map(main: Node) -> Dictionary:
 		clusters[cluster].append(cell)
 	_expect(points.size() == 480 and legal, "480 unique resource cells leave the starting area clear")
 	var near_area := 119 * 119 - 25 * 25
+	for water_cell: Vector2i in main.grid.water_cells:
+		if maxi(absi(water_cell.x), absi(water_cell.y)) < 60:
+			near_area -= 1
 	var far_area: int = main.get_effective_land_area_sqm() - near_area
 	_expect(near_count > 0 and float(near_count) / near_area < float(points.size() - near_count) / far_area,
 		"nearby resource density per usable area is lower than distant density")
-	# 固定种子按实际多格占地聚簇；边界处有一簇延伸到邻区。
+	# 固定种子 9173 避水重排后，有三个分区包含跨界或分散的资源。
 	var compact := 0
 	for cluster: Array in clusters.values():
 		var bounds := Rect2i(cluster.front(), Vector2i.ZERO)
@@ -100,8 +104,8 @@ func _check_generated_map(main: Node) -> Dictionary:
 			bounds = bounds.expand(cell)
 		if cluster.size() <= 7 and maxi(bounds.size.x, bounds.size.y) <= 12:
 			compact += 1
-	_expect(clusters.size() == 88 and compact == 87 and near_count == 15, "the fixed map spans 88 regions, with 87 compact clusters and 15 nearby nodes")
-	_expect(sizes == {1: 76, 2: 180, 4: 224}, "the fixed seed retains all 480 footprints at their three sizes")
+	_expect(clusters.size() == 88 and compact == 85 and near_count == 15, "the river map spans 88 regions, with 85 compact clusters and 15 nearby nodes")
+	_expect(sizes == {1: 76, 2: 178, 4: 226}, "the fixed river map retains all 480 footprints at their three sizes")
 	_expect(near_large.get(Vector2i(18, -6)) == [4, "wood", 50000] and near_large.get(Vector2i(-18, 6)) == [4, "stone", 20000], "both guaranteed near-town 4×4 sources have exact positions and stocks")
 	var kinds: Dictionary = main.get_decoration_kind_counts()
 	_expect(kinds.get("tree", 0) > 0 and kinds.get("stone", 0) > 0 and kinds.get("tree", 0) + kinds.get("stone", 0) == 480, "all 480 sources belong to the current wood and stone catalog")
@@ -124,9 +128,16 @@ func _check_autonomous_marks(main: Node) -> void:
 func _check_placement_boundaries(main: Node) -> void:
 	# 复用旧选址规则的占地、道路、已标资源和入口约束；基础局不再自动放厨房。
 	var size: Vector2i = main.BUILDING_FOOTPRINTS[KITCHEN]
-	var blockers := {Vector2i(-28, -28): Vector2i(23, 56), Vector2i(5, -28): Vector2i(23, 56), Vector2i(-5, -28): Vector2i(10, 23), Vector2i(-5, 5): Vector2i(10, 23)}
-	for origin: Vector2i in blockers:
-		main.grid.place(origin, blockers[origin])
+	# 跨河矩形会被整体拒绝。逐格封住候选原点，只移除测试实际放下的障碍。
+	var blockers: Array[Vector2i] = []
+	var square: Dictionary = main.get_town_square_placement()
+	var center: Vector2i = square.origin + square.size / 2
+	var radius: int = main.KITCHEN_SITE_RADIUS
+	for y in range(-radius, radius + 1):
+		for x in range(-radius + absi(y), radius - absi(y) + 1):
+			var cell := center + Vector2i(x, y)
+			if main.grid.place(cell, Vector2i.ONE) > 0:
+				blockers.append(cell)
 	_expect(main._find_auto_kitchen_origin(size) == null, "fully obstructed area has no legal candidate")
 	for origin: Vector2i in blockers:
 		main.grid.remove_at(origin)
@@ -227,10 +238,24 @@ func _check_saves(main: Node) -> void:
 	_freeze(main)
 	await _settle_scene()
 	var state: Dictionary = main.get_town_automation_state()
-	_expect(not main._resource_nodes.auto_marked_ids("wood").is_empty() and not state.auto_build_enabled and legacy_geometry.size() == 223
+	_expect(not state.auto_gather_enabled and main._resource_nodes.auto_marked_ids("wood").is_empty()
+		and main.get_resource_node(manual_id).marked and not state.auto_build_enabled and legacy_geometry.size() == 223
 		and _resource_geometry(main.get_decoration_snapshot()) == legacy_geometry, "legacy defaults and all old positions and remaining amounts are retained")
 	main._save_world_if_dirty()
-	_expect(not main._registry.get_element(main._game_meta_slot()).metadata.has("auto_gather_enabled"), "obsolete gathering switch is ignored and omitted on the next save")
+	_expect(main._registry.get_element(main._game_meta_slot()).metadata.get("auto_gather_enabled") == false, "explicitly disabled gathering persists")
+	metadata.erase("auto_gather_enabled")
+	legacy.update(meta_id, {"metadata": metadata})
+	if not _expect(legacy.save_snapshot(main._save_slot_path(3)).ok and main.load_game_slot(3).ok, "load older save without gathering preference"):
+		return
+	await scene_changed
+	main = current_scene
+	_freeze(main)
+	await _settle_scene()
+	_expect(main.get_town_automation_state().auto_gather_enabled and not main._resource_nodes.auto_marked_ids("wood").is_empty()
+		and main.get_resource_node(manual_id).marked, "missing preference defaults on without discarding manual marks")
+	main.handle_ui_action("toggle_auto_gather", {"enabled": false})
+	_expect(main._resource_nodes.auto_marked_ids("wood").is_empty() and main.get_resource_node(manual_id).marked,
+		"turning off removes only automatic marks")
 	main.handle_ui_action("restart")
 	await scene_changed
 	main = current_scene
@@ -239,6 +264,24 @@ func _check_saves(main: Node) -> void:
 	_expect(not main._resource_nodes.auto_marked_ids("wood").is_empty() and not main.get_town_automation_state().auto_build_enabled and main.get_town_automation_state().suggestions.is_empty()
 		and main.get_building_count() == 1 and main.get_decoration_count() == 480 and main.get_save_slots()[0]["valid"],
 		"restart uses fresh defaults and terrain and keeps manual slots")
+	_check_delivery_after_toggle(main)
+
+
+func _check_delivery_after_toggle(main: Node) -> void:
+	var workers: Node = main._worker_manager
+	var carried := func() -> int:
+		var amount := 0
+		for id in workers.get_worker_ids():
+			amount += int(workers.get_worker_snapshot(id, false).cargo.get("wood", 0))
+		return amount
+	if not _expect(SaveFixture.step_until(main, func(): return carried.call() > 0), "automatic collection has wood in transit"):
+		return
+	var load: int = carried.call()
+	var stock: int = main._economy.get_snapshot().wood
+	main.handle_ui_action("toggle_auto_gather", {"enabled": false})
+	_expect(carried.call() == load and main._economy.get_snapshot().wood == stock, "turning off neither drops nor refunds carried wood")
+	_expect(SaveFixture.step_until(main, func(): return carried.call() == 0) and main._economy.get_snapshot().wood == stock + load
+		and main._resource_nodes.auto_marked_ids("wood").is_empty(), "all carried wood delivered once without new automatic jobs")
 
 
 func _saved_state(main: Node, geometry: Dictionary, auto_id: String, manual_id: String) -> bool:

@@ -1,6 +1,8 @@
 extends Camera2D
 
 const MousePointerManagerClass = preload("res://src/ui/mouse_pointer_manager.gd")
+const GameOptions = preload("res://src/world/town_game_options.gd")
+const EMPTY_PAN_THRESHOLD_PX := 6.0
 
 @export_category("Pan")
 @export_range(0.0, 4.0, 0.05) var drag_speed: float = 1.0
@@ -26,6 +28,12 @@ var _map_rect := Rect2(Vector2(32.0, 72.0), Vector2(1344.0, 864.0))
 var _input_blocked := false
 var _dragging := false
 var _drag_button := MOUSE_BUTTON_NONE
+var _empty_pan_remaining := Vector2.ZERO
+var _camera_revision := -1
+var _smooth_pan := true
+var _smooth_speed := 1.0
+var _mouse_sensitivity := 1.0
+var _wasd_sensitivity := 1.0
 
 
 func is_dragging() -> bool:
@@ -43,6 +51,7 @@ var _zoom_anchor_centered := false
 func _ready() -> void:
 	# Position smoothing is handled below so coordinate conversion remains exact.
 	position_smoothing_enabled = false
+	_refresh_options()
 	_sanitize_settings()
 	_map_rect = _build_map_rect()
 	zoom = Vector2.ONE * clampf(zoom.x, min_zoom, max_zoom)
@@ -81,10 +90,59 @@ func get_map_rect() -> Rect2:
 func set_input_blocked(blocked: bool) -> void:
 	_input_blocked = blocked
 	if blocked:
-		_dragging = false
+		_stop_motion()
+
+
+func _refresh_options() -> void:
+	if _camera_revision == GameOptions.camera_revision:
+		return
+	_camera_revision = GameOptions.camera_revision
+	_smooth_pan = GameOptions.get_value("camera_smoothing") == 1.0
+	_smooth_speed = GameOptions.get_value("camera_smoothing_speed") / 100.0
+	_mouse_sensitivity = GameOptions.get_value("camera_mouse_sensitivity") / 100.0
+	_wasd_sensitivity = GameOptions.get_value("camera_wasd_sensitivity") / 100.0
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_stop_motion()
+
+
+func _stop_motion() -> void:
+	if _dragging:
+		MousePointerManagerClass.reset_to_default()
+	_dragging = false
+	_drag_button = MOUSE_BUTTON_NONE
+	_empty_pan_remaining = Vector2.ZERO
+	_pan_velocity = Vector2.ZERO
+	_pan_hold_time = 0.0
+	_target_zoom = zoom.x
+	_zoom_in_progress = false
+
+
+func _ui_owns_input() -> bool:
+	var editor := get_node_or_null(^"../HUD/UiLayoutEditor")
+	var focus := get_viewport().gui_get_focus_owner()
+	return (editor != null and editor.is_editing_mode()) or focus is LineEdit or focus is TextEdit \
+		or get_last_exclusive_window() != get_window()
+
+
+## 仅 Main 完成空地、选择和工具判定后授权。按下只记录起点，越过阈值才抓图。
+func begin_empty_pan(screen_pos: Vector2) -> void:
+	if _input_blocked or _ui_owns_input() or _drag_button != MOUSE_BUTTON_NONE:
+		return
+	_drag_button = MOUSE_BUTTON_LEFT
+	_last_mouse_position = screen_pos
+	_empty_pan_remaining = Vector2.ZERO
+
+
+func cancel_empty_pan() -> void:
+	_empty_pan_remaining = Vector2.ZERO
+	if _drag_button == MOUSE_BUTTON_LEFT:
 		_drag_button = MOUSE_BUTTON_NONE
-		_pan_velocity = Vector2.ZERO
-		_pan_hold_time = 0.0
+		if _dragging:
+			_dragging = false
+			MousePointerManagerClass.reset_to_default()
 
 
 func is_input_blocked() -> bool:
@@ -100,6 +158,7 @@ func set_zoom_level(level: float) -> void:
 
 ## Public map/minimap API: jump to a world location without residual camera drift.
 func focus_world_position(world_position: Vector2) -> void:
+	cancel_empty_pan()
 	global_position = world_position
 	_clamp_camera_position()
 	_pan_velocity = Vector2.ZERO
@@ -132,9 +191,10 @@ func pan_by_screen_delta(screen_delta: Vector2) -> void:
 		screen_delta.x / maxf(zoom.x, 0.001),
 		screen_delta.y / maxf(zoom.y, 0.001)
 	)
-	var pan_delta := -world_delta * drag_speed
+	_refresh_options()
+	var pan_delta := -world_delta * drag_speed * _mouse_sensitivity
 	global_position += pan_delta
-	_pan_velocity = pan_delta * 55.0
+	_pan_velocity = pan_delta * 55.0 if _smooth_pan else Vector2.ZERO
 	_clamp_camera_position()
 
 
@@ -166,20 +226,59 @@ func is_cell_in_bounds(cell: Vector2i) -> bool:
 	return cell.x >= 0 and cell.x < map_columns and cell.y >= 0 and cell.y < map_rows
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	# Control-handled events stop before this callback, so HUD gestures stay isolated.
-	if _input_blocked:
+## 只接管已授权的手势，拖到 HUD 上松开也能释放。普通点击继续走 Main 的光标处理。
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		cancel_empty_pan()
+	if _drag_button != MOUSE_BUTTON_LEFT:
+		return
+	if _ui_owns_input():
+		cancel_empty_pan()
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		_drag_button = MOUSE_BUTTON_NONE
 		if _dragging:
-			MousePointerManagerClass.set_drag_active(false)
-		_dragging = false
+			_dragging = false
+			MousePointerManagerClass.reset_to_default()
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseMotion:
+		var movement: Vector2 = event.position - _last_mouse_position
+		if not _dragging:
+			# 按物理像素判定，窗口伸缩不会改变误触距离。
+			if get_viewport().get_screen_transform().basis_xform(movement).length() < EMPTY_PAN_THRESHOLD_PX:
+				return
+			_stop_motion()
+			_drag_button = MOUSE_BUTTON_LEFT
+			_dragging = true
+			MousePointerManagerClass.set_drag_active(true)
+		_last_mouse_position = event.position
+		_refresh_options()
+		_empty_pan_remaining -= movement * drag_speed * _mouse_sensitivity / zoom
+		if not _smooth_pan:
+			_advance_empty_pan(0.0)
+		get_viewport().set_input_as_handled()
+
+
+func _advance_empty_pan(delta: float) -> void:
+	# 跟随累计位移，松手后只补齐剩余距离，避免最后一次鼠标事件产生额外惯性。
+	# 先限制目标，抵达边缘后反向拖动无需抵消越界距离。
+	var movement := _bounded_position(global_position + _empty_pan_remaining) - global_position
+	if _smooth_pan and (movement * zoom).length() > 0.1:
+		_empty_pan_remaining = movement * exp(-24.0 * _smooth_speed * delta)
+	else:
+		_empty_pan_remaining = Vector2.ZERO
+	global_position += movement - _empty_pan_remaining
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _input_blocked or _ui_owns_input():
 		return
 
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
-		var can_start_drag := mouse_event.button_index == MOUSE_BUTTON_MIDDLE or (
-			mouse_event.button_index == MOUSE_BUTTON_LEFT and Input.is_key_pressed(KEY_SPACE)
-		)
-		if can_start_drag and mouse_event.pressed:
+		# 左键（含空格组合）统一由 Main 拾取，避免抢走建筑、工人和铺路按下事件。
+		if mouse_event.button_index == MOUSE_BUTTON_MIDDLE and mouse_event.pressed:
 			_dragging = mouse_event.pressed
 			_drag_button = mouse_event.button_index
 			_last_mouse_position = mouse_event.position
@@ -212,13 +311,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_HOME:
-		global_position = _map_rect.get_center()
-		_pan_velocity = Vector2.ZERO
-		_clamp_camera_position()
+		focus_world_position(_map_rect.get_center())
 		get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
+	if _input_blocked or _ui_owns_input():
+		_stop_motion()
+		return
+	_refresh_options()
+	# 小镇倍速只推进模拟，相机始终使用原始帧时间。
+	if _empty_pan_remaining != Vector2.ZERO:
+		_advance_empty_pan(delta)
+	if _dragging and _drag_button == MOUSE_BUTTON_LEFT:
+		return
 	_update_smooth_zoom(delta)
 	var pan_direction := _keyboard_pan_direction()
 	# Holding the key accumulates hold time; speed scales linearly from 1x up to the
@@ -231,11 +337,14 @@ func _process(delta: float) -> void:
 	# keyboard_pan_speed is screen pixels/sec; dividing by zoom keeps the on-screen
 	# pan speed identical at every zoom level (velocity itself stays in world units).
 	var world_pan_speed := keyboard_pan_speed * speed_multiplier / maxf(zoom.x, 0.001)
-	var desired_velocity := pan_direction * world_pan_speed
-	if desired_velocity.length_squared() > 0.0:
-		_pan_velocity = _pan_velocity.move_toward(desired_velocity, world_pan_speed * 9.0 * delta)
+	var keyboard_speed := world_pan_speed * _wasd_sensitivity
+	var desired_velocity := pan_direction * keyboard_speed
+	if not _smooth_pan:
+		_pan_velocity = desired_velocity
+	elif desired_velocity.length_squared() > 0.0:
+		_pan_velocity = _pan_velocity.move_toward(desired_velocity, keyboard_speed * 9.0 * _smooth_speed * delta)
 	elif _pan_velocity.length_squared() > 0.0:
-		_pan_velocity = _pan_velocity.move_toward(Vector2.ZERO, pan_damping * world_pan_speed * delta)
+		_pan_velocity = _pan_velocity.move_toward(Vector2.ZERO, pan_damping * world_pan_speed * _smooth_speed * delta)
 	if _pan_velocity.length_squared() > 0.01:
 		global_position += _pan_velocity * delta
 		_clamp_camera_position()
@@ -293,11 +402,15 @@ func _viewport_center() -> Vector2:
 
 
 func _clamp_camera_position() -> void:
+	global_position = _bounded_position(global_position)
+
+
+func _bounded_position(point: Vector2) -> Vector2:
 	var zoom_scale := Vector2(maxf(zoom.x, 0.001), maxf(zoom.y, 0.001))
 	var visible_size := get_viewport_rect().size / zoom_scale
-	global_position = Vector2(
-		_clamp_axis(global_position.x, _map_rect.position.x, _map_rect.size.x, visible_size.x),
-		_clamp_axis(global_position.y, _map_rect.position.y, _map_rect.size.y, visible_size.y)
+	return Vector2(
+		_clamp_axis(point.x, _map_rect.position.x, _map_rect.size.x, visible_size.x),
+		_clamp_axis(point.y, _map_rect.position.y, _map_rect.size.y, visible_size.y)
 	)
 
 

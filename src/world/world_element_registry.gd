@@ -6,6 +6,7 @@ extends RefCounted
 ## RoadNetwork 道路登记 -> 创建视觉节点；各运行时服务仍是各自状态的唯一权威。
 
 const VERSION := 1
+const Catalog := preload("res://src/world/save_catalog.gd")
 const DEFAULT_PATH := "user://world-elements.json"
 const ELEMENT_FIELDS := ["id", "scenario", "kind", "cell", "world_position", "footprint", "asset_id", "metadata", "transient"]
 
@@ -14,6 +15,8 @@ signal element_registered(element: Dictionary)
 signal element_updated(element: Dictionary)
 signal element_removed(element: Dictionary)
 signal registry_reloaded
+
+static var _history_writer := Mutex.new()
 
 var _elements: Dictionary = {} # id -> normalized JSON-safe element
 # 每份规范化的持久元素只编码一次。更新替换字符串后，正在写盘的快照仍持有旧值。
@@ -24,7 +27,8 @@ var _pending_revision := -1
 var _async_task_id: int = -1
 var _pending_async_save_path: String = ""
 var _async_write_result: Dictionary = {}
-var _pending_async_elements := PackedStringArray()
+var _pending_async_document := {}
+var _history_task_id := -1
 var _traffic_arrays := {}
 var _traffic_json := {}
 
@@ -175,6 +179,8 @@ func _finish_async_save() -> void:
 
 
 func flush_async_saves(replacing_path := "") -> void:
+	if replacing_path.is_empty():
+		_finish_history()
 	if _async_task_id != -1:
 		_finish_async_save()
 	if not _pending_async_save_path.is_empty():
@@ -182,13 +188,46 @@ func flush_async_saves(replacing_path := "") -> void:
 		_pending_async_save_path = ""
 		# 同路径的同步事务会立即写最新状态，另一条路径只能提交其排队时的快照。
 		if next_path != replacing_path:
-			var written := _write_document(_pending_async_elements, next_path)
+			var written := _write_document(_pending_async_document, next_path)
 			if written.ok and _pending_revision == _revision and replacing_path.is_empty():
 				_dirty = false
 			elif not written.ok:
 				_dirty = true
 				push_error("WorldElementRegistry pending save: %s" % written.reason)
-		_pending_async_elements.clear()
+		_pending_async_document = {}
+
+
+## 只发布已编码字符串和镇名，工作线程不接触活动注册表或场景。
+func _snapshot_document() -> Dictionary:
+	var meta: Dictionary = _elements.get(Catalog.STATE_ID, {}).get("metadata", {})
+	return {"elements": PackedStringArray(_encoded_elements.values()), "town_name": meta.get("town_name")}
+
+
+func _finish_history() -> void:
+	if _history_task_id != -1:
+		WorkerThreadPool.wait_for_task_completion(_history_task_id)
+		_history_task_id = -1
+
+
+## 每五分钟独立发布，不清热档脏标记，也不能被高频热档合并掉。
+func save_history_async(base_path: String) -> void:
+	_finish_history()
+	_history_task_id = WorkerThreadPool.add_task(_write_history.bind(_snapshot_document(), base_path))
+
+
+func _write_history(document: Dictionary, base_path: String) -> void:
+	# 切场前后的注册表可能指向同一根，分配文件名、发布和清理必须串行。
+	_history_writer.lock()
+	var target := Catalog.new_history(base_path)
+	if target.is_empty():
+		push_warning("无法创建自动历史目录或文件")
+	else:
+		var result := _write_document(document, target.path, target.owner)
+		if result.ok:
+			Catalog.prune_history(base_path, target.path)
+		else:
+			push_warning("自动历史保存失败：%s" % result.reason)
+	_history_writer.unlock()
 
 
 func save_async_if_dirty(path: String = DEFAULT_PATH) -> Dictionary:
@@ -200,18 +239,18 @@ func save_async_if_dirty(path: String = DEFAULT_PATH) -> Dictionary:
 		return {"ok": true, "saved": false, "reason": "clean"}
 	if _async_task_id != -1:
 		_pending_revision = _revision
-		_pending_async_elements = PackedStringArray(_encoded_elements.values())
+		_pending_async_document = _snapshot_document()
 		_pending_async_save_path = path
 		return {"ok": true, "saved": false, "reason": "pending_async_in_progress"}
-	var persisted := PackedStringArray(_encoded_elements.values())
+	var persisted := _snapshot_document()
 	_dirty = false
 	_pending_async_save_path = ""
-	_pending_async_elements.clear()
+	_pending_async_document = {}
 	_async_task_id = WorkerThreadPool.add_task(Callable(self, "_write_document_to_disk_task").bind(persisted, path))
-	return {"ok": true, "saved": true, "async": true, "count": persisted.size()}
+	return {"ok": true, "saved": true, "async": true, "count": persisted.elements.size()}
 
 
-func _write_document_to_disk_task(document: PackedStringArray, path: String) -> void:
+func _write_document_to_disk_task(document: Dictionary, path: String) -> void:
 	_async_write_result = _write_document(document, path)
 	if not _async_write_result["ok"]:
 		push_error("WorldElementRegistry async save: %s" % _async_write_result["reason"])
@@ -236,16 +275,16 @@ func save(path: String = DEFAULT_PATH) -> Dictionary:
 
 ## 将当前快照写到另一份存档，保留活动注册表的脏标记。
 func save_snapshot(path: String) -> Dictionary:
-	var persisted := PackedStringArray(_encoded_elements.values())
+	var persisted := _snapshot_document()
 	var result := _write_document(persisted, path)
 	if result["ok"]:
-		return {"ok": true, "saved": true, "count": persisted.size()}
+		return {"ok": true, "saved": true, "count": persisted.elements.size()}
 	return result
 
 
 ## Windows 覆盖重命名会先删除目标。先向不存在的提交文件重命名，
 ## 再归并到常规路径，保证归并中断时加载仍能读取已经提交的完整快照。
-func _write_document(document: PackedStringArray, path: String) -> Dictionary:
+func _write_document(document: Dictionary, path: String, history := "") -> Dictionary:
 	var commit_path := path + ".commit"
 	var commit_absolute := ProjectSettings.globalize_path(commit_path)
 	var target_absolute := ProjectSettings.globalize_path(path)
@@ -257,7 +296,16 @@ func _write_document(document: PackedStringArray, path: String) -> Dictionary:
 	var file := FileAccess.open(temporary_path, FileAccess.WRITE)
 	if file == null:
 		return _failure("open_temp_failed")
-	var written := file.store_string('{"version":%d,"elements":[%s]}' % [VERSION, ",".join(document)])
+	var body := (",".join(document.elements) + "]}").to_utf8_buffer()
+	var prefix := Catalog.PREFIX
+	if document.town_name is String:
+		var now := int(Time.get_unix_time_from_system())
+		var created := now
+		if history.is_empty() and FileAccess.file_exists(path):
+			var previous := Catalog.probe(path)
+			created = previous.created_at if previous.created_at > 0 else previous.modified_at
+		prefix = Catalog.header(document.town_name, created, now, body.size(), history)
+	var written := file.store_string(prefix) and file.store_buffer(body)
 	file.flush()
 	var write_error := file.get_error()
 	file.close()
@@ -271,8 +319,7 @@ func _write_document(document: PackedStringArray, path: String) -> Dictionary:
 
 
 static func committed_save_path(path: String) -> String:
-	var commit_path := path + ".commit"
-	return commit_path if FileAccess.file_exists(commit_path) else path
+	return Catalog.committed_path(path)
 
 
 func load(path: String = DEFAULT_PATH) -> Dictionary:
@@ -308,6 +355,9 @@ func load(path: String = DEFAULT_PATH) -> Dictionary:
 		if not normalized["ok"]:
 			return normalized
 		var stored: Dictionary = normalized["element"]
+		# 摘要属于该文件，不把原槽的创建时间和历史归属带进新镇或另一格。
+		if stored.id == Catalog.HEADER_ID and stored.kind == "system":
+			continue
 		if loaded.has(stored["id"]):
 			return _failure("duplicate_id")
 		loaded[stored["id"]] = stored

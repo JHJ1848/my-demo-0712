@@ -1,5 +1,14 @@
 # UI And Interaction
 
+## 功能与场景索引
+
+<!-- project-memory:features:start -->
+- [界面样式与资源](../rule/ui-style-assets.md) - HUD、九宫材质、组件状态、文字与边距
+- [F10 布局编辑](../rule/ui-layout-editor.md) - 框选、拖动、布局保存和恢复
+- [实机验收](../rule/runtime-acceptance.md) - 前台窗口、正式入口、截图与错误日志
+- [图片缩放与画质](../rule/image-scaling-quality.md) - 缩略图、mipmap、离线分档与审计
+<!-- project-memory:features:end -->
+
 ## Owner
 
 `game-界面交互` owns input modes, HUD state projection, build catalog, inspection panel,
@@ -255,3 +264,48 @@ selected cell remains visible while a side panel is open.
 - Mini 音乐盒仍由 HUD 停靠在小地图下方，沿用 326×104 木框。`BackgroundMusic` 通过 `AudioStream.get_length()` 提供总时长，音乐盒播放时读取真实播放位置，横条与分秒只读。暂停立即刷新并停止推进，切歌同步曲名、总时长及新播放头。音量改为可拖动的竖向 `VSlider`，写入 BGM 自身音量，滚轮输入保留在 HUD 内。
 - Godot 4.7.1 RC1 隔离 headless 门禁通过。详情烟测覆盖标记前后栏位、库存及操作包含关系、零描边、1000×720 下收起和点击拉手、F10 坐标保留。音乐烟测用 Dummy 音频驱动覆盖空态、原生最小尺寸、实时进度、暂停/继续/切歌、拖动音量及音量总线隔离。正式场景视觉与系统音频由主会话前台验收。
 - 整合门禁发现固定 0.3 秒等待可能先于抽屉 Tween 结束。10 FPS 探针中，定时器触发时 Tween 仍在运行，累计 0.20 秒，纸板右缘还在 `x=2.724`。烟测改为等 `Tween.finished` 再经过一帧检查，保留 `0.001 px` 边界容差和原运行时代码。隔离 `APPDATA` 下，详情烟测默认帧率及 10 FPS 各通过两次，建筑交互和双视口 HUD 烟测各通过两次。建筑交互验证了同建筑复点、被动刷新和 F10 位置，其中一次退出记录 ObjectDB 和资源清理诊断。
+
+## 小地图绘制与输入投影（2026-12-06）
+
+- `MinimapControl` 从同一方法取得菱形中心与半径、世界中心与半尺寸、缩放和相机偏移。图元、相机框和鼠标反算共用这些参数。1× 以世界中心为基准，2× 以相机位置为基准，菱形外的点击和拖动沿原方向夹紧至边缘，再通过 `world_position_requested` 派发。
+- `res://tools/smoke_minimap_registry.gd` 保留原 23 项断言，新增 6 项输入断言，覆盖 1× 宽度约束、2× 偏移相机、点击和越界拖动夹紧、恢复 1× 后的高度约束。Godot 4.7.1 RC1 隔离无窗口烟测在整改前后各通过 29 项，均退出 0。隔离绘制探针比对的菱形顶点、建筑与角色标记、相机框坐标一致。GD-NORM-003 的 1980×1080 正式入口前台续验通过 19 项，1× 和 2× 点击均定位到对应格中心，截图记录了 2× 菱形进入标题区的问题。
+
+## 小地图内框裁剪（2026-12-06）
+
+- GD-NORM-011 将地图底色、菱形、十字、注册表标记和相机框统一绘制到随地图内框调整的裁剪层。边框、标题和按钮留在原层，鼠标和拖出行为沿用父控件。裁剪层是 Godot 内部子节点，F10 扫描、选取、存档均排除它。
+- 隔离烟测基线 29 项通过、3 项裁剪断言按预期失败，退出 1。修复后 32 项通过，退出 0。固定随机种子的 1980×1080 正式场景前台对照均退出 0，1× 小地图对照区域的 48,081 个像素逐一相同，2× 内框主体的 33,475 个像素也相同。2× 框外草地色像素从 3,769 降至零，两个倍率的镜头中心前后一致。正式 F10 验证确认旧布局可把面板缩放至 0.93，但其裁剪层条目无法移动、缩放或隐藏内部裁剪层，也不会进入新写出的布局。
+
+## 居中设置、嵌套存档与 HUD 主题（2026-12-12）
+
+- 保留 `HUD/SettingsEntry`、`ShortcutMenuOverlay` 和六动作。入口随右栏停靠，弹窗按当前视口居中。F10 仍登记九个根，旧档的位置、倍率和可见性不能代替打开操作。小窗入口沿用原对话框宽度的缩放上限，避免影响布局编辑器的框选与吸附。
+- `SettingsBackdrop` 在整个设置流程保持可见，负责压暗与拦截鼠标。菜单打开时记录原有的 `SceneTree.paused`，不改游戏速度、音乐状态和下层托盘显隐。菜单和独占窗口在暂停中仍可操作，选项与存档关闭后把焦点交还来源按钮。Esc 按确认框、存档或选项、设置逐层返回。关闭设置或旧 HUD 因读档、重启而退出时恢复原暂停状态。引擎依据见 Godot_Docs 的 `tutorials/scripting/pausing_games.rst`、`classes/class_window.rst` 和 `classes/class_viewport.rst`。
+- 设置入口引用 `guild-gear`，音乐盒竖滑块、存档和设置标题、详情库存滚动条共用全局主题。招聘去掉圆角面板后方的方形底色，候选人使用登记的招聘图标。设置按钮以 40、80、250 毫秒分段改变亮度，点击区域不随反馈变化。音效由场景统一接入。
+- `src/ui/save_slots_panel.gd` 复用 `SaveSlotsPanel` 的嵌入确认框。上方自动历史按 `Main.get_auto_save_slots()` 顺序只读展示，确认载入时传递点选时的路径给 `load_auto_slot`。下方 `Main.get_save_slots()` 提供五个固定档，空位直接存，已有档和坏档覆盖前确认，坏档禁载入。列表只读目录摘要并复用行，镇名旁列本地创建及上次保存时间，零值标为未知。
+- 存档纸面按历史条数和视口调节，最大逻辑尺寸 720×640。两个区域各自滚动并跟随焦点，640×360 下仍能同时操作。Esc 依次退回来源行、设置中的存档按钮、原暂停状态。Godot_Docs 依据见 `classes/class_scrollcontainer.rst`、`classes/class_window.rst`、`classes/class_time.rst`。
+- 隔离 Godot 4.7.1 RC1 无窗口验证覆盖 640×360、1280×720、1980×1080、旧布局重载、鼠标与键盘、已暂停状态、2.5 倍速度、存档确认、读档、重启及嵌套退出。主场景探针 51 项通过，HUD 布局、F10、详情、音乐、资源与小地图专项通过。无窗口结果只证明布局和输入，本轮新图的导入及前台画面另验。
+
+## 跨场景光标生命周期（2026-12-12）
+
+- 首页、加载页和小镇共用三张 0.7 倍光标纹理。重复设置只重新应用当前形状与按压状态。根窗口的 `tree_exiting` 一次性清除五种系统光标绑定与三处静态引用，场景切换不释放。依据见 Godot_Docs 的 `classes/class_scenetree.rst`、`classes/class_node.rst`、`classes/class_input.rst`。
+- 默认、点击、拖拽分别为 36×45、38×45、41×45。在隔离探针中用副本生成完整 mipmap 后分别占 8560、9008、9700 字节，与两次前台退出日志逐项吻合。修复后连续三次初始化的实例 ID 一致，根窗口退出时三项弱引用均为空，光标与提示框烟测通过。无窗口探针不验证 GL 的实际释放。
+
+## 首页轮播原画 01 至 05（2026-12-12）
+
+- 内置 imagegen 分别绘制清晨水车面包房、雨后林场原木马车、河畔市集渡船、落日运矿索道和夏季谷仓牧羊人。左侧用林木或岩壁留出暗区，主体居中偏右，菜单、文字和遮罩仍由界面绘制。
+- `assets/ui/source/town-gallery/town-01.png` 至 `town-05.png` 保留 1672×941 母图。运行图位于 `assets/ui/processed/town-gallery/` 同名文件，取左上角 (4, 2) 起的 1664×936 像素，保留 16:9，不重采样。无损导入并开启 mipmap，供窗口缩放使用。依据见 Godot_Docs 的 `classes/class_image.rst` 与 `tutorials/assets_pipeline/importing_images.rst`。
+- 隔离加载五张纹理均有 10 级 mipmap，首层与母图裁切区域逐像素相同。在清单副本按 `ui.title.gallery.town-01` 至 `town-05` 登记后，1980×1080 目标缩放审计均为 OK。共享清单由资产专题登记，实际轮播和窄屏裁切由主会话前台验收。
+
+## 右侧小地图与矿镇全图（2026-12-12）
+
+- 右侧保留 1× 世界居中、2× 镜头居中、越界夹紧与拖出连续定位，移除回城按钮，H 由主场景处理。全屏复用同一张地图，提供 1× 至 8×、滚轮锚点缩放、拖动平移、点击定位、当前视野、九项图例、Esc 和关闭。内框与工具栏使用内部子节点，隔离 F10 旧布局。
+- HUD 提供 `open_town_map()`、`close_town_map()`、`is_town_map_open()` 与 `town_map_visibility_changed(open)`。全图使用独立画布，隐藏 HUD 连同速度条，保留各子面板显隐及原暂停档。主场景据此取消手势并拦截镜头、世界输入。地图定位沿用 `world_position_requested` → `map_focus`。
+- `town_map_art.gd` 复用背景贴图、河道网格和岸边实例。道路、资源、建筑施工、男女工人各自缓存实际精灵，施工以琥珀线标注，采集状态取注册表。建拆、读档等结构变化合并扫描，延迟重建期间先判活再赋精灵类型。人物依据独立工人节点及正面行走帧绘制，移动每 0.1 秒检查缩略像素，角色事件只刷人物层。小地图广场和人物最小图宽分别为 14 与 5，保持足点。
+- 图例施工锤、男工和女工经 `PanelAssets.texture()` 分别取 `ui.build-tray.category.base.map`、`ui.worker-portrait.0.map`、`ui.worker-portrait.1.map`。裁图由资产流程离线完成，地图运行时只加载已导入贴图，避免读取母图或回读像素。三张图宽分别为 48、68、75，mipmap 分别为 5、6、6 级，首层像素与原实现逐张一致。移除三张母图及其导入缓存的隔离工程中，注册表 34 项、正式场景 45 项均通过。Godot_Docs 依据见 `classes/class_canvaslayer.rst`、`classes/class_canvasitem.rst`、`classes/class_node.rst`、`classes/class_sprite2d.rst`、`classes/class_resourceloader.rst`。
+- 性能复测读取 `HUD._minimap.get_map_stats()`。同一场景平移前后比较 `static_redraws`（资源层）、`road_redraws`、`building_redraws`、`worker_redraws`、`camera_redraws` 和 `layer_scans`（合并扫描批次）。独立无窗口正式场景暂停模拟后平移 24 帧，480 资源、1 广场、10 工人，前三层均保持 2 次，扫描保持 1 次，视口框从 2 增到 25。计数只反映绘制命令重建，帧耗时与最终清晰度另由前台复测。
+- 隔离回归 `smoke_minimap_registry.gd`、`smoke_minimap_town.gd` 覆盖 1×/2× 视口框和输入、地物增删、同档重开、窄窗、全屏与暂停恢复。建筑交互删除流程原先两处已释放对象错误修复后均未再现。
+
+## 水利建造与地图（2026-12-12）
+
+- 原四类建造页签及热键保持不变，托盘底部新增“水利”。`WaterworksMenu` 用 `PanelAssets.texture("ui.waterworks." + kind)`、`Economy.waterwork_cost` 和 `WaterworksNetwork.SPANS` 展示水车配渠、木桥、石桥。选择走 `Main.select_waterwork`，实时报价与不可建原因取 `Main.waterwork_status()`。普通建造、收起托盘、设置、F10、全图与水利互斥，取消后恢复原卡片栏。
+- 地图按网格导航版本核对设施 ID 和完工状态。小图与全图 1×/2× 显示标记和路线，全图 4×/8× 复用 `World/Waterworks/Waterwork{id}` 的桥面、桥头、水车首帧、渠道网格与材质。平移只移动已有图层。可用 `get_map_stats()` 对照 `water_redraws`、`waterworks`、`channel_cells`、`bridge_cells`。
+- 隔离无头 `tools/smoke_waterworks_ui.gd` 覆盖图标、报价、640 逻辑宽度点选、F10 恢复、定位、近景图层复用及拆除。地图占格使用独立夹具，真实工人、扣料与读档另验 `tools/smoke_waterworks_integration.gd`。Godot_Docs 参考 `classes/class_control.rst`、`classes/class_viewport.rst`、`classes/class_canvasitem.rst`、`classes/class_sprite2d.rst`、`classes/class_meshinstance2d.rst`。

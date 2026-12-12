@@ -1,0 +1,39 @@
+{
+  "tracks": [
+    {
+      "id": "6b88b1befae992b41deac58eeabf1c1490d31f0ec4021dc819015bfa842a7dba",
+      "slot": "H01",
+      "title": "first_light_on_the_valley",
+      "name": "first_light_on_the_valley.mp3",
+      "file": "6b88b1befae992b41deac58eeabf1c1490d31f0ec4021dc819015bfa842a7dba.mp3"
+    },
+    {
+      "id": "0cac58849a0b72aac939388c5cbcf5bfed332d31fd44a10c9af7d0dc15cd3129",
+      "slot": "B01",
+      "title": "hand-carved_sunrise",
+      "name": "hand-carved_sunrise.mp3",
+      "file": "0cac58849a0b72aac939388c5cbcf5bfed332d31fd44a10c9af7d0dc15cd3129.mp3"
+    },
+    {
+      "id": "c8f8dd5f1c85d1b8518a33b5fd888c0007aefe903d7eae3eb707b1248f72c925",
+      "slot": "B02",
+      "title": "patterns_of_dappled_light",
+      "name": "patterns_of_dappled_light.mp3",
+      "file": "c8f8dd5f1c85d1b8518a33b5fd888c0007aefe903d7eae3eb707b1248f72c925.mp3"
+    },
+    {
+      "id": "458c198cdee5dc4da0233eace2411f91be5a7f13741af56cfb8b6b31ec58d053",
+      "slot": "B03",
+      "title": "sunlight_on_the_workbench",
+      "name": "sunlight_on_the_workbench.mp3",
+      "file": "458c198cdee5dc4da0233eace2411f91be5a7f13741af56cfb8b6b31ec58d053.mp3"
+    },
+    {
+      "id": "d91938d9107e9156d4aa0ee92a6552a45637b46b3b460b2fd2990fb9affb86ab",
+      "slot": "B04",
+      "title": "the_lathes_late_hour",
+      "name": "the_lathes_late_hour.mp3",
+      "file": "d91938d9107e9156d4aa0ee92a6552a45637b46b3b460b2fd2990fb9affb86ab.mp3"
+    }
+  ]
+}

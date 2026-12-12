@@ -13,13 +13,32 @@ func set_dispatch_seed(value: int) -> void:
 	_rng.seed = value
 
 
+func _resource_weight(resource: String, pressure: float) -> float:
+	var preference := GameOptions.get_value("resource_priority_" + resource) if not resource.is_empty() else 1.0
+	return preference * (1.0 + GameOptions.get_value("scarcity_bonus") * pressure)
+
+
+## 联产工位只抽一次，按各产物中最高的偏好与缺料组合权重参与。
+func apply_resource_pressure(job: Dictionary, scarcity: Dictionary) -> void:
+	job["pressure"] = scarcity.get(job.output_resource, {}).get("pressure", 0.0)
+	var products: Array = job.get("target_resources", [])
+	if products.size() < 2:
+		return
+	var best := _resource_weight(job.output_resource, job.pressure)
+	for resource: String in products:
+		var pressure: float = scarcity.get(resource, {}).get("pressure", 0.0)
+		var weight := _resource_weight(resource, pressure)
+		if weight > best:
+			best = weight
+			job.output_resource = resource
+			job.pressure = pressure
+
+
 ## 路线格数来自实际可走路径。用对数归一化，长距离候选也可单独获选。
 func candidate_log_weight(job: Dictionary, previous_kind: String) -> float:
 	var kind: String = job.kind
 	var resource: String = job.get("output_resource", "")
-	var preference := GameOptions.get_value("resource_priority_" + resource) if not resource.is_empty() else 1.0
-	var weight := GameOptions.get_value("priority_" + kind) * preference
-	weight *= 1.0 + GameOptions.get_value("scarcity_bonus") * job.get("pressure", 0.0)
+	var weight := GameOptions.get_value("priority_" + kind) * _resource_weight(resource, job.get("pressure", 0.0))
 	if previous_kind == kind:
 		weight *= 1.0 + GameOptions.get_value("continue_bonus")
 	var wait: float = job.get("waiting", 0.0)

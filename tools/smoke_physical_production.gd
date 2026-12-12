@@ -28,7 +28,7 @@ func _expect(value: bool, label: String) -> void:
 
 
 func _haul(e: Economy, source: int, destination: int, resource: String, amount: int) -> void:
-	_expect(e.take_logistics_goods(source, resource, amount) == amount, "pickup %d %s at %d" % [amount, resource, source])
+	_expect(e.take_logistics_goods(source, resource, amount, destination) == amount, "pickup %d %s at %d" % [amount, resource, source])
 	_expect(e.put_logistics_goods(destination, resource, amount), "deliver %s to %d" % [resource, destination])
 
 
@@ -57,17 +57,18 @@ func _check_factory_inspection() -> void:
 	for tick in 4:
 		e.run_production_tick()
 	detail = main._building_inspection_snapshot(placement)
-	_expect(detail.rows.has(["厂内原料", "木材 10"]) and detail.rows.has(["待运成品", "木板 4"]), "local input and finished goods after four cycles")
-	_expect(detail.storage.capacity == 20 and detail.storage.items.is_empty() and e.get_snapshot().plank == 75, "neither factory stock is ordinary storage or plaza stock")
+	# 按本厂独立货仓（0/20）新规，木板成品写入本厂 storage_inventory 而非 output_inventory，且仍不直接入广场账本。
+	_expect(detail.rows.has(["厂内原料", "木材 10"]) and detail.rows.has(["待运成品", "木板 0"]) and e.get_building_snapshot(41).storage_inventory.get("plank", 0) == 4, "local input and finished goods in own storage after four cycles")
+	_expect(detail.storage.capacity == 20 and detail.storage.items == ["plank", "plank", "plank", "plank"] and e.get_snapshot().plank == 75, "finished planks enter own storage without changing plaza stock")
 	e.take_logistics_goods(41, "plank", 4)
-	_expect(main._building_inspection_snapshot(placement).rows.has(["待运成品", "木板 0"]) and e.get_snapshot().plank == 75, "pickup clears factory output before delivery")
+	_expect(main._building_inspection_snapshot(placement).storage.items.is_empty() and e.get_snapshot().plank == 75, "pickup clears factory own storage before delivery")
 	e.register_building(42, 10)
 	e.set_assigned_workers(42, 1, 1)
 	e.run_production_tick()
 	e.select_production_option(42, "coal_mining")
 	placement = {"id": 42, "size": Vector2i(2, 2), "metadata": {"definition_index": 10}}
 	detail = main._building_inspection_snapshot(placement)
-	_expect(detail.rows.has(["厂内原料", "无需原料"]) and detail.rows.has(["待运成品", "煤炭 0、石材 2"]), "mine lists the new recipe and unshipped previous ore")
+	_expect(detail.rows.has(["厂内原料", "无需原料"]) and detail.rows.has(["待运成品", "煤炭 0"]) and detail.storage.items == ["stone", "stone"], "mine lists the new recipe and keeps unshipped previous ore in own storage")
 	main.free()
 	e.free()
 
@@ -85,7 +86,13 @@ func _production_catalog() -> void:
 			var before := e.get_building_snapshot(41)
 			var inputs: Dictionary = before.upkeep_per_second
 			var outputs: Dictionary = before.output_per_second
-			e.refund(inputs)
+			# 市场配方由本地待售货决定。广场先留五件，仅第六件可卖。
+			if recipe.id == "market":
+				e.refund({"crafts": 6})
+				inputs = {"crafts": 1}
+				outputs = {"gold": 12}
+			else:
+				e.refund(inputs)
 			e.set_assigned_workers(41, 1, 0)
 			e.run_production_tick()
 			_expect(e.get_building_snapshot(41).output_inventory.is_empty(), "absent worker " + str(recipe.id))
@@ -108,7 +115,17 @@ func _production_catalog() -> void:
 			_expect(e.get_building_snapshot(41).output_inventory.is_empty(), "paused recipe " + str(recipe.id))
 			e.set_production_paused(41, false)
 			e.run_production_tick()
-			_expect(e.get_building_snapshot(41).output_inventory == outputs, "factory receives output " + str(recipe.id))
+			# 按本厂独立货仓新规，生产类建筑及厨房的非金币物理产物写入本厂 storage_inventory，金币及其他沿用 output_inventory。
+			var uses_own_storage: bool = str(entry.category) == "生产" or str(entry.id) == "kitchen"
+			var expected_storage := {}
+			var expected_output := {}
+			for resource in outputs:
+				if uses_own_storage and str(resource) != "gold":
+					expected_storage[resource] = outputs[resource]
+				else:
+					expected_output[resource] = outputs[resource]
+			var produced := e.get_building_snapshot(41)
+			_expect(produced.storage_inventory == expected_storage and produced.output_inventory == expected_output, "factory receives output " + str(recipe.id))
 			for resource in inputs:
 				_expect(e.get_resource_flow_snapshot()[resource].spent_total == inputs[resource], "all local input consumed once " + str(resource))
 			for resource in outputs:
@@ -136,19 +153,23 @@ func _construction_upgrade_salvage() -> void:
 	_expect(e.is_building_unlocked(13) and e.get_total_stock().wood == 0 and e.get_resource_flow_snapshot().wood.spent_total == 20, "completion consumes once")
 	_expect(e.get_housing_capacity() == 5, "finished housing supplies five beds")
 	_expect(e.upgrade_building(1).ok and not e.upgrade_building(1).ok, "upgrade pending can be ordered only once")
-	e.register_collected_cargo("wood", 45)
-	e.put_logistics_goods(0, "wood", 45)
-	_haul(e, 0, 1, "wood", 39)
+	e.register_collected_cargo("wood", 25)
+	e.put_logistics_goods(0, "wood", 25)
+	e.register_collected_cargo("plank", 5)
+	e.put_logistics_goods(0, "plank", 5)
+	_haul(e, 0, 1, "wood", 20)
+	_haul(e, 0, 1, "plank", 4)
 	_expect(e.get_building_snapshot(1).level == 1 and e.get_resource_flow_snapshot().wood.spent_total == 20, "partial upgrade waits")
-	_haul(e, 0, 1, "wood", 1)
-	_expect(e.get_building_snapshot(1).level == 2 and not e.get_building_snapshot(1).upgrade_pending and e.get_resource_flow_snapshot().wood.spent_total == 60, "final upgrade material charged on arrival")
+	_haul(e, 0, 1, "plank", 1)
+	_expect(e.get_building_snapshot(1).level == 2 and not e.get_building_snapshot(1).upgrade_pending and e.get_resource_flow_snapshot().wood.spent_total == 40 and e.get_resource_flow_snapshot().plank.spent_total == 5, "final upgrade material charged on arrival")
+	_expect(e.get_building_snapshot(1).materials.is_empty(), "spent wood and planks leave no zero-quantity entries for demolition")
 	e.deposit_storage(1, "wood", 5)
 	_haul(e, 0, 1, "wood", 5)
 	var result := e.remove_building(1, Vector2i(5, 9))
-	_expect(result.refund == {"wood": 15} and e.get_snapshot().wood == 0, "salvage ten plus five stored remain at site")
-	_expect(_job(e, result.pile, 0, "wood").get("source_cell") == Vector2i(5, 9) and e.get_resource_flow_snapshot().wood.gained_total == 75, "only ten salvaged units increase lifetime income")
+	_expect(result.refund == {"wood": 15} and e.get_snapshot().wood == 0, "salvage ten plus five stored remain at site (refund %s, plaza wood %d)" % [result.refund, e.get_snapshot().wood])
+	_expect(_job(e, result.pile, 0, "wood").get("source_cell") == Vector2i(5, 9) and e.get_resource_flow_snapshot().wood.gained_total == 55, "only ten salvaged units increase lifetime income")
 	_haul(e, result.pile, 0, "wood", 15)
-	_expect(e.get_snapshot().wood == 15 and e.get_resource_flow_snapshot().wood.gained_total == 75, "ruin pickup counted as transfer")
+	_expect(e.get_snapshot().wood == 15 and e.get_resource_flow_snapshot().wood.gained_total == 55, "ruin pickup counted as transfer")
 	e.free()
 
 
@@ -180,7 +201,8 @@ func _old_stock_and_diversion() -> void:
 	_haul(e, 5, 13, "wood", 2)
 	e.set_assigned_workers(13, 1, 1)
 	e.run_production_tick()
-	_expect(e.get_building_snapshot(13).output_inventory.plank == 1 and e.get_resource_flow_snapshot().wood.spent_total == 2, "old warehouse wood produces a plank")
+	# 加工厂物理成品（木板）写入本厂独立货仓 storage_inventory，而非 output_inventory。
+	_expect(e.get_building_snapshot(13).storage_inventory.get("plank", 0) == 1 and e.get_building_snapshot(13).output_inventory.is_empty() and e.get_resource_flow_snapshot().wood.spent_total == 2, "old warehouse wood produces a plank into sawmill own storage")
 	e.take_logistics_goods(5, "wood", 3)
 	var restored := Economy.new()
 	_expect(restored.import_state(JSON.parse_string(JSON.stringify(e.export_state()))).ok, "in-flight state reads from JSON")

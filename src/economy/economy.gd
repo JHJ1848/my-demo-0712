@@ -7,6 +7,7 @@ extends Node
 signal resources_changed(snapshot: Dictionary)
 signal scarcity_changed(snapshot: Dictionary)
 signal resource_display_changed(snapshot: Dictionary)
+signal production_output(placement_id: int, output: Dictionary)
 signal production_ticked(delta: Dictionary, snapshot: Dictionary)
 signal housing_changed(capacity: int)
 signal kitchen_supply_needed(placement_id: int)
@@ -15,13 +16,24 @@ signal materials_delivered(placement_id: int)
 signal upgrade_completed(placement_id: int)
 signal town_info_changed(town_snapshot: Dictionary)
 signal town_leveled_up(new_level: int, unlocked_building_indices: Array, unlocked_max_building_level: int, town_snapshot: Dictionary)
+signal warehouse_storage_blocked(placement_id: int, building_name: String, reason: String)
 
 ## 资源命名单位均为整数计数；农作物和食物只由生产链消费与产出。
-const RESOURCE_NAMES := {"gold": "金币", "wood": "木材", "coal": "煤炭", "crop": "农作物", "food": "食物", "iron_ore": "铁矿", "copper_ore": "铜矿", "iron_ingot": "铁锭", "copper_ingot": "铜锭", "water": "水", "stone": "石材", "plank": "木板"}
+const RESOURCE_NAMES := {"gold": "金币", "wood": "木材", "coal": "煤炭", "crop": "农作物", "food": "食物", "iron_ore": "铁矿", "copper_ore": "铜矿", "iron_ingot": "铁锭", "copper_ingot": "铜锭", "water": "水", "stone": "石材", "plank": "木板", "meat": "肉类", "wool": "羊毛", "leather": "皮革", "crafts": "手工品"}
 
 ## 新镇从自主采集起步；读档以已有库存为期初。
-const INITIAL_RESOURCES := {"gold": 0, "wood": 0, "coal": 0, "crop": 0, "food": 0, "iron_ore": 0, "copper_ore": 0, "iron_ingot": 0, "copper_ingot": 0, "water": 0, "stone": 0, "plank": 0}
-const FOUNDATION_BUILDING_INDICES := [0, 13, 10]
+const INITIAL_RESOURCES := {"gold": 0, "wood": 0, "coal": 0, "crop": 0, "food": 0, "iron_ore": 0, "copper_ore": 0, "iron_ingot": 0, "copper_ingot": 0, "water": 0, "stone": 0, "plank": 0, "meat": 0, "wool": 0, "leather": 0, "crafts": 0}
+const WAREHOUSE_INDEX := 5
+const WATER_TOWER_ID := "water_tower"
+const FOUNDATION_BUILDING_INDICES := [0, 5, 13, 10, 1, 17, 2, 14, 16, 15]
+const LEGACY_COSTS := {1: {"wood": 120}, 2: {"wood": 140}}
+const MARKET_INDEX := 15
+# 广场常备量之外还要留足项目承诺和工厂补料。售价按件，市场每级增加每秒成交件数。
+const MARKET_RESERVE := {"wood": 20, "stone": 20, "plank": 10, "iron_ingot": 5}
+const MARKET_DEFAULT_RESERVE := 5
+const MARKET_PRICES := {"crafts": 12, "iron_ingot": 5, "copper_ingot": 5, "food": 4, "plank": 3, "leather": 2, "wool": 2, "meat": 2}
+const UPGRADE_COSTS := [{"wood": 20, "plank": 5}, {"plank": 15, "stone": 20}, {"plank": 25, "stone": 30, "iron_ingot": 10}]
+const UPGRADE_TOWN_LEVELS := [1, 1, 3, 4]
 const GameOptions := preload("res://src/world/town_game_options.gd")
 const INPUT_BUFFER_CYCLES := 10
 const INPUT_REFILL_AT_CYCLES := 5
@@ -41,13 +53,44 @@ const TOWN_PHASE_NAMES := {
 	4: "后期 · 工业升级",
 	5: "巅峰 · 繁荣大镇",
 }
-const MAX_BUILDING_LEVEL := 3
+const MAX_BUILDING_LEVEL := 4
 const UPGRADE_BUILDING_EXP := 40
 const GATHER_EXP_PER_UNIT := 1
 
-## 保留历史 0~12 索引；12 为任务广场，13 追加木材加工厂。
-## FOUNDATION_BUILDING_INDICES 限定本轮新建目录，历史建筑仍参与存档与模拟。
-## requires_completed 指定首次完工前置；first_build_exp 为首次建成奖励经验。
+# 同一建筑的两套目录字段和默认配方共用只读数值。可编辑目录仍由查询接口深复制。
+const _RESIDENCE_COST := {"wood": 20}
+const _FARM_COST := {"wood": 15, "plank": 5}
+const _FARM_OUTPUT := {"crop": 2}
+const _KITCHEN_COST := {"wood": 15, "stone": 10, "plank": 5}
+const _KITCHEN_OUTPUT := {"food": 2}
+const _BLACKSMITH_COST := {"wood": 260, "stone": 60}
+const _BLACKSMITH_OUTPUT := {"gold": 2}
+const _IRONWORKS_COST := {"wood": 300, "stone": 80}
+const _IRONWORKS_OUTPUT := {"coal": 2}
+const _WAREHOUSE_COST := {"wood": 150}
+const _RETAIL_SHOP_COST := {"wood": 240, "stone": 40}
+const _RETAIL_SHOP_OUTPUT := {"gold": 3}
+const _WATER_TOWER_COST := {"wood": 180}
+const _CHEMICAL_PLANT_COST := {"wood": 380, "stone": 100}
+const _CHEMICAL_PLANT_OUTPUT := {"gold": 4}
+const _COPPER_SMELTER_COST := {"wood": 300, "stone": 80}
+const _COPPER_SMELTER_OUTPUT := {"copper_ingot": 2}
+const _UNDERGROUND_MINE_COST := {"stone": 20, "plank": 10}
+const _UNDERGROUND_MINE_OUTPUT := {"stone": 2}
+const _TOOL_SHOP_COST := {"wood": 320, "stone": 80}
+const _TOOL_SHOP_OUTPUT := {"gold": 5}
+const _SAWMILL_COST := {"wood": 20, "stone": 10}
+const _SAWMILL_OUTPUT := {"plank": 1}
+const _FOUNDRY_COST := {"stone": 25, "plank": 15}
+const _FOUNDRY_OUTPUT := {"iron_ingot": 1}
+const _MARKET_COST := {"wood": 15, "plank": 10}
+const _MARKET_OUTPUT := {"gold": 1}
+const _WORKSHOP_COST := {"stone": 20, "plank": 15, "iron_ingot": 5}
+const _WORKSHOP_OUTPUT := {"crafts": 1}
+const _RANCH_COST := {"wood": 20, "plank": 10}
+const _RANCH_OUTPUT := {"meat": 1, "wool": 1, "leather": 1}
+
+## 固定存档目录编号。新建按首次完工解锁，历史建筑仍可注册。
 const BUILDING_CATALOG := [
 	{
 		"id": "residence",
@@ -56,11 +99,10 @@ const BUILDING_CATALOG := [
 		"unlock_level": 1,
 		"first_build_exp": 35,
 		"required_workers": 0,
-		"build_cost": {"wood": 20},
-		"upgrade_cost": {"wood": 40},
+		"build_cost": _RESIDENCE_COST,
 		"upkeep_per_second": {},
 		"output_per_second": {},
-		"cost": {"wood": 20},
+		"cost": _RESIDENCE_COST,
 		"production": {},
 		"housing_per_level": 5,
 		"storage_capacity": DEFAULT_STORAGE_CAPACITY,
@@ -70,13 +112,14 @@ const BUILDING_CATALOG := [
 		"name": "农场",
 		"category": "生产",
 		"unlock_level": 1,
+		"requires_completed": "sawmill",
 		"first_build_exp": 40,
 		"required_workers": 1,
-		"build_cost": {"wood": 120},
+		"build_cost": _FARM_COST,
 		"upkeep_per_second": {},
-		"output_per_second": {"crop": 2},
-		"cost": {"wood": 120},
-		"production": {"crop": 2},
+		"output_per_second": _FARM_OUTPUT,
+		"cost": _FARM_COST,
+		"production": _FARM_OUTPUT,
 		"storage_capacity": DEFAULT_STORAGE_CAPACITY,
 	},
 	{
@@ -84,13 +127,14 @@ const BUILDING_CATALOG := [
 		"name": "厨房",
 		"category": "基础",
 		"unlock_level": 1,
+		"requires_completed": "ranch",
 		"first_build_exp": 45,
 		"required_workers": 1,
-		"build_cost": {"wood": 140},
-		"upkeep_per_second": {"crop": 1},
-		"output_per_second": {"food": 2},
-		"cost": {"wood": 140},
-		"production": {"food": 2},
+		"build_cost": _KITCHEN_COST,
+		"upkeep_per_second": {"crop": 1, "meat": 1},
+		"output_per_second": _KITCHEN_OUTPUT,
+		"cost": _KITCHEN_COST,
+		"production": _KITCHEN_OUTPUT,
 		"storage_capacity": DEFAULT_STORAGE_CAPACITY,
 	},
 	{
@@ -100,13 +144,13 @@ const BUILDING_CATALOG := [
 		"unlock_level": 3,
 		"first_build_exp": 80,
 		"required_workers": 1,
-		"build_cost": {"wood": 260, "stone": 60},
+		"build_cost": _BLACKSMITH_COST,
 		"upkeep_per_second": {"coal": 1},
-		"output_per_second": {"gold": 2},
-		"cost": {"wood": 260, "stone": 60},
-		"production": {"gold": 2},
+		"output_per_second": _BLACKSMITH_OUTPUT,
+		"cost": _BLACKSMITH_COST,
+		"production": _BLACKSMITH_OUTPUT,
 		"production_options": [
-			{"id": "coin_minting", "name": "金币铸造", "upkeep_per_second": {"coal": 1}, "production": {"gold": 2}},
+			{"id": "coin_minting", "name": "金币铸造", "upkeep_per_second": {"coal": 1}, "production": _BLACKSMITH_OUTPUT},
 			{"id": "iron_forging", "name": "铁锭锻造", "upkeep_per_second": {"coal": 1, "iron_ore": 2}, "production": {"iron_ingot": 1}},
 		],
 		"storage_capacity": DEFAULT_STORAGE_CAPACITY,
@@ -118,13 +162,13 @@ const BUILDING_CATALOG := [
 		"unlock_level": 3,
 		"first_build_exp": 85,
 		"required_workers": 1,
-		"build_cost": {"wood": 300, "stone": 80},
+		"build_cost": _IRONWORKS_COST,
 		"upkeep_per_second": {"wood": 2},
-		"output_per_second": {"coal": 2},
-		"cost": {"wood": 300, "stone": 80},
-		"production": {"coal": 2},
+		"output_per_second": _IRONWORKS_OUTPUT,
+		"cost": _IRONWORKS_COST,
+		"production": _IRONWORKS_OUTPUT,
 		"production_options": [
-			{"id": "coking", "name": "炼焦制煤", "upkeep_per_second": {"wood": 2}, "production": {"coal": 2}},
+			{"id": "coking", "name": "炼焦制煤", "upkeep_per_second": {"wood": 2}, "production": _IRONWORKS_OUTPUT},
 			{"id": "iron_smelting", "name": "熔炼铁锭", "upkeep_per_second": {"coal": 1, "iron_ore": 2}, "production": {"iron_ingot": 2}},
 		],
 		"storage_capacity": DEFAULT_STORAGE_CAPACITY,
@@ -136,10 +180,10 @@ const BUILDING_CATALOG := [
 		"unlock_level": 1,
 		"first_build_exp": 40,
 		"required_workers": 0,
-		"build_cost": {"wood": 150},
+		"build_cost": _WAREHOUSE_COST,
 		"upkeep_per_second": {},
 		"output_per_second": {},
-		"cost": {"wood": 150},
+		"cost": _WAREHOUSE_COST,
 		"production": {},
 		"storage_capacity": 200,
 	},
@@ -150,13 +194,13 @@ const BUILDING_CATALOG := [
 		"unlock_level": 3,
 		"first_build_exp": 80,
 		"required_workers": 1,
-		"build_cost": {"wood": 240, "stone": 40},
+		"build_cost": _RETAIL_SHOP_COST,
 		"upkeep_per_second": {"food": 2},
-		"output_per_second": {"gold": 3},
-		"cost": {"wood": 240, "stone": 40},
-		"production": {"gold": 3},
+		"output_per_second": _RETAIL_SHOP_OUTPUT,
+		"cost": _RETAIL_SHOP_COST,
+		"production": _RETAIL_SHOP_OUTPUT,
 		"production_options": [
-			{"id": "sell_food", "name": "出售食物", "upkeep_per_second": {"food": 2}, "production": {"gold": 3}},
+			{"id": "sell_food", "name": "出售食物", "upkeep_per_second": {"food": 2}, "production": _RETAIL_SHOP_OUTPUT},
 			{"id": "sell_wood", "name": "出售木材", "upkeep_per_second": {"wood": 3}, "production": {"gold": 2}},
 			{"id": "sell_coal", "name": "出售煤炭", "upkeep_per_second": {"coal": 1}, "production": {"gold": 2}},
 		],
@@ -169,10 +213,10 @@ const BUILDING_CATALOG := [
 		"unlock_level": 2,
 		"first_build_exp": 50,
 		"required_workers": 0,
-		"build_cost": {"wood": 180},
+		"build_cost": _WATER_TOWER_COST,
 		"upkeep_per_second": {},
 		"output_per_second": {},
-		"cost": {"wood": 180},
+		"cost": _WATER_TOWER_COST,
 		"production": {},
 		"storage_capacity": 200,
 		"storage_resources": ["water"],
@@ -184,13 +228,13 @@ const BUILDING_CATALOG := [
 		"unlock_level": 5,
 		"first_build_exp": 150,
 		"required_workers": 1,
-		"build_cost": {"wood": 380, "stone": 100},
+		"build_cost": _CHEMICAL_PLANT_COST,
 		"upkeep_per_second": {"coal": 1},
-		"output_per_second": {"gold": 4},
-		"cost": {"wood": 380, "stone": 100},
-		"production": {"gold": 4},
+		"output_per_second": _CHEMICAL_PLANT_OUTPUT,
+		"cost": _CHEMICAL_PLANT_COST,
+		"production": _CHEMICAL_PLANT_OUTPUT,
 		"production_options": [
-			{"id": "basic_chemical", "name": "煤化工", "upkeep_per_second": {"coal": 1}, "production": {"gold": 4}},
+			{"id": "basic_chemical", "name": "煤化工", "upkeep_per_second": {"coal": 1}, "production": _CHEMICAL_PLANT_OUTPUT},
 			{"id": "advanced_chemical", "name": "进阶化工", "upkeep_per_second": {"coal": 1, "copper_ingot": 1}, "production": {"gold": 8}},
 		],
 		"storage_capacity": DEFAULT_STORAGE_CAPACITY,
@@ -202,13 +246,13 @@ const BUILDING_CATALOG := [
 		"unlock_level": 3,
 		"first_build_exp": 85,
 		"required_workers": 1,
-		"build_cost": {"wood": 300, "stone": 80},
+		"build_cost": _COPPER_SMELTER_COST,
 		"upkeep_per_second": {"coal": 1, "copper_ore": 2},
-		"output_per_second": {"copper_ingot": 2},
-		"cost": {"wood": 300, "stone": 80},
-		"production": {"copper_ingot": 2},
+		"output_per_second": _COPPER_SMELTER_OUTPUT,
+		"cost": _COPPER_SMELTER_COST,
+		"production": _COPPER_SMELTER_OUTPUT,
 		"production_options": [
-			{"id": "copper_smelting", "name": "熔炼铜锭", "upkeep_per_second": {"coal": 1, "copper_ore": 2}, "production": {"copper_ingot": 2}},
+			{"id": "copper_smelting", "name": "熔炼铜锭", "upkeep_per_second": {"coal": 1, "copper_ore": 2}, "production": _COPPER_SMELTER_OUTPUT},
 			{"id": "coking_fallback", "name": "焦炭产煤", "upkeep_per_second": {}, "production": {"coal": 2}},
 		],
 		"storage_capacity": DEFAULT_STORAGE_CAPACITY,
@@ -221,13 +265,13 @@ const BUILDING_CATALOG := [
 		"requires_completed": "sawmill",
 		"first_build_exp": 60,
 		"required_workers": 1,
-		"build_cost": {"stone": 20, "plank": 10},
+		"build_cost": _UNDERGROUND_MINE_COST,
 		"upkeep_per_second": {},
-		"output_per_second": {"stone": 2},
-		"cost": {"stone": 20, "plank": 10},
-		"production": {"stone": 2},
+		"output_per_second": _UNDERGROUND_MINE_OUTPUT,
+		"cost": _UNDERGROUND_MINE_COST,
+		"production": _UNDERGROUND_MINE_OUTPUT,
 		"production_options": [
-			{"id": "stone_mining", "name": "开采石材", "upkeep_per_second": {}, "production": {"stone": 2}},
+			{"id": "stone_mining", "name": "开采石材", "upkeep_per_second": {}, "production": _UNDERGROUND_MINE_OUTPUT},
 			{"id": "iron_mining", "name": "采集铁矿", "upkeep_per_second": {}, "production": {"iron_ore": 2}},
 			{"id": "coal_mining", "name": "采集煤炭", "upkeep_per_second": {}, "production": {"coal": 2}},
 		],
@@ -240,13 +284,13 @@ const BUILDING_CATALOG := [
 		"unlock_level": 4,
 		"first_build_exp": 110,
 		"required_workers": 1,
-		"build_cost": {"wood": 320, "stone": 80},
+		"build_cost": _TOOL_SHOP_COST,
 		"upkeep_per_second": {"coal": 1, "iron_ingot": 1},
-		"output_per_second": {"gold": 5},
-		"cost": {"wood": 320, "stone": 80},
-		"production": {"gold": 5},
+		"output_per_second": _TOOL_SHOP_OUTPUT,
+		"cost": _TOOL_SHOP_COST,
+		"production": _TOOL_SHOP_OUTPUT,
 		"production_options": [
-			{"id": "precision_tools", "name": "精工工具", "upkeep_per_second": {"coal": 1, "iron_ingot": 1}, "production": {"gold": 5}},
+			{"id": "precision_tools", "name": "精工工具", "upkeep_per_second": {"coal": 1, "iron_ingot": 1}, "production": _TOOL_SHOP_OUTPUT},
 			{"id": "basic_tools", "name": "基础工具", "upkeep_per_second": {"coal": 1}, "production": {"gold": 3}},
 		],
 		"storage_capacity": DEFAULT_STORAGE_CAPACITY,
@@ -275,11 +319,71 @@ const BUILDING_CATALOG := [
 		"requires_completed": "residence",
 		"first_build_exp": 40,
 		"required_workers": 1,
-		"build_cost": {"wood": 20, "stone": 10},
+		"build_cost": _SAWMILL_COST,
 		"upkeep_per_second": {"wood": 2},
-		"output_per_second": {"plank": 1},
-		"cost": {"wood": 20, "stone": 10},
-		"production": {"plank": 1},
+		"output_per_second": _SAWMILL_OUTPUT,
+		"cost": _SAWMILL_COST,
+		"production": _SAWMILL_OUTPUT,
+		"storage_capacity": DEFAULT_STORAGE_CAPACITY,
+	},
+	{
+		"id": "foundry",
+		"name": "炼钢厂",
+		"category": "生产",
+		"unlock_level": 1,
+		"requires_completed": "underground_mine",
+		"first_build_exp": 70,
+		"required_workers": 1,
+		"build_cost": _FOUNDRY_COST,
+		"upkeep_per_second": {"iron_ore": 2, "coal": 1},
+		"output_per_second": _FOUNDRY_OUTPUT,
+		"cost": _FOUNDRY_COST,
+		"production": _FOUNDRY_OUTPUT,
+		"storage_capacity": DEFAULT_STORAGE_CAPACITY,
+	},
+	{
+		"id": "market",
+		"name": "市场",
+		"category": "贸易",
+		"unlock_level": 1,
+		"requires_completed": "sawmill",
+		"first_build_exp": 50,
+		"required_workers": 1,
+		"build_cost": _MARKET_COST,
+		"upkeep_per_second": {},
+		"output_per_second": _MARKET_OUTPUT,
+		"cost": _MARKET_COST,
+		"production": _MARKET_OUTPUT,
+		"storage_capacity": DEFAULT_STORAGE_CAPACITY,
+	},
+	{
+		"id": "workshop",
+		"name": "工作坊",
+		"category": "生产",
+		"unlock_level": 1,
+		"requires_completed": ["foundry", "ranch"],
+		"first_build_exp": 90,
+		"required_workers": 1,
+		"build_cost": _WORKSHOP_COST,
+		"upkeep_per_second": {"wool": 1, "leather": 1, "plank": 1, "iron_ingot": 1},
+		"output_per_second": _WORKSHOP_OUTPUT,
+		"cost": _WORKSHOP_COST,
+		"production": _WORKSHOP_OUTPUT,
+		"storage_capacity": DEFAULT_STORAGE_CAPACITY,
+	},
+	{
+		"id": "ranch",
+		"name": "牧场",
+		"category": "生产",
+		"unlock_level": 1,
+		"requires_completed": "farm",
+		"first_build_exp": 50,
+		"required_workers": 1,
+		"build_cost": _RANCH_COST,
+		"upkeep_per_second": {},
+		"output_per_second": _RANCH_OUTPUT,
+		"cost": _RANCH_COST,
+		"production": _RANCH_OUTPUT,
 		"storage_capacity": DEFAULT_STORAGE_CAPACITY,
 	},
 ]
@@ -294,12 +398,14 @@ var _ground_piles := {}
 var _next_pile_id := -2
 var _timer: Timer
 var _tick_count := 0
+var _active_waterwheels := 0
 var _tick_time_left := PRODUCTION_INTERVAL_SECONDS
 var _town_name: String = "开拓者小镇"
 var _town_level: int = 1
 var _town_exp: int = 0
 var _first_built_ids: Dictionary = {}
 var _completed_building_ids: Dictionary = {}
+var _storage_blocked_ids: Dictionary = {}
 
 
 func _init() -> void:
@@ -332,6 +438,16 @@ func get_catalog_entry(definition_index: int) -> Dictionary:
 
 func get_catalog() -> Array:
 	return BUILDING_CATALOG.duplicate(true)
+
+
+## 等级只决定完工后的岗位上限，开工仍按目录 required_workers 检查实际到岗人数。
+static func worker_capacity(definition_index: int, level: int) -> int:
+	if not _is_catalog_index_valid(definition_index):
+		return 0
+	var entry: Dictionary = BUILDING_CATALOG[definition_index]
+	if entry.required_workers <= 0 or entry.production.is_empty():
+		return 0
+	return clampi(level, 1, MAX_BUILDING_LEVEL)
 
 
 func get_tick_count() -> int:
@@ -407,19 +523,21 @@ func validate_building_unlock(definition_index: int) -> Dictionary:
 	var unlock_level := int(BUILDING_CATALOG[definition_index].get("unlock_level", 1))
 	if not FOUNDATION_BUILDING_INDICES.has(definition_index):
 		return {"ok": false, "reason": "本轮暂未开放新建", "unlock_level": unlock_level}
-	var prerequisite := str(BUILDING_CATALOG[definition_index].get("requires_completed", ""))
-	if not prerequisite.is_empty() and not _completed_building_ids.has(prerequisite):
-		var prerequisite_name := "居民房" if prerequisite == "residence" else "木材加工厂"
-		return {"ok": false, "reason": "需先建成%s" % prerequisite_name, "unlock_level": unlock_level}
+	var required = BUILDING_CATALOG[definition_index].get("requires_completed", [])
+	var prerequisites: Array = required if required is Array else [required]
+	for prerequisite in prerequisites:
+		if _completed_building_ids.has(prerequisite):
+			continue
+		for entry: Dictionary in BUILDING_CATALOG:
+			if entry.id == prerequisite:
+				return {"ok": false, "reason": "需先建成%s" % entry.name, "unlock_level": unlock_level}
 	return {"ok": true, "reason": "", "unlock_level": unlock_level}
 
 
-## 按小镇等级返回当前允许升级的建筑最高等级：Lv.1~3 为 1，Lv.4 为 2，Lv.5 为 3。
 func get_unlocked_max_building_level() -> int:
-	if _town_level >= 5:
-		return 3
-	if _town_level >= 4:
-		return 2
+	for level in range(MAX_BUILDING_LEVEL, 0, -1):
+		if _town_level >= _town_level_for_building_level(level):
+			return level
 	return 1
 
 
@@ -490,7 +608,19 @@ func import_state(state: Dictionary) -> Dictionary:
 		if typeof(building) != TYPE_DICTIONARY or not _is_catalog_index_valid(int(building.get("definition_index", -1))):
 			return {"ok": false, "reason": "invalid_building"}
 		var local := building.duplicate(true)
-		for field in ["input_inventory", "output_inventory", "materials", "storage_inventory", "storage_orders", "storage_withdrawals"]:
+		var index := int(local.definition_index)
+		local.definition_index = index
+		local.level = int(local.get("level", 1))
+		# 已确认的工程沿用当时的账单，避免旧档已送达的木材被改价或滞留。
+		if not local.has("construction_cost"):
+			local["construction_cost"] = LEGACY_COSTS.get(index, BUILDING_CATALOG[index].cost)
+		if local.get("upgrade_pending", false) and not local.has("upgrade_bill"):
+			local["upgrade_bill"] = _scaled({"wood": 40} if index == 0 else local.construction_cost, local.level)
+		if local.has("last_sale"):
+			local.last_sale.goods = _integer_stock(local.last_sale.goods)
+			local.last_sale.gold = int(local.last_sale.gold)
+			local.last_sale.tick = int(local.last_sale.tick)
+		for field in ["construction_cost", "upgrade_bill", "input_inventory", "output_inventory", "materials", "storage_inventory", "storage_orders", "storage_withdrawals"]:
 			if local.has(field):
 				local[field] = _integer_stock(local[field])
 		restored[int(id_key)] = local
@@ -526,7 +656,10 @@ func import_state(state: Dictionary) -> Dictionary:
 	var merged := INITIAL_RESOURCES.duplicate()
 	merged.merge(_integer_stock(resources), true)
 	_resources = merged
+	# 连通数由水利控制器在设施恢复后重算，不能沿用上一局的水车。
+	_active_waterwheels = 0
 	_buildings = restored
+	_storage_blocked_ids.clear()
 	_flow.import_state(state.get("resource_flow", {}), RESOURCE_NAMES.keys())
 	_since_refresh = int(state.get("since_refresh", 0))
 	_in_transit = _integer_stock(state.get("in_transit", {}))
@@ -545,7 +678,7 @@ func import_state(state: Dictionary) -> Dictionary:
 	_town_exp = maxi(int(state.get("town_exp", 0)), 0)
 	_first_built_ids = restored_first_built
 	_completed_building_ids = restored_completed
-	if state.has("scarcity_cache"):
+	if state.get("scarcity_cache", {}).has_all(RESOURCE_NAMES.keys()):
 		_scarcity_cache = state["scarcity_cache"].duplicate(true)
 		var old_stock := {}
 		for resource in _scarcity_cache:
@@ -560,7 +693,7 @@ func import_state(state: Dictionary) -> Dictionary:
 		# 历史存量只作期初，已有承诺缺料在下个模拟刷新周期发布。
 		_scarcity_cache = _calculate_scarcity(true)
 	# 新档恢复上一次完整秒拍；旧档从已恢复的实物和滑动窗口建立显示基线。
-	if state.has("resource_display_cache"):
+	if state.get("resource_display_cache", {}).has_all(RESOURCE_NAMES.keys()):
 		_resource_display_cache = state["resource_display_cache"].duplicate(true)
 		for row: Dictionary in _resource_display_cache.values():
 			_restore_scarcity_row(row)
@@ -571,6 +704,23 @@ func import_state(state: Dictionary) -> Dictionary:
 	housing_changed.emit(get_housing_capacity())
 	town_info_changed.emit(get_town_snapshot())
 	return {"ok": true}
+
+
+## 预览与扣款共用已规划的路径。桥只算水格，水渠含两端。
+static func waterwork_cost(record: Dictionary) -> Dictionary:
+	match record.get("kind", ""):
+		"wood_bridge":
+			return {"wood": 2 * record["cells"].size()}
+		"stone_bridge":
+			var span: int = record["cells"].size()
+			return {"wood": span, "stone": 3 * span}
+		"wheel":
+			return {"wood": 20, "stone": 10 + ceili(record["channel"].size() / 4.0)}
+	return {}
+
+
+func set_active_waterwheels(count: int) -> void:
+	_active_waterwheels = maxi(0, count)
 
 
 ## 纯校验：返回 {ok, reason}，不修改任何状态。
@@ -614,7 +764,7 @@ var _buildings: Dictionary = {} # placement id -> {definition_index, level}
 func register_building(placement_id: int, definition_index: int) -> Dictionary:
 	if not _is_catalog_index_valid(definition_index) or _buildings.has(placement_id):
 		return {"ok": false, "reason": "建筑登记失败"}
-	_buildings[placement_id] = {"definition_index": definition_index, "level": 1, "input_inventory": {}, "storage_inventory": {}}
+	_buildings[placement_id] = {"definition_index": definition_index, "construction_cost": BUILDING_CATALOG[definition_index].cost.duplicate(), "level": 1, "input_inventory": {}, "storage_inventory": {}}
 	housing_changed.emit(get_housing_capacity())
 	return {"ok": true, "building": get_building_snapshot(placement_id)}
 
@@ -623,7 +773,7 @@ func register_building(placement_id: int, definition_index: int) -> Dictionary:
 func place_starter_building(placement_id: int, definition_index: int) -> Dictionary:
 	if not _is_catalog_index_valid(definition_index) or _buildings.has(placement_id):
 		return {"ok": false, "reason": "建筑登记失败"}
-	_buildings[placement_id] = {"definition_index": definition_index, "level": 1, "starter": true, "assigned_workers": 0, "input_inventory": {}, "storage_inventory": {}}
+	_buildings[placement_id] = {"definition_index": definition_index, "construction_cost": BUILDING_CATALOG[definition_index].cost.duplicate(), "level": 1, "starter": true, "assigned_workers": 0, "input_inventory": {}, "storage_inventory": {}}
 	housing_changed.emit(get_housing_capacity())
 	return {"ok": true, "building": get_building_snapshot(placement_id)}
 
@@ -636,7 +786,7 @@ func place_building(placement_id: int, definition_index: int) -> Dictionary:
 	if not unlock_check["ok"]:
 		return unlock_check
 	var cost: Dictionary = BUILDING_CATALOG[definition_index]["cost"]
-	_buildings[placement_id] = {"definition_index": definition_index, "level": 1, "assigned_workers": 0, "input_inventory": {}, "storage_inventory": {}, "is_constructing": true}
+	_buildings[placement_id] = {"definition_index": definition_index, "construction_cost": BUILDING_CATALOG[definition_index].cost.duplicate(), "level": 1, "assigned_workers": 0, "input_inventory": {}, "storage_inventory": {}, "is_constructing": true}
 	housing_changed.emit(get_housing_capacity())
 	return {"ok": true, "cost": cost.duplicate(), "building": get_building_snapshot(placement_id)}
 
@@ -665,6 +815,7 @@ func rollback_placed_building(placement_id: int) -> Dictionary:
 	if not building.get("is_constructing", false) or not building.get("materials", {}).is_empty():
 		return {"ok": false, "reason": "建筑回滚失败"}
 	_buildings.erase(placement_id)
+	_storage_blocked_ids.erase(placement_id)
 	housing_changed.emit(get_housing_capacity())
 	return {"ok": true}
 
@@ -678,6 +829,7 @@ func upgrade_building(placement_id: int) -> Dictionary:
 	if building.get("is_constructing", false) or building.get("upgrade_pending", false):
 		return {"ok": false, "reason": "建筑已有施工任务"}
 	# 订单一经确认即产生材料需求。只有最后一车抵达本建筑，才消耗材料并升级。
+	building["upgrade_bill"] = _upgrade_cost(building)
 	building["upgrade_pending"] = true
 	resources_changed.emit(get_snapshot())
 	return {"ok": true, "pending": true, "cost": _upgrade_cost(building), "building": get_building_snapshot(placement_id)}
@@ -692,6 +844,9 @@ func move_building(from_placement_id: int, to_placement_id: int) -> Dictionary:
 		return {"ok": false, "reason": "任务广场不可移动"}
 	_buildings.erase(from_placement_id)
 	_buildings[to_placement_id] = building
+	if _storage_blocked_ids.has(from_placement_id):
+		_storage_blocked_ids[to_placement_id] = _storage_blocked_ids[from_placement_id]
+		_storage_blocked_ids.erase(from_placement_id)
 	housing_changed.emit(get_housing_capacity())
 	return {"ok": true, "building": get_building_snapshot(to_placement_id)}
 
@@ -706,10 +861,16 @@ func remove_building(placement_id: int, pickup_cell := Vector2i.ZERO) -> Diction
 	for inventory in ["input_inventory", "output_inventory", "storage_inventory", "materials"]:
 		_add_goods(goods, building.get(inventory, {}))
 	_buildings.erase(placement_id)
+	_storage_blocked_ids.erase(placement_id)
 	var pile := add_ground_goods(pickup_cell, goods)
 	resources_changed.emit(get_snapshot())
 	housing_changed.emit(get_housing_capacity())
 	return {"ok": true, "refund": goods, "pile": pile, "recovered_crop": int(building.get("input_inventory", {}).get("crop", 0)), "building": _building_snapshot(building)}
+
+
+## 物流复核只需要确认经济登记，避免构建完整建筑快照。
+func has_building(placement_id: int) -> bool:
+	return _buildings.has(placement_id)
 
 
 ## UI 和主场景只读取此快照，不再复制目录成本、等级或缩放产出。
@@ -721,7 +882,7 @@ func get_building_snapshot(placement_id: int) -> Dictionary:
 ## A building can only select one of its catalog-declared recipes; UI never supplies values.
 func get_production_options(placement_id: int) -> Array:
 	var building: Dictionary = _buildings.get(placement_id, {})
-	return _production_options_for(building)
+	return [] if building.is_empty() else _production_options_for(building)
 
 
 func select_production_option(placement_id: int, production_id: String) -> Dictionary:
@@ -817,24 +978,62 @@ func run_production_tick() -> void:
 	_tick_time_left = PRODUCTION_INTERVAL_SECONDS
 	_tick_count += 1
 	var delta := {}
+	_reclaim_market_goods()
 	for placement_id in _buildings:
 		var building: Dictionary = _buildings[placement_id]
 		if not _is_operational(building):
-			if _is_kitchen(building) and not building.get("is_constructing", false) and not building.get("is_paused", false) and not _has_local_inputs(building):
+			if _is_storage_blocked(building):
+				# 首次进入仓库阻塞态时发一次提示信号防刷屏，待空间恢复或退出阻塞态后清除标记。
+				if not _storage_blocked_ids.has(placement_id):
+					var reason := _storage_block_reason(building)
+					_storage_blocked_ids[placement_id] = reason
+					var building_name := str(BUILDING_CATALOG[building["definition_index"]]["name"])
+					warehouse_storage_blocked.emit(placement_id, building_name, reason)
+			else:
+				_storage_blocked_ids.erase(placement_id)
+			if _is_kitchen(building) and not building.get("is_constructing", false) and not building.get("is_paused", false) and int(building.get("input_inventory", {}).get("crop", 0)) < int(building.level):
 				kitchen_supply_needed.emit(placement_id)
 			continue
+		_storage_blocked_ids.erase(placement_id)
 		var upkeep := _upkeep_for(building)
 		var output := _production_for(building)
+		if building.definition_index == MARKET_INDEX:
+			building["last_sale"] = {"goods": upkeep, "gold": output.gold, "tick": _tick_count}
 		_flow.record(_flow.spent, upkeep)
 		var input: Dictionary = building.get_or_add("input_inventory", {})
 		for resource in upkeep:
 			input[resource] -= upkeep[resource]
 			delta[resource] = int(delta.get(resource, 0)) - int(upkeep[resource])
-		_add_goods(building.get_or_add("output_inventory", {}), output)
+		# 生产厂房、工坊与厨房的非金币物理产出全部写入本建筑自带独立货仓，不写本厂出货区也不进广场账本；金币维持原路径。
+		if _requires_warehouse_output(building):
+			var physical_output := {}
+			var non_physical_output := {}
+			for resource in output:
+				var amount := int(output[resource])
+				if amount <= 0:
+					continue
+				if str(resource) == "gold":
+					non_physical_output[resource] = amount
+				else:
+					physical_output[resource] = amount
+			if not physical_output.is_empty():
+				_add_goods(building.get_or_add("storage_inventory", {}), physical_output)
+			if not non_physical_output.is_empty():
+				_add_goods(building.get_or_add("output_inventory", {}), non_physical_output)
+		else:
+			_add_goods(building.get_or_add("output_inventory", {}), output)
 		_flow.record(_flow.gained, output)
 		_add_goods(delta, output)
+		# 全部产物入账后按建筑通知一次，联产共用本轮的产出字典。
+		production_output.emit(placement_id, output)
 		if _is_kitchen(building):
 			kitchen_inventory_changed.emit(placement_id, input.duplicate())
+	# 水渠直送广场，全镇总量已经包含广场库存，无需另建货仓或搬运。
+	if _active_waterwheels > 0:
+		var delivered_water := {"water": _active_waterwheels}
+		_add_goods(_resources, delivered_water)
+		_flow.record(_flow.gained, delivered_water)
+		_add_goods(delta, delivered_water)
 	# 一个模拟秒只有一个样本；同秒各厂的收入、消耗独立汇总，净额为零也保留两侧。
 	_flow.sample(RESOURCE_NAMES.keys())
 	# 每个模拟秒只计算一次全镇快照。派工到期时复用同一计算结果。
@@ -880,7 +1079,7 @@ func get_resource_flow_snapshot() -> Dictionary:
 
 func _material_cost(building: Dictionary) -> Dictionary:
 	if building.get("is_constructing", false):
-		return BUILDING_CATALOG[int(building["definition_index"])]["cost"]
+		return building.construction_cost
 	return _upgrade_cost(building) if building.get("upgrade_pending", false) else {}
 
 
@@ -1014,10 +1213,70 @@ func _append_job(jobs: Array, source: int, destination: int, resource: String, a
 	jobs.append(job)
 
 
+# 只给广场已落地的可用货开销售单。工地、储存订单、工厂十次配方缺口均优先。
+# 在途货物既不计入可售量，也不提前抵销尚未交付的需求。
+func _market_balance() -> Dictionary:
+	var reserved := MARKET_RESERVE.duplicate()
+	for resource in RESOURCE_NAMES:
+		if not reserved.has(resource):
+			reserved[resource] = MARKET_DEFAULT_RESERVE
+	for b: Dictionary in _buildings.values():
+		_add_goods(reserved, _missing(_material_cost(b), b.get("materials", {})))
+		_add_goods(reserved, b.get("storage_orders", {}))
+		if b.definition_index != MARKET_INDEX and not b.get("is_constructing", false) and not b.get("is_paused", false):
+			_add_goods(reserved, _missing(_upkeep_for(b), b.get("input_inventory", {}), INPUT_BUFFER_CYCLES))
+	var balance := _resources.duplicate()
+	balance.erase("gold")
+	for resource in balance:
+		balance[resource] -= reserved[resource]
+	return balance
+
+
+# 新工程可能在提货之后出现。成交前把短缺部分改为待运回广场的实物，不在远端结算。
+func _reclaim_market_goods() -> void:
+	var balance := {}
+	for b: Dictionary in _buildings.values():
+		if b.definition_index != MARKET_INDEX or b.get("input_inventory", {}).is_empty():
+			continue
+		if balance.is_empty():
+			balance = _market_balance()
+			# 在途和已撤回的实物可以抵扣缺口，但绝不据此新增销售单。
+			# 否则工厂刚从广场提货、尚未入厂时，市场会反复退回已备货物。
+			_add_goods(balance, _in_transit)
+			for other: Dictionary in _buildings.values():
+				if other.definition_index == MARKET_INDEX:
+					_add_goods(balance, other.get("output_inventory", {}))
+		for resource in b.input_inventory.keys():
+			var amount := mini(int(b.input_inventory[resource]), maxi(0, -int(balance.get(resource, 0))))
+			if amount > 0:
+				b.input_inventory[resource] -= amount
+				_add_goods(b.get_or_add("output_inventory", {}), {resource: amount})
+				balance[resource] += amount
+
+
+static func _market_sale(building: Dictionary) -> Dictionary:
+	var remaining := int(building.level)
+	var sale := {}
+	# 从上次最后成交的品种之后继续，持续送来的木材不会饿死其他货物。
+	var keys: Array = building.get("input_inventory", {}).keys()
+	var previous: Array = building.get("last_sale", {}).get("goods", {}).keys()
+	var start := 0 if previous.is_empty() else keys.find(previous.back()) + 1
+	for i in keys.size():
+		var resource: String = keys[(start + i) % keys.size()]
+		var amount := mini(remaining, int(building.input_inventory[resource]))
+		if resource != "gold" and amount > 0:
+			sale[resource] = amount
+			remaining -= amount
+			if remaining == 0:
+				break
+	return sale
+
+
 func get_logistics_jobs() -> Array:
 	var jobs := []
 	var stores := {}
 	var downstream_shortages := {}
+	var market_balance := {}
 	for id: int in _buildings:
 		var storage: Dictionary = _buildings[id].get("storage_inventory", {})
 		for resource in storage:
@@ -1027,22 +1286,35 @@ func get_logistics_jobs() -> Array:
 		var b: Dictionary = _buildings[id]
 		var products := _production_for(b)
 		var needs := _missing(_material_cost(b), b.get("materials", {}))
+		# 合并配方和存仓需求前记下仍欠的升级材料，按建材的紧缺度派送，避免市场按金币计权。
+		var upgrade_materials := needs.keys() if b.get("upgrade_pending", false) else []
 		var urgent := needs.duplicate()
 		var refill_batches := {}
 		var orders: Dictionary = b.get("storage_orders", {})
 		# 与卸货分配顺序一致：建材、指定存仓、配方原料分别是可独立补齐的需求。
 		urgent.merge(orders)
 		if not b.get("is_constructing", false) and not b.get("is_paused", false):
-			var upkeep := _upkeep_for(b)
+			var upkeep := {} if b.definition_index == MARKET_INDEX else _upkeep_for(b)
 			var inputs: Dictionary = b.get("input_inventory", {})
 			urgent.merge(_missing(upkeep, inputs))
 			for resource in upkeep:
 				if not needs.has(resource) and int(inputs.get(resource, 0)) >= int(upkeep[resource]):
 					refill_batches[resource] = (INPUT_BUFFER_CYCLES - INPUT_REFILL_AT_CYCLES) * int(upkeep[resource])
 			_add_goods(needs, _missing(upkeep, inputs, INPUT_BUFFER_CYCLES))
+			if b.definition_index == MARKET_INDEX:
+				if market_balance.is_empty():
+					market_balance = _market_balance()
+				for resource in market_balance:
+					if needs.has(resource) or orders.has(resource):
+						continue
+					var free := int(market_balance[resource])
+					var room := INPUT_BUFFER_CYCLES * int(b.level) - int(inputs.get(resource, 0))
+					if free > 0 and room > 0:
+						_append_job(jobs, 0, id, resource, free, room, "gold")
+						jobs.back()["market_sale"] = true
 		# 旧档分仓也是实物取货点；没有广场库存时仍可给生产或工地直送。
 		for resource in needs:
-			var target := str(products.keys()[0]) if not products.is_empty() else str(resource)
+			var target := str(resource) if products.is_empty() or resource in upgrade_materials else str(products.keys()[0])
 			for source: int in stores.get(resource, {}):
 				if source != id or not orders.has(resource):
 					_append_job(jobs, source, id, resource, stores[resource][source], needs[resource], target, refill_batches.get(resource, 1))
@@ -1052,15 +1324,38 @@ func get_logistics_jobs() -> Array:
 			if shortage > 0:
 				downstream_shortages[resource] = mini(shortage, downstream_shortages.get(resource, HAUL_BATCH_UNITS))
 		for resource in needs:
-			var target := str(products.keys()[0]) if not products.is_empty() else str(resource)
+			var target := str(resource) if products.is_empty() or resource in upgrade_materials else str(products.keys()[0])
 			var threshold := 1 if orders.has(resource) else int(refill_batches.get(resource, 1))
 			_append_job(jobs, 0, id, resource, _resources[resource], needs[resource], target, threshold)
+		var plaza_exports := {}
 		for resource in b.get("output_inventory", {}):
 			var available := int(b["output_inventory"][resource])
+			if available <= 0:
+				continue
 			var active_product: bool = products.has(resource) and not b.get("is_paused", false)
 			var withdrawal := int(b.get("storage_withdrawals", {}).get(resource, 0))
 			var batch := HAUL_BATCH_UNITS if active_product and withdrawal == 0 else 1
-			_append_job(jobs, id, 0, resource, available, available, resource, batch)
+			plaza_exports[resource] = {"available": available, "batch": batch}
+		# 生产建筑自带独立货仓中的成品自动生成回广场搬运任务，避开未完成 storage_orders，并在满仓/临近满仓时降为单件即搬防死锁。
+		if _is_production_storage_building(b):
+			var storage_products := _building_physical_product_resources(b)
+			var output_units := _physical_output_units(products)
+			var storage_needs_clear := _requires_warehouse_output(b) and (_building_storage_free_capacity(b) < output_units or _storage_used(b) >= _storage_capacity(b) - output_units)
+			for resource in b.get("storage_inventory", {}):
+				var available := int(b["storage_inventory"][resource])
+				if available <= 0 or int(orders.get(resource, 0)) > 0 or not storage_products.has(resource):
+					continue
+				var active_product: bool = products.has(resource) and not b.get("is_paused", false)
+				var batch := 1 if (not active_product or storage_needs_clear) else HAUL_BATCH_UNITS
+				if plaza_exports.has(resource):
+					plaza_exports[resource]["available"] += available
+					plaza_exports[resource]["batch"] = mini(int(plaza_exports[resource]["batch"]), batch)
+				else:
+					plaza_exports[resource] = {"available": available, "batch": batch}
+		for resource in plaza_exports:
+			var export_info: Dictionary = plaza_exports[resource]
+			var available := int(export_info["available"])
+			_append_job(jobs, id, 0, resource, available, available, resource, int(export_info["batch"]))
 	# 等所有用料点均已扫描，再放行能补足下一次开工或交付的成品，结果与建筑登记顺序无关。
 	for job: Dictionary in jobs:
 		if job.destination == 0 and downstream_shortages.has(job.resource):
@@ -1073,9 +1368,21 @@ func get_logistics_jobs() -> Array:
 	return jobs
 
 
-func take_logistics_goods(source: int, resource: String, requested: int) -> int:
+func take_logistics_goods(source: int, resource: String, requested: int, destination := 0) -> int:
 	if requested <= 0 or not RESOURCE_NAMES.has(resource):
 		return 0
+	var target: Dictionary = _buildings.get(destination, {})
+	if source == 0 and target.get("definition_index", -1) == MARKET_INDEX:
+		var committed := int(_missing(_material_cost(target), target.get("materials", {})).get(resource, 0)) + int(target.get("storage_orders", {}).get(resource, 0))
+		if committed > 0:
+			requested = mini(requested, committed)
+		elif target.get("is_constructing", false) or target.get("is_paused", false):
+			return 0
+		else:
+			var room := INPUT_BUFFER_CYCLES * int(target.level) - int(target.get("input_inventory", {}).get(resource, 0))
+			requested = mini(requested, mini(room, int(_market_balance().get(resource, 0))))
+			if requested <= 0:
+				return 0
 	var inventories := [_resources]
 	if source < 0:
 		inventories = [_ground_piles.get(source, {}).get("goods", {})]
@@ -1105,6 +1412,12 @@ func take_logistics_goods(source: int, resource: String, requested: int) -> int:
 	return taken
 
 
+func _accepts_input(building: Dictionary, resource: String) -> bool:
+	if building.get("definition_index", -1) == MARKET_INDEX:
+		return resource != "gold"
+	return not building.is_empty() and _upkeep_for(building).has(resource)
+
+
 ## 到达后才卸货。配方切换/拆除后的无效目的地返回 false，由携货工人改送广场。
 func put_logistics_goods(destination: int, resource: String, amount: int) -> bool:
 	if amount <= 0 or amount > int(_in_transit.get(resource, 0)) or not RESOURCE_NAMES.has(resource):
@@ -1121,7 +1434,7 @@ func put_logistics_goods(destination: int, resource: String, amount: int) -> boo
 		var orders: Dictionary = building.get("storage_orders", {})
 		var for_store := mini(amount - for_site, int(orders.get(resource, 0)))
 		var for_factory := amount - for_site - for_store
-		if for_factory > 0 and (building.get("is_constructing", false) or building.get("is_paused", false) or not _upkeep_for(building).has(resource)):
+		if for_factory > 0 and (building.get("is_constructing", false) or building.get("is_paused", false) or not _accepts_input(building, resource)):
 			return false
 		if for_site > 0:
 			_add_goods(building.get_or_add("materials", {}), {resource: for_site})
@@ -1136,6 +1449,7 @@ func put_logistics_goods(destination: int, resource: String, amount: int) -> boo
 	if destination > 0:
 		if building.get("upgrade_pending", false) and _missing(_upgrade_cost(building), building.get("materials", {})).is_empty():
 			_consume_materials(building, _upgrade_cost(building))
+			building.erase("upgrade_bill")
 			building["upgrade_pending"] = false
 			building["level"] = int(building["level"]) + 1
 			add_town_exp(UPGRADE_BUILDING_EXP, "upgrade_building")
@@ -1152,9 +1466,11 @@ func _consume_materials(building: Dictionary, cost: Dictionary) -> void:
 	_flow.record(_flow.spent, cost)
 	for resource in cost:
 		building["materials"][resource] -= cost[resource]
+		if building.materials[resource] == 0:
+			building.materials.erase(resource)
 
 
-func _is_catalog_index_valid(definition_index: int) -> bool:
+static func _is_catalog_index_valid(definition_index: int) -> bool:
 	return definition_index >= 0 and definition_index < BUILDING_CATALOG.size()
 
 
@@ -1164,6 +1480,7 @@ func _building_snapshot(building: Dictionary) -> Dictionary:
 	var definition_index: int = building["definition_index"]
 	var entry: Dictionary = BUILDING_CATALOG[definition_index]
 	var level: int = int(building["level"])
+	var products := _production_for(building)
 	var upgrade_unlock := _validate_upgrade_unlock_for_building(building)
 	var upgrade_unlock_level := int(upgrade_unlock.get("required_town_level", 0))
 	return {
@@ -1173,18 +1490,21 @@ func _building_snapshot(building: Dictionary) -> Dictionary:
 		"category": entry["category"],
 		"unlock_level": int(entry.get("unlock_level", 1)),
 		"required_workers": entry["required_workers"],
+		"worker_capacity": 0 if building.get("is_constructing", false) else worker_capacity(definition_index, level),
 		"assigned_workers": int(building.get("assigned_workers", 0)),
 		"present_workers": int(building.get("present_workers", 0)),
 		"is_operational": _is_operational(building),
 		"can_staff_production": _can_staff_production(building),
-		"target_resource": str(_production_for(building).keys().front()) if not _production_for(building).is_empty() else "",
+		"target_resource": str(products.keys().front()) if not products.is_empty() else "",
+		"target_resources": products.keys(),
+		"last_sale": building.get("last_sale", {}).duplicate(true),
 		"output_inventory": building.get("output_inventory", {}).duplicate(),
 		"materials": building.get("materials", {}).duplicate(),
 		"upgrade_pending": building.get("upgrade_pending", false),
 		"is_constructing": building.get("is_constructing", false),
-		"build_cost": entry["build_cost"].duplicate(),
+		"build_cost": building.construction_cost.duplicate(),
 		"upkeep_per_second": _upkeep_for(building),
-		"output_per_second": _production_for(building),
+		"output_per_second": products,
 		"production_options": _production_options_for(building),
 		"selected_production_id": _selected_production_id(building),
 		"input_inventory": building.get("input_inventory", {}).duplicate(),
@@ -1192,29 +1512,29 @@ func _building_snapshot(building: Dictionary) -> Dictionary:
 		"storage_capacity": _storage_capacity(building),
 		"storage_used": _storage_used(building),
 		"storage_resources": _storage_resources(building),
+		"storage_blocked": _is_storage_blocked(building),
+		"warehouse_free_space": _building_storage_free_capacity(building),
 		"operation_reason": _operation_reason(building),
 		"level": level,
 		"max_building_level": MAX_BUILDING_LEVEL,
+		"max_level": MAX_BUILDING_LEVEL,
 		"can_upgrade_by_town": bool(upgrade_unlock["ok"]),
 		"upgrade_unlock_level": upgrade_unlock_level,
 		"starter": bool(building.get("starter", false)),
-		"cost": entry["cost"].duplicate(),
-		"production": _production_for(building),
+		"cost": building.construction_cost.duplicate(),
+		"production": products.duplicate(),
 		"upgrade_cost": _upgrade_cost(building) if level < MAX_BUILDING_LEVEL else {},
 		"refund": _refund_for(building),
 	}
 
 
 func _upgrade_cost(building: Dictionary) -> Dictionary:
-	var entry: Dictionary = BUILDING_CATALOG[building["definition_index"]]
-	var base_cost: Dictionary = entry.get("upgrade_cost", entry["cost"])
-	var cost := {}
-	for resource in base_cost:
-		cost[resource] = base_cost[resource] * building["level"]
-	return cost
+	var level := int(building.level)
+	if level >= MAX_BUILDING_LEVEL or _is_system_building(building):
+		return {}
+	return building.get("upgrade_bill", UPGRADE_COSTS[level - 1]).duplicate()
 
 
-## 存储容量随建筑等级线性扩展：基础容量 * 等级（Lv.1=1x, Lv.2=2x, Lv.3=3x）。
 func _storage_capacity(building: Dictionary) -> int:
 	var base_capacity := int(BUILDING_CATALOG[building["definition_index"]]["storage_capacity"])
 	return base_capacity * maxi(int(building.get("level", 1)), 1)
@@ -1236,44 +1556,37 @@ func _can_store_resource(building: Dictionary, resource: String) -> bool:
 	return RESOURCE_NAMES.has(resource) and _storage_resources(building).has(resource)
 
 
+# 等级按完整配方放大吞吐，所有投入、产出和详情使用同一倍率。
+static func _scaled(goods: Dictionary, level: int) -> Dictionary:
+	var result := {}
+	for resource in goods:
+		result[resource] = int(goods[resource]) * level
+	return result
+
+
 func _production_for(building: Dictionary) -> Dictionary:
-	var entry: Dictionary = BUILDING_CATALOG[building["definition_index"]]
-	var selected_recipe := _selected_recipe_for(building)
-	var base_production: Dictionary = selected_recipe.get("production", entry["production"])
-	var production := {}
-	var scale: int = 1 << (int(building["level"]) - 1)
-	# 基础矿井按所选资源固定产出 2 个，旧档等级仍保留。
-	if entry["id"] == "underground_mine":
-		scale = 1
-	for resource in base_production:
-		production[resource] = base_production[resource] * scale
-	return production
+	if building.definition_index == MARKET_INDEX:
+		var coins := 0
+		var sale := _market_sale(building)
+		for resource in sale:
+			coins += int(sale[resource]) * int(MARKET_PRICES.get(resource, 1))
+		return {"gold": coins}
+	var entry: Dictionary = BUILDING_CATALOG[building.definition_index]
+	return _scaled(_selected_recipe_for(building).get("production", entry.production), building.level)
 
 
 func _production_options_for(building: Dictionary) -> Array:
-	if building.is_empty():
-		return []
-	var entry: Dictionary = BUILDING_CATALOG[building["definition_index"]]
-	var recipes: Array = entry.get("production_options", [])
-	var options: Array = []
-	var scale: int = 1 << (int(building["level"]) - 1)
-	if entry["id"] == "underground_mine":
-		scale = 1
-	for recipe: Dictionary in recipes:
-		var output := {}
-		for resource in recipe["production"]:
-			output[resource] = int(recipe["production"][resource]) * scale
-		options.append({
-			"id": recipe["id"],
-			"name": recipe["name"],
-			"upkeep_per_second": recipe.get("upkeep_per_second", entry["upkeep_per_second"]).duplicate(),
-			"output_per_second": output,
-		})
+	var entry: Dictionary = BUILDING_CATALOG[building.definition_index]
+	var options := []
+	for recipe: Dictionary in entry.get("production_options", []):
+		options.append({"id": recipe.id, "name": recipe.name,
+			"upkeep_per_second": _scaled(recipe.get("upkeep_per_second", entry.upkeep_per_second), building.level),
+			"output_per_second": _scaled(recipe.production, building.level)})
 	return options
 
 
 func _selected_production_id(building: Dictionary) -> String:
-	var options := _production_options_for(building)
+	var options: Array = BUILDING_CATALOG[building.definition_index].get("production_options", [])
 	if options.is_empty():
 		return ""
 	var selected_id := str(building.get("selected_production_id", options[0]["id"]))
@@ -1292,8 +1605,105 @@ func _selected_recipe_for(building: Dictionary) -> Dictionary:
 	return {}
 
 
+## 返回全镇已完工且未暂停的可用独立货仓 placement_id 升序列表；resource == "water" 时兼容供水塔。
+func _active_warehouses(resource: String = "") -> Array[int]:
+	var ids: Array[int] = []
+	for placement_id in _buildings:
+		var building: Dictionary = _buildings[placement_id]
+		if building.get("is_constructing", false) or building.get("is_paused", false):
+			continue
+		var def_index := int(building["definition_index"])
+		var is_warehouse := def_index == WAREHOUSE_INDEX
+		var is_compatible_water_tower := resource == "water" and str(BUILDING_CATALOG[def_index]["id"]) == WATER_TOWER_ID
+		if is_warehouse or is_compatible_water_tower:
+			ids.append(int(placement_id))
+	ids.sort()
+	return ids
+
+
+## 计算单个建筑自带独立货仓扣除已有库存与在途存仓预约后的可用剩余格位。
+func _building_storage_free_capacity(building: Dictionary) -> int:
+	var reserved := 0
+	for ordered in building.get("storage_orders", {}).values():
+		reserved += int(ordered)
+	return maxi(_storage_capacity(building) - _storage_used(building) - reserved, 0)
+
+
+## 返回全镇可选大仓库建筑（含供水塔）的总剩余格位；resource == "water" 时兼容供水塔。
+func get_warehouse_free_space(resource: String = "") -> int:
+	var free := 0
+	for warehouse_id in _active_warehouses(resource):
+		free += _building_storage_free_capacity(_buildings[warehouse_id])
+	return free
+
+
+## 判断全镇是否存在至少一座已完工且未暂停的可选大仓库建筑。
+func has_active_warehouse(resource: String = "") -> bool:
+	return not _active_warehouses(resource).is_empty()
+
+
+static func _physical_output_units(output: Dictionary) -> int:
+	var units := 0
+	for resource in output:
+		if str(resource) != "gold":
+			units += maxi(int(output[resource]), 0)
+	return units
+
+
+## 判断建筑是否属于产物直入本厂独立货仓的生产类建筑（所有“生产”分类建筑及厨房）。
+func _is_production_storage_building(building: Dictionary) -> bool:
+	if building.is_empty():
+		return false
+	var entry: Dictionary = BUILDING_CATALOG[building["definition_index"]]
+	return str(entry["category"]) == "生产" or str(entry["id"]) == KITCHEN_ID
+
+
+## 返回该建筑目录及全部可选配方中声明的非金币物理成品资源集合。
+func _building_physical_product_resources(building: Dictionary) -> Dictionary:
+	var result := {}
+	if building.is_empty():
+		return result
+	var entry: Dictionary = BUILDING_CATALOG[building["definition_index"]]
+	for resource in entry.get("production", {}):
+		if str(resource) != "gold":
+			result[str(resource)] = true
+	for recipe: Dictionary in entry.get("production_options", []):
+		for resource in recipe.get("production", {}):
+			if str(resource) != "gold":
+				result[str(resource)] = true
+	return result
+
+
+## 判断建筑本次产出是否必须落入本厂自带独立货仓：所有“生产”类建筑及厨房且含至少 1 件非金币物理产出。
+func _requires_warehouse_output(building: Dictionary) -> bool:
+	if not _is_production_storage_building(building):
+		return false
+	return _physical_output_units(_production_for(building)) > 0
+
+
+## 校验本建筑自带独立货仓的剩余格位是否足以容纳本次物理产出总件数。
+func _has_warehouse_space(building: Dictionary) -> bool:
+	if not _requires_warehouse_output(building):
+		return true
+	return _building_storage_free_capacity(building) >= _physical_output_units(_production_for(building))
+
+
+## 判断建筑是否因本厂独立货仓空间不足而停产（前提：原料与到岗工人已满足）。
+func _is_storage_blocked(building: Dictionary) -> bool:
+	if not _can_staff_production(building):
+		return false
+	if int(building.get("present_workers", 0)) < int(BUILDING_CATALOG[building["definition_index"]]["required_workers"]):
+		return false
+	return not _has_warehouse_space(building)
+
+
+func _storage_block_reason(_building: Dictionary) -> String:
+	return "独立货仓空间不足（已停产）"
+
+
+## 实际运行判定在留岗条件外叠加独立货仓空间校验；仓满仅停产不遣散工人。
 func _is_operational(building: Dictionary) -> bool:
-	return _can_staff_production(building) and int(building.get("present_workers", 0)) >= int(BUILDING_CATALOG[building["definition_index"]]["required_workers"])
+	return _can_staff_production(building) and int(building.get("present_workers", 0)) >= int(BUILDING_CATALOG[building["definition_index"]]["required_workers"]) and _has_warehouse_space(building)
 
 
 func _can_staff_production(building: Dictionary) -> bool:
@@ -1301,6 +1711,8 @@ func _can_staff_production(building: Dictionary) -> bool:
 
 
 func _has_local_inputs(building: Dictionary) -> bool:
+	if building.definition_index == MARKET_INDEX:
+		return not _market_sale(building).is_empty()
 	return _missing(_upkeep_for(building), building.get("input_inventory", {})).is_empty()
 
 
@@ -1308,34 +1720,25 @@ func _is_kitchen(building: Dictionary) -> bool:
 	return BUILDING_CATALOG[building["definition_index"]]["id"] == KITCHEN_ID
 
 
-func _kitchen_crop_per_tick(building: Dictionary) -> int:
-	var entry: Dictionary = BUILDING_CATALOG[building["definition_index"]]
-	return int(entry.get("upkeep_per_second", {}).get("crop", 1))
-
-
 func _upkeep_for(building: Dictionary) -> Dictionary:
-	if not _is_kitchen(building):
-		var entry: Dictionary = BUILDING_CATALOG[building["definition_index"]]
-		var upkeep: Dictionary = _selected_recipe_for(building).get("upkeep_per_second", entry["upkeep_per_second"]).duplicate()
-		# 加工厂升级同时放大输入和产出，始终保持 2 木材 -> 1 木板。
-		if entry["id"] == "sawmill":
-			var scale: int = 1 << (int(building["level"]) - 1)
-			for resource in upkeep:
-				upkeep[resource] *= scale
-		return upkeep
-	return {"crop": _kitchen_crop_per_tick(building)}
+	if building.definition_index == MARKET_INDEX:
+		return _market_sale(building)
+	var entry: Dictionary = BUILDING_CATALOG[building.definition_index]
+	return _scaled(_selected_recipe_for(building).get("upkeep_per_second", entry.upkeep_per_second), building.level)
 
 
 func _operation_reason(building: Dictionary) -> String:
 	if building.get("is_paused", false):
 		return "已暂停"
 	if not _has_local_inputs(building):
-		return "等候原料送达"
+		return "等待富余货物" if building.definition_index == MARKET_INDEX else "等候原料送达"
 	var required := int(BUILDING_CATALOG[building["definition_index"]]["required_workers"])
 	if int(building.get("assigned_workers", 0)) < required:
 		return "缺少工人"
 	if int(building.get("present_workers", 0)) < required:
 		return "工人前往中"
+	if not building.get("is_constructing", false) and not _has_warehouse_space(building):
+		return _storage_block_reason(building)
 	return "运行中"
 
 
@@ -1347,10 +1750,9 @@ func _is_system_building(building: Dictionary) -> bool:
 func _refund_for(building: Dictionary) -> Dictionary:
 	if building.get("starter", false) or building.get("is_constructing", false):
 		return {}
-	var entry: Dictionary = BUILDING_CATALOG[building["definition_index"]]
 	var refund := {}
-	for resource in entry["cost"]:
-		var amount: int = entry["cost"][resource] / 2
+	for resource in building.construction_cost:
+		var amount: int = building.construction_cost[resource] / 2
 		if amount > 0:
 			refund[resource] = amount
 	return refund
@@ -1372,11 +1774,7 @@ func _building_indices_unlocked_at_level(town_level: int) -> Array:
 
 
 func _town_level_for_building_level(target_level: int) -> int:
-	if target_level >= 3:
-		return 5
-	if target_level == 2:
-		return 4
-	return 1
+	return UPGRADE_TOWN_LEVELS[target_level - 1]
 
 
 func _validate_upgrade_unlock_for_building(building: Dictionary) -> Dictionary:
@@ -1387,11 +1785,8 @@ func _validate_upgrade_unlock_for_building(building: Dictionary) -> Dictionary:
 	var level: int = int(building["level"])
 	if level >= MAX_BUILDING_LEVEL:
 		return {"ok": false, "reason": "已达最高等级 %d" % MAX_BUILDING_LEVEL, "required_town_level": 0}
-	# 住房首次扩容属于开拓阶段，完成施工即可用木材升级至 2 级。
-	if int(building["definition_index"]) == 0 and level == 1:
-		if building.get("is_constructing", false):
-			return {"ok": false, "reason": "需先完成施工", "required_town_level": 1}
-		return {"ok": true, "reason": "", "required_town_level": 1}
+	if building.get("is_constructing", false):
+		return {"ok": false, "reason": "需先完成施工", "required_town_level": 1}
 	var next_level := level + 1
 	var required_town_level := _town_level_for_building_level(next_level)
 	if next_level > get_unlocked_max_building_level():

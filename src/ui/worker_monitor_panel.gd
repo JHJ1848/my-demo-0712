@@ -14,7 +14,8 @@ var _suggestion_empty: Label
 var _auto_build: Button
 var _worker_rows: Array[HBoxContainer] = []
 var _suggestion_rows: Array[HBoxContainer] = []
-var _compact_portraits := false
+var _pressed_worker_id := ""
+var _press_position: Vector2
 
 
 func _init(main: Node) -> void:
@@ -60,16 +61,7 @@ func _ready() -> void:
 
 
 func _apply_monitor_tab_style(tab: Button, is_selected: bool) -> void:
-	TownUiTheme.apply_button_theme(tab)
-	if is_selected:
-		var sel := TownUiTheme.button_accent()
-		sel.border_width_bottom = 3
-		sel.border_color = TownUiTheme.ACCENT_AMBER
-		tab.add_theme_stylebox_override("normal", sel)
-		tab.add_theme_stylebox_override("hover", sel)
-	else:
-		tab.add_theme_stylebox_override("normal", TownUiTheme.button_normal())
-		tab.add_theme_stylebox_override("hover", TownUiTheme.button_hover())
+	TownUiTheme.apply_button_theme(tab, "blue" if is_selected else "wood")
 
 
 func _add_page(page_name: String) -> VBoxContainer:
@@ -90,16 +82,23 @@ func _add_page(page_name: String) -> VBoxContainer:
 
 
 func _show_page(index: int) -> void:
+	_pressed_worker_id = ""
 	for page_index in _pages.size():
 		_pages[page_index].visible = page_index == index
 
 
-func set_compact_portraits(compact: bool) -> void:
-	if _compact_portraits == compact:
-		return
-	_compact_portraits = compact
-	for row in _worker_rows:
-		_set_portrait(row, row.get_meta("avatar_index"))
+func _on_worker_input(event: InputEvent, row: HBoxContainer) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		# 列表定时复用行，拖出时只交接按下瞬间的工号。
+		_pressed_worker_id = row.get_meta("worker_id") if event.pressed and not event.is_canceled() else ""
+		_press_position = event.global_position
+	elif event is InputEventMouseMotion and not _pressed_worker_id.is_empty():
+		if (event.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+			_pressed_worker_id = ""
+		elif event.global_position.distance_to(_press_position) > _main.DRAG_MOVE_THRESHOLD_PIXELS:
+			var worker_id := _pressed_worker_id
+			_pressed_worker_id = ""
+			_main.begin_monitor_worker_drag(worker_id)
 
 
 func refresh(automation: Dictionary, workers: Array[Dictionary]) -> void:
@@ -119,10 +118,13 @@ func _refresh_workers(workers: Array[Dictionary]) -> void:
 		var row := _worker_rows[index]
 		var display_name: String = data["display_name"]
 		var task: String = data["task"]
+		if data.get("fixed", false):
+			task = "驻厂 · " + task
+		row.set_meta("worker_id", data["id"])
 		row.show()
 		row.get_node("Name").text = display_name
 		row.get_node("Task").text = task
-		row.set_meta(TooltipPlacement.TEXT_META, "%s · %s" % [display_name, task])
+		row.set_meta(TooltipPlacement.TEXT_META, "%s · %s\n拖动此行提起工人" % [display_name, task])
 		if row.get_meta("avatar_index", -1) != data["avatar_index"]:
 			_set_portrait(row, data["avatar_index"])
 	for index in range(workers.size(), _worker_rows.size()):
@@ -131,7 +133,10 @@ func _refresh_workers(workers: Array[Dictionary]) -> void:
 
 func _add_worker_row() -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.mouse_filter = Control.MOUSE_FILTER_STOP
+	row.mouse_force_pass_scroll_events = true
+	row.mouse_default_cursor_shape = Control.CURSOR_DRAG
+	row.gui_input.connect(_on_worker_input.bind(row))
 	row.custom_minimum_size.y = 34.0
 	row.add_theme_constant_override("separation", TownUiTheme.GAP_MEDIUM)
 	_worker_list.add_child(row)
@@ -140,7 +145,7 @@ func _add_worker_row() -> HBoxContainer:
 	avatar.custom_minimum_size = PORTRAIT_SIZE
 	avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	avatar.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	avatar.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	avatar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(avatar)
 	var name_label := _paper_label("")
@@ -157,7 +162,7 @@ func _add_worker_row() -> HBoxContainer:
 func _set_portrait(row: HBoxContainer, avatar_index: int) -> void:
 	row.set_meta("avatar_index", avatar_index)
 	var portrait := row.get_node("Portrait") as TextureRect
-	portrait.texture = PanelAssets.workerPortrait(avatar_index, _compact_portraits)
+	portrait.texture = PanelAssets.workerPortrait(avatar_index)
 
 
 func _refresh_suggestions(suggestions: Array) -> void:
@@ -195,7 +200,7 @@ func _add_suggestion_row() -> HBoxContainer:
 	place.name = "Place"
 	place.text = "放置"
 	place.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	TownUiTheme.apply_button_theme(place)
+	TownUiTheme.apply_button_theme(place, "blue")
 	place.pressed.connect(func() -> void:
 		_main.call("handle_ui_action", "build_suggestion", {"definition_index": place.get_meta("definition_index")})
 	)
@@ -216,4 +221,5 @@ func _paper_label(value: String, color: Color = TownUiTheme.PAPER_INK) -> Label:
 	label.clip_text = true
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	TownUiTheme.apply_paper_label(label, TownUiTheme.FONT_BODY, color)
+	TownUiTheme.fit_body_text(label, TownUiTheme.FONT_BODY, 20)
 	return label

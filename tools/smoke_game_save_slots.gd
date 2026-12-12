@@ -10,6 +10,13 @@ var _path := "user://smoke-game-save-slots-%d-%d.json" % [OS.get_process_id(), T
 var _failures := 0
 
 
+func _loose_stone(piles: Dictionary) -> int:
+	var total := 0
+	for pile: Dictionary in piles.values():
+		total += int(pile.goods.get("stone", 0))
+	return total
+
+
 func _initialize() -> void:
 	_run_checks.call_deferred()
 
@@ -25,10 +32,15 @@ func _run_checks() -> void:
 	main._worker_manager.set_dispatch_seed(19)
 	await _settle_hud()
 	var slots: Array[Dictionary] = main.get_save_slots()
-	_expect(slots.size() == 3, "three slots")
+	if not _expect(slots.size() == 5, "five permanent slots"):
+		_finish()
+		return
 	for index in slots.size():
-		_expect(slots[index]["slot"] == index + 1 and not slots[index]["exists"] and not slots[index]["valid"], "empty slot %d" % (index + 1))
-	_expect(not main.save_game_slot(0)["ok"] and not main.load_game_slot(4)["ok"], "invalid slot numbers rejected")
+		var row := slots[index]
+		_expect(row.slot == index + 1 and not row.exists and not row.valid and row.path == main._save_slot_path(index + 1)
+			and row.created_at == 0 and row.modified_at == 0, "empty slot %d" % (index + 1))
+	for invalid in [0, 6]:
+		_expect(not main.save_game_slot(invalid).ok and not main.load_game_slot(invalid).ok, "reject slot %d for both actions" % invalid)
 	_expect(not main.load_game_slot(1)["ok"], "empty slot cannot load")
 
 	var economy: Node = main._economy
@@ -58,6 +70,8 @@ func _run_checks() -> void:
 		return
 	var slot_1_path: String = main._save_slot_path(1)
 	var original_slot := FileAccess.get_file_as_string(slot_1_path)
+	for slot in [4, 5]:
+		_expect(main.save_game_slot(slot).ok, "write permanent slot %d" % slot)
 
 	economy.set_town_name("第二小镇")
 	economy.refund({"wood": 123})
@@ -66,7 +80,9 @@ func _run_checks() -> void:
 	# 给待建加工厂运石的工人实际离开取货点后覆盖槽，保存整份运单。
 	var manager = main._worker_manager
 	var carrier_id := ""
+	# 拆除厨房会在原址留下石材，另一位工人可能在本次提货前将它送回广场。
 	var stone_before: int = economy.get_snapshot().stone
+	var loose_before := _loose_stone(saved_piles)
 	var got_cargo := SaveFixture.step_until(main, func():
 		for id in manager.get_worker_ids():
 			var job: Dictionary = manager.export_worker_logistics(id)
@@ -84,10 +100,14 @@ func _run_checks() -> void:
 	var cargo_record: Dictionary = manager.export_worker_logistics(carrier_id)
 	var carried := int(cargo_record.cargo.stone)
 	var square_at_save := int(economy.get_snapshot().stone)
-	_expect(square_at_save == stone_before - carried and economy.get_building_snapshot(mill_id).materials.get("stone", 0) == 0, "quarried stone debited once at pickup and still absent at destination")
+	var recovered := loose_before - _loose_stone(economy.export_state().ground_piles)
+	_expect(carried == 10 and square_at_save == stone_before + recovered - carried and economy.get_building_snapshot(mill_id).materials.get("stone", 0) == 0, "quarried stone debited once at pickup and still absent at destination")
 	main.handle_ui_action("save_slot", {"slot": 2})
 	slots = main.get_save_slots()
-	_expect(slots[0]["valid"] and slots[0]["town_name"] == "初次开拓" and slots[0]["modified_at"] > 0, "slot 1 lists saved town and date")
+	for index in [0, 3, 4]:
+		var saved := slots[index]
+		_expect(saved.valid and saved.town_name == "初次开拓" and saved.created_at > 0
+			and saved.modified_at >= saved.created_at, "slot %d lists town, creation and last save" % (index + 1))
 	_expect(slots[1]["valid"] and slots[1]["town_name"] == "覆盖小镇", "slot 2 can be overwritten via HUD action")
 	_expect(FileAccess.get_file_as_string(slot_1_path) == original_slot, "slot 1 bytes unchanged by slot 2 overwrite")
 
@@ -155,6 +175,7 @@ func _run_checks() -> void:
 	await _settle_hud()
 	economy = main._economy
 	var legacy_town: Dictionary = economy.get_town_snapshot()
+	_expect(not main.get_town_automation_state().auto_gather_enabled, "legacy switch remains off while delivering saved cargo")
 	_expect(legacy_town["town_level"] == 1 and legacy_town["town_exp"] == 0, "legacy growth defaults to level 1 and zero XP")
 	_expect(not economy.claim_first_build_exp(0)["claimed"], "legacy completed type is already claimed")
 	_expect(_finish_construction(main, mill_id), "legacy sawmill can finish material delivery and construction")
@@ -185,6 +206,14 @@ func _run_checks() -> void:
 	await _settle_hud()
 	_expect(main.save_path == _path and main.get_building_count() == 1, "restart resets only the active world")
 	_expect(main.get_save_slots()[0]["town_name"] == "初次开拓" and main.get_save_slots()[1]["town_name"] == "覆盖小镇", "restart retains manual slots")
+	if not _expect(main.load_game_slot(5).ok, "highest permanent slot loads after restart"):
+		_finish()
+		return
+	await scene_changed
+	main = current_scene
+	await _settle_hud()
+	_expect(main._economy.get_town_snapshot() == saved_town and main._economy.get_snapshot().wood == saved_wood,
+		"slot 5 restores original town and ledger")
 	_finish()
 
 
@@ -270,7 +299,7 @@ func _finish_construction(main: Node, placement_id: int) -> bool:
 		main.deliver_construction_material(placement_id, cargo)
 		needed = main.get_construction_status(placement_id).materials_needed
 	var sprite = main._placed_buildings[placement_id]
-	return main.advance_building_construction(placement_id, sprite.total_frames * sprite.frame_duration)
+	return main.advance_building_construction(placement_id, sprite.work_seconds)
 
 
 func _settle_hud() -> void:
@@ -292,7 +321,7 @@ func _finish() -> void:
 		current_scene.free()
 	if _failures == 0:
 		var paths := [_path]
-		for slot in range(1, 4):
+		for slot in range(1, 6):
 			paths.append("%s.slot-%d.json" % [_path.get_basename(), slot])
 		for path in paths:
 			for suffix in ["", ".tmp", ".commit"]:

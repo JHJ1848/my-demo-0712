@@ -1,4 +1,6 @@
-# Entity selection SFX
+# Original entity selection SFX (through 0c64351)
+
+The replacement clips are documented in [Town Foley](../../town-foley.md).
 
 - Runtime file: `entity-select.ogg`
 - Source package/file: Kenney UI Audio 1.0, `Audio/click1.ogg`

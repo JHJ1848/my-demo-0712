@@ -17,13 +17,19 @@ func _run() -> void:
 	root.add_child(economy)
 	var snapshot: Dictionary = economy.get_snapshot()
 	_expect(snapshot.has("gold") and snapshot["gold"] == 0, "经济快照含真实金币初值 0")
-	_expect(economy.place_starter_building(99, 12)["ok"] and economy.get_housing_capacity() == 8, "任务广场目录投影 8 个住宿位")
-	var expected_order := ["gold", "food", "water", "residents", "wood", "coal", "crop", "iron_ore", "copper_ore", "iron_ingot", "copper_ingot"]
-	_expect(HudControllerClass.RESOURCE_BAR_ORDER == expected_order, "HUD 资源卡顺序固定为四种核心资源后接七种次级资源")
-	_expect(HudControllerClass.CORE_RESOURCE_ORDER == ["gold", "food", "water", "residents"], "核心资源为金币、食物、水、居民")
+	_expect(economy.place_starter_building(99, 12)["ok"] and economy.get_housing_capacity() == 10, "任务广场目录投影 10 个住宿位")
+	var expected_order := ["residents", "food", "water", "gold", "wood", "stone", "plank", "coal", "crop", "iron_ore", "copper_ore", "iron_ingot", "copper_ingot", "meat", "wool", "leather", "crafts"]
+	_expect(HudControllerClass.RESOURCE_BAR_ORDER == expected_order, "四种新货物接在原有库存之后")
+	_expect(HudControllerClass.CORE_RESOURCE_ORDER == ["residents", "food", "water", "gold"], "核心资源为居民、食物、水、金币")
 	var expected_icons := {
 		"gold": "resource-icon-gold.png",
 		"wood": "resource-icon-wood.png",
+		"stone": "resource-icon-stone.png",
+		"plank": "resource-icon-plank.png",
+		"meat": "resource-icon-meat.png",
+		"wool": "resource-icon-wool.png",
+		"leather": "resource-icon-leather.png",
+		"crafts": "resource-icon-crafts.png",
 		"coal": "resource-icon-coal.png",
 		"crop": "resource-icon-crop.png",
 		"food": "resource-icon-food.png",

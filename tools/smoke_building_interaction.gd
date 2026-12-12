@@ -34,7 +34,7 @@ func _run() -> void:
 	await process_frame
 	var starter := _place(main, 0, Vector2i(-15, -12))
 	_deliver_materials(main, starter)
-	if not _expect(main.advance_building_construction(starter, 4.0), "delivered wood completes the first residence and unlocks the sawmill"):
+	if not _expect(main.advance_building_construction(starter, 24.0), "delivered wood completes the first residence and unlocks the sawmill"):
 		quit(1)
 		return
 	var mill := _place(main, 13, MILL_ORIGIN)
@@ -45,11 +45,11 @@ func _run() -> void:
 
 	_check_frames(main, mill)
 	_deliver_materials(main, mill)
-	if not _expect(main.advance_building_construction(mill, 4.0), "normal construction completes"):
+	if not _expect(main.advance_building_construction(mill, 36.0), "normal construction completes"):
 		quit(1)
 		return
 	_deliver_materials(main, house)
-	main.advance_building_construction(house, 2.0)
+	main.advance_building_construction(house, 12.0)
 	_expect(main.get_worksite_status_plate(house) == null, "incomplete site has no production plate")
 	_expect(await _check_staffing(main, mill), "production remains paused for the save")
 	main.free()
@@ -57,9 +57,9 @@ func _run() -> void:
 	main = _load_world()
 	await _settle()
 	var restored := main._placed_buildings[house] as AnimSprite
-	_expect(restored.progress == 0.5 and restored.frame == 0, "reload restores half-built progress and the residence art frame")
+	_expect(restored.progress == 0.5 and restored.frame == 14, "reload restores half-built progress and the residence art frame")
 	_check_frame_anchor(main, house, restored, restored.texture.get_image(), restored.frame, 0.0)
-	_expect(not main.advance_building_construction(house, 0.5) and restored.progress == 0.625, "restored construction continues from saved progress")
+	_expect(not main.advance_building_construction(house, 3.0) and restored.progress == 0.625 and restored.frame == 16, "restored construction continues from saved progress")
 	var plate = main.get_worksite_status_plate(mill)
 	_expect(not plate._needs_workers and not main._worker_manager._worksites.has(mill), "reload keeps paused production out of recruitment")
 
@@ -129,11 +129,16 @@ func _check_frame_anchor(main: Node, id: int, sprite: Sprite2D, image: Image, in
 	var placement: Dictionary = main.grid.get_placement(id)
 	var anchor: Vector2 = main.grid.footprint_anchor(placement["origin"], placement["size"])
 	var sprite_top := sprite.get_rect().position.y
-	var bottom := sprite.to_global(Vector2(0.0, sprite_top + alpha.end.y))
+	# 试点沿用成品投影。住宅按底座中心对齐，加工厂按成品可见底边对齐。
+	var pivot_y := 266.0
+	if placement.metadata.definition_index == 0:
+		pivot_y = 202.16
+		anchor = main._building_center_anchor(placement.origin, placement.size)
+	var pivot := sprite.to_global(Vector2(0.0, sprite_top + pivot_y))
 	var top := sprite.to_global(Vector2(0.0, sprite_top + alpha.position.y))
 	var glow := sprite.get_node("MapItemHoverGlow") as Sprite2D
 	var progress := sprite.get_node("FloatingProgressBar") as Control
-	_expect(sprite.frame == index and bottom.is_equal_approx(anchor + Vector2(0.0, adjustment * sprite.scale.y))
+	_expect(sprite.frame == index and pivot.is_equal_approx(anchor) and main.anim_y_offset == adjustment
 		and glow.frame == index and glow.offset == sprite.offset
 		and is_equal_approx(progress.global_position.y + 12.0, top.y - AnimSprite.STATUS_TOP_GAP),
 		"frame %d: footprint, glow and progress bar align (adjustment %.0f)" % [index, adjustment])

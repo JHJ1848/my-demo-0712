@@ -2,284 +2,365 @@ extends Control
 class_name MinimapControl
 
 const TownUiTheme = preload("res://src/ui/ui_theme.gd")
+const TownMapArt = preload("res://src/ui/town_map_art.gd")
+const PanelAssets = preload("res://src/ui/panel_assets.gd")
+const Road = preload("res://src/world/road_network.gd")
 
-signal zoom_requested
+signal expand_requested
+signal close_requested
 signal world_position_requested(world_position: Vector2)
 
-## 矿镇小地图组件：采用等距菱形投影渲染、事件驱动增量缓存与零帧耗防抖设计。
+class MinimapProjection:
+	var center: Vector2
+	var rx: float
+	var ry: float
+	var worldCenter: Vector2
+	var halfWorldWidth: float
+	var halfWorldHeight: float
+	var cameraOffset := Vector2.ZERO
+	var zoom: float
 
-@export var visible_world_size: Vector2 = Vector2(1600.0, 1000.0)
-
-var _world_rect: Rect2 = Rect2(0.0, 0.0, 9600.0, 9600.0)
-var _camera_world_position: Vector2 = _world_rect.get_center()
+var _world_rect := Rect2(0, 0, 9600, 9600)
+var _camera_world_position := _world_rect.get_center()
 var _camera_zoom := Vector2.ONE
-var _viewport_base_size: Vector2 = Vector2(1280.0, 720.0)
-
-var _registry = null
+var _viewport_base_size := Vector2(1280, 720)
+var _registry
 var _scenario_id := ""
-var _cell_size := 16.0
-
-# 增量元素缓存字典，避免每帧深拷贝遍历 registry
-var _cached_elements: Dictionary = {}
-
-# 交互状态
+var _cached_elements := {}
+var _zoom_level := 1.0
+var _smallZoom := 1.0
+var _expanded := false
 var _is_dragging := false
-var _zoom_level: float = 1.0 # 1.0x 或 2.0x 局部缩放倍率
-
-# 顶部工具栏控件
-var _top_bar: HBoxContainer
-var _title_label: Label
+var _dragStart := Vector2.ZERO
+var _dragCenter := Vector2.ZERO
+var _panCenter := Vector2.ZERO
+var _panning := false
+var _mapClip := Control.new()
+var _mapContent := Node2D.new()
+var _art := TownMapArt.new()
+var _frame := Node2D.new()
+var _frameDraws := 0
+var _top_bar := HBoxContainer.new()
+var _legend := HBoxContainer.new()
 var _zoom_toggle_button: Button
-var _recenter_button: Button
+var _expandButton: Button
+var _zoomOut: Button
+var _zoomIn: Button
+var _title := Label.new()
+var _hint := Label.new()
+var map_buttons: Array[Button] = []
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(210.0, 158.0)
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	custom_minimum_size = Vector2(210, 158)
+	mouse_force_pass_scroll_events = false
 	clip_contents = true
+	# 内部子节点与旧 F10 布局隔离，所有投影内容共用同一硬裁剪区。
+	_mapClip.name = "MapClip"
+	_mapClip.draw.connect(func(): _mapClip.draw_rect(Rect2(Vector2.ZERO, _mapClip.size), Color("102b30")))
+	_mapClip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mapClip.clip_contents = true
+	_mapClip.show_behind_parent = true
+	add_child(_mapClip, false, Node.INTERNAL_MODE_FRONT)
+	_mapClip.add_child(_mapContent)
+	_mapContent.add_child(_art)
+	_mapClip.add_child(_frame)
+	_frame.draw.connect(_draw_camera_frame)
 	_setup_top_bar()
+	resized.connect(_layoutMapClip)
+	_layoutMapClip()
+
+
+func _layoutMapClip() -> void:
+	var area := _map_rect()
+	if not area.has_area():
+		return
+	_mapClip.position = area.position
+	_mapClip.size = area.size
+	var p := _mapProjection(area)
+	_art.layout(_world_rect, Vector2(p.rx / p.halfWorldWidth, p.ry / p.halfWorldHeight) * p.zoom, _expanded, p.zoom)
+	_updateOffset()
 	queue_redraw()
+
+
+func _updateOffset() -> void:
+	# 相机平移只更新裁剪层内的整体变换。1× 地图连变换都不需要更新。
+	var p := _mapProjection(_map_rect())
+	_mapContent.position = _mapClip.size * 0.5 - p.cameraOffset * p.zoom
+	_frame.queue_redraw()
+
+
+func get_map_stats() -> Dictionary:
+	var counts := _art.stats.duplicate()
+	counts["camera_redraws"] = _frameDraws
+	for key in ["roads", "resources", "buildings", "workers"]:
+		counts[key] = _art.groups[_art.get(key)].size()
+	return counts
 
 
 func configure(world_rect: Rect2) -> void:
-	if world_rect.size.x <= 0.0 or world_rect.size.y <= 0.0:
+	if not world_rect.has_area():
 		return
 	_world_rect = world_rect
 	_camera_world_position = _clamp_to_world(_camera_world_position)
-	_rebuild_cache()
-	queue_redraw()
+	if is_node_ready():
+		_layoutMapClip()
+
+
+func bind_world(world: Node2D) -> void:
+	# HUD 的 _ready 比主场景早，必须在世界生成或读档后重新取得实际范围。
+	configure(world.get_node("BuildGrid").get_world_bounds())
+	_art.bind_world(world, _cached_elements)
 
 
 func set_viewport_world_base_size(viewport_size: Vector2) -> void:
 	if not viewport_size.is_equal_approx(_viewport_base_size):
 		_viewport_base_size = viewport_size
-		queue_redraw()
+		_frame.queue_redraw()
 
 
 func set_camera_world_position(world_position: Vector2) -> void:
 	var clamped := _clamp_to_world(world_position)
-	if clamped.distance_squared_to(_camera_world_position) > 4.0:
+	if not clamped.is_equal_approx(_camera_world_position):
 		_camera_world_position = clamped
-		queue_redraw()
+		if not _expanded and _zoom_level > 1.0:
+			_updateOffset()
+		else:
+			_frame.queue_redraw()
 
 
 func set_camera_zoom(z: Vector2) -> void:
 	if not z.is_equal_approx(_camera_zoom):
 		_camera_zoom = z
-		queue_redraw()
+		_frame.queue_redraw()
 
 
-func set_cell_size(size_val: float) -> void:
-	if not is_equal_approx(_cell_size, size_val):
-		_cell_size = size_val
-		queue_redraw()
-
-
-## 绑定世界元素注册表：断开旧监听，建立新增量事件驱动，消灭每帧全表深拷贝
 func set_registry(registry, scenario_id: String) -> void:
-	if _registry and is_instance_valid(_registry):
-		if _registry.has_signal("element_registered") and _registry.element_registered.is_connected(_on_registry_element_changed):
-			_registry.element_registered.disconnect(_on_registry_element_changed)
-		if _registry.has_signal("element_updated") and _registry.element_updated.is_connected(_on_registry_element_changed):
-			_registry.element_updated.disconnect(_on_registry_element_changed)
-		if _registry.has_signal("element_removed") and _registry.element_removed.is_connected(_on_registry_element_removed):
-			_registry.element_removed.disconnect(_on_registry_element_removed)
-		if _registry.has_signal("registry_reloaded") and _registry.registry_reloaded.is_connected(_rebuild_cache):
-			_registry.registry_reloaded.disconnect(_rebuild_cache)
-			
+	if _registry:
+		_registry.element_registered.disconnect(_cache_element)
+		_registry.element_updated.disconnect(_cache_element)
+		_registry.element_removed.disconnect(_removeElement)
+		_registry.registry_reloaded.disconnect(_rebuild_cache)
 	_registry = registry
 	_scenario_id = scenario_id
-	
 	if _registry:
-		if _registry.has_signal("element_registered"):
-			_registry.element_registered.connect(_on_registry_element_changed)
-		if _registry.has_signal("element_updated"):
-			_registry.element_updated.connect(_on_registry_element_changed)
-		if _registry.has_signal("element_removed"):
-			_registry.element_removed.connect(_on_registry_element_removed)
-		if _registry.has_signal("registry_reloaded"):
-			_registry.registry_reloaded.connect(_rebuild_cache)
-			
+		_registry.element_registered.connect(_cache_element)
+		_registry.element_updated.connect(_cache_element)
+		_registry.element_removed.connect(_removeElement)
+		_registry.registry_reloaded.connect(_rebuild_cache)
 	_rebuild_cache()
-	queue_redraw()
 
 
 func _rebuild_cache() -> void:
 	_cached_elements.clear()
-	if _registry == null:
-		return
-		
-	# 按种类拉取并存入轻量字典，优先使用只读接口消灭深拷贝
-	for kind in ["road", "decoration", "building", "role"]:
-		var elements: Array = []
-		if _registry.has_method("elements_by_kind_readonly"):
-			elements = _registry.elements_by_kind_readonly(kind, _scenario_id)
-		elif _registry.has_method("elements_by_kind"):
-			elements = _registry.elements_by_kind(kind, _scenario_id)
-		for elem in elements:
-			_cache_element(elem)
-
-
-func _on_registry_element_changed(element: Dictionary) -> void:
-	if str(element.get("scenario", "")) == _scenario_id:
-		_cache_element(element)
-		queue_redraw()
-
-
-func _on_registry_element_removed(element: Dictionary) -> void:
-	var id := str(element.get("id", ""))
-	if id != "" and _cached_elements.has(id):
-		_cached_elements.erase(id)
-		queue_redraw()
+	if _registry:
+		for kind in ["road", "decoration", "building", "role"]:
+			for element in _registry.elements_by_kind_readonly(kind, _scenario_id):
+				_cache_element(element)
+	_art.refresh()
 
 
 func _cache_element(element: Dictionary) -> void:
-	var id := str(element.get("id", ""))
-	if id == "":
+	if element.scenario != _scenario_id or not element.has("world_position"):
+		_removeElement(element)
 		return
-	if not element.has("world_position"):
-		_cached_elements.erase(id)
-		return
-	var raw_pos: Array = element["world_position"]
-	var kind := str(element.get("kind", ""))
-	var footprint: Array = element.get("footprint", [1, 1])
+	var kind: String = element.kind
 	var metadata: Dictionary = element.get("metadata", {})
-	var display_kind := str(metadata.get("display_kind", element.get("display_kind", "")))
-	var marked: bool = bool(metadata.get("gather_marked", false))
-	var def_idx: int = int(metadata.get("definition_index", element.get("definition_index", -1)))
-	var is_town_square: bool = bool(metadata.get("is_town_square", false)) or id.contains("town_square") or def_idx == 0
-	var is_constructing: bool = bool(metadata.get("is_constructing", metadata.get("under_construction", false)))
-	
-	_cached_elements[id] = {
-		"kind": kind,
-		"pos": Vector2(float(raw_pos[0]), float(raw_pos[1])),
-		"footprint": Vector2(float(footprint[0]), float(footprint[1])),
-		"display_kind": display_kind,
-		"marked": marked,
-		"is_town_square": is_town_square,
-		"is_constructing": is_constructing
-	}
+	var record := {"kind": kind, "pos": Vector2(element.world_position[0], element.world_position[1]),
+		"marked": metadata.get("gather_marked", false), "mirrored": metadata.get("mirrored", false),
+		"asset_id": element.get("asset_id", ""), "building": metadata.get("is_constructing", false)}
+	if _cached_elements.get(element.id) == record:
+		return
+	_cached_elements[element.id] = record
+	_refreshKind(kind)
+
+
+func _removeElement(element: Dictionary) -> void:
+	if _cached_elements.erase(element.id):
+		_refreshKind(element.kind)
+
+
+func _refreshKind(kind: String) -> void:
+	match kind:
+		"role": _art.workers.queue_redraw()
+		"building": _art.buildings.queue_redraw()
+		"road": _art.roads.queue_redraw()
+		"decoration": _art.resources.queue_redraw()
 
 
 func _setup_top_bar() -> void:
-	_top_bar = HBoxContainer.new()
 	_top_bar.name = "MinimapTopBar"
 	_top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_top_bar.offset_left = 6.0
-	_top_bar.offset_top = 4.0
-	_top_bar.offset_right = -6.0
-	_top_bar.offset_bottom = 28.0
-	_top_bar.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_top_bar.offset_left = 6
+	_top_bar.offset_top = 2
+	_top_bar.offset_right = -6
+	_top_bar.offset_bottom = 28
 	_top_bar.add_theme_constant_override("separation", 6)
-	add_child(_top_bar)
-	
-	_title_label = Label.new()
-	_title_label.text = "矿镇全图"
-	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	TownUiTheme.apply_label(_title_label, TownUiTheme.FONT_SMALL, TownUiTheme.TEXT_TITLE)
-	_top_bar.add_child(_title_label)
-	
-	_zoom_toggle_button = Button.new()
-	_zoom_toggle_button.name = "ZoomToggle"
-	_zoom_toggle_button.text = "1x"
-	_zoom_toggle_button.custom_minimum_size = Vector2(28.0, 22.0)
-	TownUiTheme.apply_text_style(_zoom_toggle_button, TownUiTheme.FONT_SMALL, TownUiTheme.TEXT_ACCENT)
-	_zoom_toggle_button.add_theme_stylebox_override("normal", _button_style(Color("283647F0"), Color("4E6985")))
-	_zoom_toggle_button.add_theme_stylebox_override("hover", _button_style(Color("334A63F5"), TownUiTheme.ACCENT_AMBER))
-	_zoom_toggle_button.add_theme_stylebox_override("pressed", _button_style(Color("18212BF5"), TownUiTheme.BORDER_BRASS))
-	_zoom_toggle_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_zoom_toggle_button.pressed.connect(_on_zoom_toggle_pressed)
-	_top_bar.add_child(_zoom_toggle_button)
-	
-	_recenter_button = Button.new()
-	_recenter_button.name = "RecenterButton"
-	_recenter_button.text = "回城"
-	_recenter_button.custom_minimum_size = Vector2(36.0, 22.0)
-	TownUiTheme.apply_text_style(_recenter_button, TownUiTheme.FONT_SMALL, TownUiTheme.TEXT_PRIMARY)
-	_recenter_button.add_theme_stylebox_override("normal", _button_style(Color("283647F0"), Color("4E6985")))
-	_recenter_button.add_theme_stylebox_override("hover", _button_style(Color("334A63F5"), TownUiTheme.ACCENT_AMBER))
-	_recenter_button.add_theme_stylebox_override("pressed", _button_style(Color("18212BF5"), TownUiTheme.BORDER_BRASS))
-	_recenter_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_recenter_button.pressed.connect(_on_recenter_pressed)
-	_top_bar.add_child(_recenter_button)
+	add_child(_top_bar, false, Node.INTERNAL_MODE_BACK)
+	_title.text = "矿镇地图"
+	TownUiTheme.apply_label(_title, 16, TownUiTheme.TEXT_TITLE)
+	_top_bar.add_child(_title)
+	_hint.name = "HomeHint"
+	_hint.text = "H 回城"
+	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	TownUiTheme.apply_label(_hint, 13, TownUiTheme.TEXT_PRIMARY)
+	_top_bar.add_child(_hint)
+	_zoom_toggle_button = _button("ZoomToggle", "1×", "wood", _on_zoom_toggle_pressed, 38)
+	_expandButton = _button("ExpandMap", "全屏", "teal", expand_requested.emit, 52)
+	_zoomOut = _button("ZoomOut", "−", "wood", _stepZoom.bind(0.5), 46)
+	_zoomIn = _button("ZoomIn", "+", "wood", _stepZoom.bind(2.0), 46)
+	_button("Locate", "当前视野", "teal", _locate, 106)
+	_button("Close", "关闭", "red", close_requested.emit, 96)
+	_legend.name = "Legend"
+	_legend.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_legend.offset_top = -41
+	_legend.alignment = BoxContainer.ALIGNMENT_CENTER
+	_legend.add_theme_constant_override("separation", 10)
+	add_child(_legend, false, Node.INTERNAL_MODE_BACK)
+	_legendItem("建筑", PanelAssets.buildingThumbnail(0, true))
+	_legendItem("施工", PanelAssets.texture("ui.build-tray.category.base.map"))
+	_legendItem("道路", Road.TEXTURE_SINGLE)
+	_legendItem("水系", PanelAssets.resourceIcon("water"))
+	_legendItem("资源", PanelAssets.resourceIcon("wood"))
+	_legendItem("男工", PanelAssets.texture("ui.worker-portrait.0.map"))
+	_legendItem("女工", PanelAssets.texture("ui.worker-portrait.1.map"))
+	_legendItem("采集", TownMapArt.Mark.SELECTED_TEXTURE)
+	_legendItem("视野", null)
+	set_expanded(false)
+
+
+func _button(key: String, caption: String, material: String, action: Callable, width: float) -> Button:
+	var button := Button.new()
+	button.name = key
+	button.text = caption
+	button.focus_mode = Control.FOCUS_NONE
+	var compact := key in ["ZoomToggle", "ExpandMap"]
+	button.custom_minimum_size = Vector2(width, 26 if compact else 40)
+	TownUiTheme.apply_button_theme(button, material)
+	button.add_theme_font_size_override("font_size", 14 if compact else 19)
+	if compact:
+		for state in ["normal", "hover", "pressed", "disabled"]:
+			button.get_theme_stylebox(state).set_content_margin_all(1)
+	button.pressed.connect(action)
+	_top_bar.add_child(button)
+	map_buttons.append(button)
+	return button
+
+
+func _legendItem(caption: String, texture: Texture2D) -> void:
+	var icon := TextureRect.new()
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	icon.custom_minimum_size = Vector2(32, 32)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture = texture
+	if caption == "视野":
+		icon.draw.connect(func(): icon.draw_rect(Rect2(1, 8, 30, 20), Color("ffe06a"), false, 2))
+	elif caption == "施工":
+		icon.draw.connect(func(): icon.draw_line(Vector2(1, 35), Vector2(31, 35), Color("ffb64f"), 3))
+	_legend.add_child(icon)
+	var label := Label.new()
+	label.text = caption
+	TownUiTheme.apply_label(label, 18, TownUiTheme.TEXT_PRIMARY)
+	_legend.add_child(label)
+
+
+func set_expanded(active: bool) -> void:
+	if active:
+		_smallZoom = _zoom_level
+	_expanded = active
+	_is_dragging = false
+	_panCenter = _world_rect.get_center()
+	_title.text = "矿镇全图" if active else "矿镇地图"
+	_hint.text = "滚轮缩放   拖动平移   点击定位   Esc 返回" if active else "H 回城"
+	_title.add_theme_font_size_override("font_size", 26 if active else 16)
+	_hint.add_theme_font_size_override("font_size", 17 if active else 13)
+	_top_bar.offset_bottom = 44 if active else 28
+	_top_bar.add_theme_constant_override("separation", 12 if active else 6)
+	_legend.visible = active
+	for button in map_buttons:
+		button.visible = active if button != _expandButton and button != _zoom_toggle_button else not active
+	set_process_input(active)
+	_setZoom(1.0 if active else _smallZoom)
+
+
+func _input(event: InputEvent) -> void:
+	if not _expanded or not event is InputEventKey:
+		return
+	get_viewport().set_input_as_handled()
+	if event.is_action_pressed("ui_cancel"):
+		close_requested.emit()
 
 
 func _on_zoom_toggle_pressed() -> void:
-	if is_equal_approx(_zoom_level, 1.0):
-		_zoom_level = 2.0
-		_zoom_toggle_button.text = "2x"
-	else:
-		_zoom_level = 1.0
-		_zoom_toggle_button.text = "1x"
-	queue_redraw()
+	_setZoom(2.0 if _zoom_level == 1.0 else 1.0)
 
 
-func _on_recenter_pressed() -> void:
-	# 查找主广场坐标或使用世界中心
-	var target_pos := _world_rect.get_center()
-	for item in _cached_elements.values():
-		if bool(item.get("is_town_square", false)):
-			target_pos = item.get("pos", target_pos)
-			break
-	world_position_requested.emit(target_pos)
-	zoom_requested.emit()
+func _locate() -> void:
+	_panCenter = _camera_world_position
+	_setZoom(maxf(2.0, _zoom_level))
+
+
+func _stepZoom(factor: float) -> void:
+	_setZoom(_zoom_level * factor)
+
+
+func _setZoom(level: float) -> void:
+	_zoom_level = clampf(level, 1.0, 8.0 if _expanded else 2.0)
+	_zoom_toggle_button.text = "%d×" % int(_zoom_level)
+	if _expanded:
+		_title.text = "矿镇全图  %d×" % int(_zoom_level)
+		_zoomOut.disabled = _zoom_level == 1.0
+		_zoomIn.disabled = _zoom_level == 8.0
+	_layoutMapClip()
 
 
 func _gui_input(event: InputEvent) -> void:
-	var map_rect := _map_rect()
+	var area := _map_rect()
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			if event.pressed and map_rect.has_point(event.position):
+			if event.pressed and area.has_point(event.position):
 				_is_dragging = true
-				_dispatch_mouse_world_position(event.position)
-				accept_event()
+				_panning = false
+				_dragStart = event.position
+				_dragCenter = _panCenter
+				if not _expanded:
+					world_position_requested.emit(_mouseWorld(event.position))
 			elif not event.pressed and _is_dragging:
 				_is_dragging = false
-				accept_event()
-		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			if map_rect.has_point(event.position):
-				_zoom_level = 2.0
-				_zoom_toggle_button.text = "2x"
-				queue_redraw()
-				accept_event()
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			if map_rect.has_point(event.position):
-				_zoom_level = 1.0
-				_zoom_toggle_button.text = "1x"
-				queue_redraw()
-				accept_event()
-				
+				if _expanded and not _panning and area.has_point(event.position) and not event.canceled:
+					world_position_requested.emit(_mouseWorld(event.position))
+		elif event.pressed and area.has_point(event.position) and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			var factor := 2.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 0.5
+			var level := clampf(_zoom_level * factor, 1.0, 8.0 if _expanded else 2.0)
+			if _expanded:
+				# 保持光标下的世界点稳定，避免靠近菱形边缘时二次反算被夹紧。
+				var anchor := _mouseWorld(event.position)
+				_panCenter = _limitCenter(anchor + (_panCenter - anchor) * (_zoom_level / level))
+			if level != _zoom_level:
+				_setZoom(level)
+		accept_event()
 	elif event is InputEventMouseMotion and _is_dragging:
-		_dispatch_mouse_world_position(event.position)
+		if not _expanded:
+			world_position_requested.emit(_mouseWorld(event.position))
+		elif _dragStart.distance_to(event.position) > 4.0 or _panning:
+			_panning = true
+			_panCenter = _limitCenter(_dragCenter - (event.position - _dragStart) / _art.scale)
+			_updateOffset()
 		accept_event()
 
 
-func _dispatch_mouse_world_position(screen_pos: Vector2) -> void:
-	var map_rect := _map_rect()
-	var center := map_rect.get_center()
-	var rx: float = (map_rect.size.x - 10.0) * 0.5
-	var ry: float = rx * 0.577350269 # tan(30°)
-	if ry * 2.0 > map_rect.size.y - 6.0:
-		ry = (map_rect.size.y - 6.0) * 0.5
-		rx = ry / 0.577350269
-		
-	var local_pos := screen_pos - center
-	var world_center := _world_rect.get_center()
-	var half_world_w := maxf(_world_rect.size.x * 0.5, 1.0)
-	var half_world_h := maxf(_world_rect.size.y * 0.5, 1.0)
+func _limitCenter(point: Vector2) -> Vector2:
+	var rel := (point - _world_rect.get_center()) / (_world_rect.size * 0.5)
+	return _world_rect.get_center() + (point - _world_rect.get_center()) / maxf(1.0, absf(rel.x) + absf(rel.y))
 
-	var cam_iso := Vector2.ZERO
-	if _zoom_level > 1.0:
-		var cam_rel_x := (_camera_world_position.x - world_center.x) / half_world_w
-		var cam_rel_y := (_camera_world_position.y - world_center.y) / half_world_h
-		cam_iso = Vector2(cam_rel_x * rx, cam_rel_y * ry)
 
-	var iso_pos := local_pos
-	if _zoom_level > 1.0:
-		iso_pos = local_pos / _zoom_level + cam_iso
+func _mouseWorld(screen_pos: Vector2) -> Vector2:
+	var projection := _mapProjection(_map_rect())
+	var iso_pos := (screen_pos - projection.center) / projection.zoom + projection.cameraOffset
 
-	var rel_x := iso_pos.x / maxf(rx, 1.0)
-	var rel_y := iso_pos.y / maxf(ry, 1.0)
+	var rel_x := iso_pos.x / maxf(projection.rx, 1.0)
+	var rel_y := iso_pos.y / maxf(projection.ry, 1.0)
 
 	# 曼哈顿范数约束在菱形草地内部
 	var l1 := absf(rel_x) + absf(rel_y)
@@ -288,178 +369,67 @@ func _dispatch_mouse_world_position(screen_pos: Vector2) -> void:
 		rel_y /= l1
 
 	var world_pos := Vector2(
-		world_center.x + rel_x * half_world_w,
-		world_center.y + rel_y * half_world_h
+		projection.worldCenter.x + rel_x * projection.halfWorldWidth,
+		projection.worldCenter.y + rel_y * projection.halfWorldHeight
 	)
-	world_position_requested.emit(world_pos)
+	return world_pos
 
 
 func _draw() -> void:
-	var map_rect := _map_rect()
-	if map_rect.size.x <= 0.0 or map_rect.size.y <= 0.0:
+	var area := _map_rect()
+	if not area.has_area():
 		return
-		
-	# 1. 暗色地衬底板
-	draw_rect(map_rect, Color("#13171D"), true)
-	
-	# 2. 计算等距菱形参数
-	var center := map_rect.get_center()
-	var rx: float = (map_rect.size.x - 10.0) * 0.5
-	var ry: float = rx * 0.577350269
-	if ry * 2.0 > map_rect.size.y - 6.0:
-		ry = (map_rect.size.y - 6.0) * 0.5
-		rx = ry / 0.577350269
-		
-	var cam_iso := Vector2.ZERO
-	if _zoom_level > 1.0:
-		var world_center := _world_rect.get_center()
-		var half_world_w := maxf(_world_rect.size.x * 0.5, 1.0)
-		var half_world_h := maxf(_world_rect.size.y * 0.5, 1.0)
-		var cam_rel_x := (_camera_world_position.x - world_center.x) / half_world_w
-		var cam_rel_y := (_camera_world_position.y - world_center.y) / half_world_h
-		cam_iso = Vector2(cam_rel_x * rx, cam_rel_y * ry)
-		
-	# 3. 绘制等距菱形草地多边形
-	var p_top := _iso_to_screen(Vector2(0, -ry), center, cam_iso)
-	var p_right := _iso_to_screen(Vector2(rx, 0), center, cam_iso)
-	var p_bottom := _iso_to_screen(Vector2(0, ry), center, cam_iso)
-	var p_left := _iso_to_screen(Vector2(-rx, 0), center, cam_iso)
-	var diamond_poly := PackedVector2Array([p_top, p_right, p_bottom, p_left])
-	
-	draw_colored_polygon(diamond_poly, Color("#263b19"))
-	draw_polyline(PackedVector2Array([p_top, p_right, p_bottom, p_left, p_top]), Color("#6e4d25"), 1.2)
-	
-	# 中心弱十字参考线
-	var c_screen := _iso_to_screen(Vector2.ZERO, center, cam_iso)
-	draw_line(c_screen - Vector2(10.0, 0.0), c_screen + Vector2(10.0, 0.0), Color("#47321b66"), 1.0)
-	draw_line(c_screen - Vector2(0.0, 6.0), c_screen + Vector2(0.0, 6.0), Color("#47321b66"), 1.0)
-	
-	# 4. 语义图元分层绘制（零注册表深拷贝）
-	_draw_cached_elements(map_rect, center, rx, ry, cam_iso)
-	
-	# 5. 真实视口相机线框绘制
-	_draw_camera_frame(map_rect, center, rx, ry, cam_iso)
-	
-	# 视窗冷铸铁与暗黄铜双层内边框
-	draw_rect(map_rect, TownUiTheme.BORDER_IRON, false, 1.5)
-	if map_rect.size.x > 6.0 and map_rect.size.y > 6.0:
-		draw_rect(map_rect.grow(-2.0), TownUiTheme.BORDER_BRASS, false, 1.0)
+	draw_rect(area, TownUiTheme.BORDER_BRASS, false, 2.0)
+	draw_rect(area.grow(-2), Color("5b897d"), false, 1.0)
 
 
-func _draw_cached_elements(map_rect: Rect2, center: Vector2, rx: float, ry: float, cam_iso: Vector2) -> void:
-	# 分层优先级：道路 -> 自然装饰 -> 建筑(含在建与主广场) -> 标记红点 -> 工人角色
-	var roads: Array[Dictionary] = []
-	var decorations: Array[Dictionary] = []
-	var buildings: Array[Dictionary] = []
-	var marked_points: Array[Dictionary] = []
-	var roles: Array[Dictionary] = []
-	
-	for elem in _cached_elements.values():
-		var kind: String = elem["kind"]
-		if elem.get("marked", false):
-			marked_points.append(elem)
-		if kind == "road":
-			roads.append(elem)
-		elif kind == "decoration":
-			decorations.append(elem)
-		elif kind == "building":
-			buildings.append(elem)
-		elif kind == "role":
-			roles.append(elem)
-			
-	# 1) 道路网：暖黄土色小方块
-	for item in roads:
-		var pt := _world_to_minimap_point(item["pos"], center, rx, ry, cam_iso)
-		if map_rect.has_point(pt):
-			draw_rect(Rect2(pt - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), Color("#dfb968"), true)
-			
-	# 2) 自然装饰物与资源点：按语义细分
-	for item in decorations:
-		var pt := _world_to_minimap_point(item["pos"], center, rx, ry, cam_iso)
-		if not map_rect.has_point(pt):
-			continue
-		var dkind: String = item["display_kind"].to_lower()
-		if dkind.contains("tree") or dkind.contains("wood") or dkind.contains("forest"):
-			draw_circle(pt, 2.0, Color("#4ca64c")) # 翠绿树木
-		elif dkind.contains("stone") or dkind.contains("rock") or dkind.contains("coal") or dkind.contains("iron"):
-			draw_rect(Rect2(pt - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), Color("#9db0be"), true) # 青灰矿石
-		else:
-			draw_circle(pt, 1.5, Color("#8bc34a")) # 浅绿草丛
-			
-	# 3) 建筑：普通建筑暖砖红带亮边，在建工地琥珀橙半透，主广场醒目金菱形
-	for item in buildings:
-		var pt := _world_to_minimap_point(item["pos"], center, rx, ry, cam_iso)
-		if not map_rect.has_point(pt):
-			continue
-		if item.get("is_town_square", false):
-			var sq_size := 7.0
-			var pts := PackedVector2Array([
-				pt + Vector2(0, -sq_size * 0.6),
-				pt + Vector2(sq_size, 0),
-				pt + Vector2(0, sq_size * 0.6),
-				pt + Vector2(-sq_size, 0),
-			])
-			draw_colored_polygon(pts, Color("#ffd700"))
-			draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color("#fff0a8"), 1.2)
-		elif item.get("is_constructing", false):
-			var fp: Vector2 = item["footprint"]
-			var b_size := Vector2(maxf(fp.x * 2.0, 4.0), maxf(fp.y * 1.5, 3.0)) * _zoom_level
-			var b_rect := Rect2(pt - b_size * 0.5, b_size)
-			draw_rect(b_rect, Color("#d28b3a80"), true)
-			draw_rect(b_rect, Color("#ffbf66"), false, 1.0)
-		else:
-			var fp: Vector2 = item["footprint"]
-			var b_size := Vector2(maxf(fp.x * 2.2, 4.5), maxf(fp.y * 1.6, 3.5)) * _zoom_level
-			var b_rect := Rect2(pt - b_size * 0.5, b_size)
-			draw_rect(b_rect.grow(1.0), Color("#100d08cc"), true)
-			draw_rect(b_rect, Color("#e25b32"), true)
-			draw_rect(b_rect, Color("#fff0a8"), false, 1.0)
-			
-	# 4) 采集标记点高亮：醒目亮红带金边圆点，呼应世界红色采集箭头
-	for item in marked_points:
-		var pt := _world_to_minimap_point(item["pos"], center, rx, ry, cam_iso)
-		if map_rect.has_point(pt):
-			draw_circle(pt, 3.5, Color("#ffd700"))
-			draw_circle(pt, 2.5, Color("#ff3333"))
-			
-	# 5) 角色工人：象牙白金黄小圆点带深色外圈，最上层
-	for item in roles:
-		var pt := _world_to_minimap_point(item["pos"], center, rx, ry, cam_iso)
-		if map_rect.has_point(pt):
-			draw_circle(pt, 3.0, Color("#17130e"))
-			draw_circle(pt, 2.0, Color("#ffe06a"))
+func _cameraFrameRect() -> Rect2:
+	var projection := _mapProjection(_map_rect())
+	var half := _viewport_base_size / _camera_zoom * 0.5
+	var start := _world_to_minimap_point(_camera_world_position - half, projection)
+	var end := _world_to_minimap_point(_camera_world_position + half, projection)
+	return Rect2(start - _mapClip.position, end - start)
 
 
-func _draw_camera_frame(map_rect: Rect2, center: Vector2, rx: float, ry: float, cam_iso: Vector2) -> void:
-	# 计算真实视口在世界空间中的有效跨度（世界空间正向矩形）
-	var visible_world := _viewport_base_size / _camera_zoom
-	var half_w := visible_world.x * 0.5
-	var half_h := visible_world.y * 0.5
-	
-	var tl := _camera_world_position - Vector2(half_w, half_h)
-	var br := _camera_world_position + Vector2(half_w, half_h)
-	var pt_tl := _world_to_minimap_point(tl, center, rx, ry, cam_iso)
-	var pt_br := _world_to_minimap_point(br, center, rx, ry, cam_iso)
-	
-	var frame_rect := Rect2(pt_tl, pt_br - pt_tl)
-	draw_rect(frame_rect, Color("#ffe17a30"), true)
-	draw_rect(frame_rect, Color("#ffe06a"), false, 1.5)
+func _draw_camera_frame() -> void:
+	_frameDraws += 1
+	var frame := _cameraFrameRect()
+	_frame.draw_rect(frame, Color("ffe17a1a"))
+	_frame.draw_rect(frame, Color("422a15"), false, 3.0)
+	_frame.draw_rect(frame, Color("ffe06a"), false, 1.7)
 
 
-func _world_to_minimap_point(world_pos: Vector2, center: Vector2, rx: float, ry: float, cam_iso: Vector2) -> Vector2:
-	var world_center := _world_rect.get_center()
-	var half_world_w := maxf(_world_rect.size.x * 0.5, 1.0)
-	var half_world_h := maxf(_world_rect.size.y * 0.5, 1.0)
-	var rel_x := (world_pos.x - world_center.x) / half_world_w
-	var rel_y := (world_pos.y - world_center.y) / half_world_h
-	var iso := Vector2(rel_x * rx, rel_y * ry)
-	return _iso_to_screen(iso, center, cam_iso)
+func _mapProjection(mapRect: Rect2) -> MinimapProjection:
+	# 绘制与点击反算共用同一套菱形尺寸、世界范围和相机偏移。
+	const DIAMOND_SLOPE := 0.577350269 # tan(30°)
+	var projection := MinimapProjection.new()
+	projection.center = mapRect.get_center()
+	projection.rx = (mapRect.size.x - 10.0) * 0.5
+	projection.ry = projection.rx * DIAMOND_SLOPE
+	if projection.ry * 2.0 > mapRect.size.y - 6.0:
+		projection.ry = (mapRect.size.y - 6.0) * 0.5
+		projection.rx = projection.ry / DIAMOND_SLOPE
+	projection.worldCenter = _world_rect.get_center()
+	projection.halfWorldWidth = maxf(_world_rect.size.x * 0.5, 1.0)
+	projection.halfWorldHeight = maxf(_world_rect.size.y * 0.5, 1.0)
+	projection.zoom = _zoom_level
+	if _expanded or projection.zoom > 1.0:
+		projection.cameraOffset = _worldToDiamond(_panCenter if _expanded else _camera_world_position, projection)
+	return projection
 
 
-func _iso_to_screen(iso: Vector2, center: Vector2, cam_iso: Vector2) -> Vector2:
-	if _zoom_level > 1.0:
-		return center + (iso - cam_iso) * _zoom_level
-	return center + iso
+func _worldToDiamond(worldPos: Vector2, projection: MinimapProjection) -> Vector2:
+	var relativeX := (worldPos.x - projection.worldCenter.x) / projection.halfWorldWidth
+	var relativeY := (worldPos.y - projection.worldCenter.y) / projection.halfWorldHeight
+	return Vector2(relativeX * projection.rx, relativeY * projection.ry)
+
+
+func _world_to_minimap_point(world_pos: Vector2, projection: MinimapProjection) -> Vector2:
+	return _iso_to_screen(_worldToDiamond(world_pos, projection), projection)
+
+
+func _iso_to_screen(iso: Vector2, projection: MinimapProjection) -> Vector2:
+	return projection.center + (iso - projection.cameraOffset) * projection.zoom
 
 
 func _clamp_to_world(world_position: Vector2) -> Vector2:
@@ -470,18 +440,6 @@ func _clamp_to_world(world_position: Vector2) -> Vector2:
 
 
 func _map_rect() -> Rect2:
-	# 顶部避让 32px 留给顶部标题栏与控制按钮，四周留 6px 间隙
-	return Rect2(Vector2(6.0, 32.0), size - Vector2(12.0, 38.0))
-
-
-func _button_style(fill: Color, border: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = border
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(3)
-	style.content_margin_left = 3
-	style.content_margin_right = 3
-	style.content_margin_top = 1
-	style.content_margin_bottom = 1
-	return style
+	if _expanded:
+		return Rect2(Vector2(6, 54), size - Vector2(12, 100))
+	return Rect2(Vector2(6, 32), size - Vector2(12, 38))

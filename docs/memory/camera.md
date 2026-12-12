@@ -1,5 +1,12 @@
 # Camera
 
+## 功能与场景索引
+
+<!-- project-memory:features:start -->
+- [实机验收](../rule/runtime-acceptance.md) - 前台窗口、正式入口、截图与错误日志
+- [场景边界](../rule/scenario-boundaries.md) - 主镇、矿区、港口、输入归属
+<!-- project-memory:features:end -->
+
 ## Owner
 
 `game-视角相机` owns `Camera2D` behavior only: following the active map, zoom limits,
@@ -34,9 +41,25 @@ placement rules or HUD controls.
   `world_to_cell()`, `cell_to_world_center()`, and `is_cell_in_bounds()` for placement and
   later UI code. Conversion uses the viewport center, camera `global_position`, and zoom
   directly, so it remains stable when a zoom or clamp is applied in the same frame.
-- `set_input_blocked()` / `is_input_blocked()` are the explicit handoff for modal GUI
-  ownership. Camera gestures are handled in `_unhandled_input`, and consumed events are
-  marked handled so GUI input does not leak into camera motion.
+- `set_input_blocked(true)` stops drag, zoom, WASD and residual motion. Middle drag,
+  wheel and Home start in `_unhandled_input`. Only an authorized left drag tracks
+  motion and release through `_input` so releasing over the HUD ends the gesture.
+
+## CAM-1212 · 空地拖图与相机选项（2026-12-12）
+
+- Main 在左键按下、清空选择前判定空地。排除已有选择、HUD、工人、建筑、装饰、道路、
+  铺路和放置后，才调用 `begin_empty_pan(event.position)`。空格加左键也走同一判定。
+  切换工具可调用 `cancel_empty_pan()`。累计位移达到 6 个物理像素才抓图，轻点保留原有处理。
+  平滑拖动只补齐指针位移，目标先限制到地图边界，反向拖动无需抵消越界距离。
+- 游戏选项中的相机组复用 `town-game-options.cfg`。平滑移动默认开启。平滑速度、鼠标移屏
+  和 WASD 灵敏度各为 25%–200%，步长 5%，默认 100%。关闭平滑时保留速度值并禁用该滑块。
+  `camera_revision` 独立刷新相机，调整这些值不会触发网格重绘或工人重新派工。
+- 小镇模拟暂停和 1、2、3 倍共用相机原始帧时间。设置菜单暂停场景树、失去窗口焦点、
+  F10 编辑、独占窗口及文本输入会中止相机移动。Home 保留地图中心定位。
+- Godot 4.7.1 RC1 隔离工程与独立用户目录下，`tools/smoke_camera_pan.gd` 通过 20 项，
+  `tools/smoke_game_options.gd` 通过 256 项。前者直接模拟 Main 授权，正式入口拾取和前台画面
+  另由主场景及主会话验收。引擎依据见本机 Godot_Docs 的 `classes/class_node.rst`、
+  `classes/class_viewport.rst`、`classes/class_transform2d.rst` 和 `classes/class_basebutton.rst`。
 
 ## Boundaries And Risks
 

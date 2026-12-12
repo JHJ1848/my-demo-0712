@@ -31,13 +31,13 @@ func _run() -> void:
 	var production_index := 1 # 农场，目录分类为“生产”。
 	var production_size: Vector2i = main.BUILDING_FOOTPRINTS[production_index]
 	var production_id := _place(main, production_origin, production_index)
-	var target := production_origin + Vector2i(production_size.x / 2, production_size.y)
+	var target := production_origin + Vector2i(production_size.x - 1, production_size.y / 2)
 	manager._run_task_scheduler()
 	_expect(production_id > 0 and manager._worksites.has(production_id), "only a production catalog building becomes a worksite")
 	var worker: Dictionary = manager.get_worker_snapshot("worker-1")
-	_expect(worker["target_cell"] == target, "assigned worker targets the middle of the farm entrance on the lower-left face")
+	_expect(worker["target_cell"] == target, "assigned worker targets the first cell inside the +X farm door")
 	var route: Array = worker["route"]
-	_expect(route.size() > 1 and route.front() == worker["cell"] and route.back() == target, "worker snapshot exposes its complete ordered grid route ending at the worksite")
+	_expect(route.size() > 1 and route.front() == worker["cell"] and route.slice(-2) == [target + Vector2i.RIGHT, target], "route ends by crossing from the approach to the inside worksite")
 	_expect(_is_adjacent_route(route), "every route step is orthogonally adjacent")
 	var before_motion: Vector2 = worker["sprite"].position
 	manager._process(0.1)
@@ -69,7 +69,10 @@ func _run() -> void:
 			break
 		manager._process(0.1)
 	main._economy.run_production_tick()
-	_expect(main._economy.get_building_snapshot(production_id).output_inventory.get("crop", 0) == 2 and manager.get_worker_snapshot("worker-1", false).at_worksite, "staffed farm produces two crop into its own output stock")
+	# 按本厂独立货仓（0/20）新规，农场物理产出直接存入本建筑自带 storage_inventory，output_inventory 为 0。
+	var farm_storage_crop: int = main._economy.get_building_snapshot(production_id).storage_inventory.get("crop", 0)
+	var farm_output_crop: int = main._economy.get_building_snapshot(production_id).output_inventory.get("crop", 0)
+	_expect(farm_storage_crop == 2 and farm_output_crop == 0 and manager.get_worker_snapshot("worker-1", false).at_worksite, "staffed farm produces two crop into its own building storage_inventory")
 	for level in range(1, 4):
 		main._economy.add_town_exp(main._economy.TOWN_LEVEL_EXP_THRESHOLDS[level], "smoke")
 	main._upgrade_selected_building()
@@ -88,22 +91,25 @@ func _run() -> void:
 	var moved_id: int = main._selected_placed_id
 	var moved_plate = main.get_worksite_status_plate(moved_id)
 	var moved_worker: Dictionary = manager.get_worker_snapshot("worker-1")
-	_expect(moved_id == production_id and moved_plate == plate and moved_worker["target_cell"] == manager.get_construction_entry_cell(moved_origin, production_size), "moving a production building retains its plate and updates the worker target")
+	var moved_station := moved_origin + Vector2i(production_size.x - 1, production_size.y / 2)
+	_expect(moved_id == production_id and moved_plate == plate and moved_worker["target_cell"] == moved_station, "moving a production building retains its plate and retargets the inside door")
 	main._remove_placed_building(moved_id)
 	_expect(main.get_worksite_status_plate(moved_id) == null, "removing a production building removes its status plate")
 	var blocked_origin := Vector2i(30, 2)
 	var blocked_id := _place(main, blocked_origin, production_index)
-	var blocked_target := blocked_origin + Vector2i(production_size.x / 2, production_size.y)
-	manager._run_task_scheduler()
-	_expect(manager.get_worker_snapshot("worker-1").target_cell == blocked_target, "farm initially uses its open door")
-	# 通过正式放置事务封住门口，验证已有工位和路线一起迁移。
+	var blocked_target := blocked_origin + Vector2i(production_size.x, production_size.y / 2)
+	var blocked_station := blocked_target + Vector2i.LEFT
+	# 固定待封门的工位，避免刚拆除的农场散料参与抽签。
+	var assigned: bool = manager.assign_worker_to_worksite("worker-1", blocked_id)
+	_expect(assigned and manager.get_worker_snapshot("worker-1").target_cell == blocked_station, "farm initially uses the inside of its open door")
+	# 通过正式放置事务封住门口。运货可以改道，生产必须停工。
 	var blocker: Dictionary = main._commit_building_placement(0, blocked_target, true)
 	var alternate: Vector2i = main._economy.get_logistics_cell(blocked_id)
 	var blocked_worker: Dictionary = manager.get_worker_snapshot("worker-1")
 	_expect(blocker.ok and alternate != blocked_target and manager.is_walkable_cell(alternate) and alternate.distance_squared_to(blocked_target) == 1, "blocked door redirects to an adjacent open cell")
-	_expect(blocked_worker.worksite_id == blocked_id and blocked_worker.target_cell == alternate and blocked_worker.route.back() == alternate, "assigned worker reroutes to the alternate entrance")
+	_expect(blocked_worker.worksite_id == -1 and not blocked_worker.at_worksite and not manager.assign_worker_to_worksite("worker-1", blocked_id), "blocked work door has no substitute even with another transfer cell")
 	main._remove_placed_building(blocker.placement_id)
-	_expect(manager.get_worker_snapshot("worker-1").target_cell == blocked_target, "removing the obstruction restores the original entrance")
+	_expect(manager.assign_worker_to_worksite("worker-1", blocked_id) and manager.get_worker_snapshot("worker-1").target_cell == blocked_station, "removing the obstruction restores work at the original inside station")
 	main.queue_free()
 	await process_frame
 	_finish()

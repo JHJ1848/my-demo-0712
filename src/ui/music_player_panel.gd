@@ -104,7 +104,7 @@ func _ready() -> void:
 	_volume.mouse_force_pass_scroll_events = false
 	_volume.accessibility_name = "背景音乐音量"
 	_volume.set_meta(TooltipPlacement.TEXT_META, "背景音乐音量")
-	_apply_volume_theme()
+	TownUiTheme.apply_slider_theme(_volume)
 	volume_column.add_child(_volume)
 
 
@@ -118,35 +118,14 @@ func _add_transport_button(parent: HBoxContainer, node_name: String, text: Strin
 	button.mouse_filter = Control.MOUSE_FILTER_STOP
 	button.mouse_force_pass_scroll_events = false
 	button.set_meta(TooltipPlacement.TEXT_META, text)
-	TownUiTheme.apply_button_theme(button)
-	button.add_theme_stylebox_override("disabled", TownUiTheme.button_pressed())
+	TownUiTheme.apply_button_theme(button, "blue" if node_name == "PlaybackToggle" else "wood")
 	# Keep the title, playhead and buttons inside the 72px safe area.
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		var style := button.get_theme_stylebox(state)
 		style.content_margin_top = 2.0
 		style.content_margin_bottom = 2.0
-	var focus := TownUiTheme.button_hover()
-	focus.draw_center = false
-	focus.set_border_width_all(2)
-	button.add_theme_stylebox_override("focus", focus)
 	parent.add_child(button)
 	return button
-
-
-func _apply_volume_theme() -> void:
-	var track := TownUiTheme.inset_panel(3)
-	track.content_margin_left = 3.0
-	track.content_margin_right = 3.0
-	_volume.add_theme_stylebox_override("slider", track)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = TownUiTheme.ACCENT_AMBER
-	fill.border_color = TownUiTheme.BORDER_BRASS
-	fill.set_border_width_all(1)
-	fill.set_corner_radius_all(3)
-	_volume.add_theme_stylebox_override("grabber_area", fill)
-	var focus := fill.duplicate() as StyleBoxFlat
-	focus.bg_color = TownUiTheme.TEXT_TITLE
-	_volume.add_theme_stylebox_override("grabber_area_highlight", focus)
 
 
 ## HUD binds after the main scene is ready. The audio node owns playback and state.

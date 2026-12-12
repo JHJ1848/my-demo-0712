@@ -7,11 +7,12 @@ const EconomyClass = preload("res://src/economy/economy.gd")
 const RegistryClass = preload("res://src/world/world_element_registry.gd")
 const LEGACY_IDS := ["residence", "farm", "kitchen", "blacksmith", "ironworks", "warehouse", "retail_shop", "water_tower", "chemical_plant", "copper_smelter", "underground_mine", "tool_shop", "task_square"]
 const RESIDENCE := 0
+const WAREHOUSE := 5
 const MINE := 10
 const SAWMILL := 13
 const STEP := 0.2
 const MAX_STEPS := 6000
-const RESOURCE_ORDER := ["residents", "food", "water", "gold", "wood", "stone", "plank", "coal", "crop", "iron_ore", "copper_ore", "iron_ingot", "copper_ingot"]
+const RESOURCE_ORDER := ["residents", "food", "water", "gold", "wood", "stone", "plank", "coal", "crop", "iron_ore", "copper_ore", "iron_ingot", "copper_ingot", "meat", "wool", "leather", "crafts"]
 
 var _main: Node
 var _failures := 0
@@ -61,7 +62,7 @@ func _run() -> void:
 	_expect(_amount("wood") == 0 and _amount("stone") == 0 and _amount("plank") == 0, "新局木材、石材、板材均为零")
 	var top_right := _top_right_signature()
 	_expect(not top_right.is_empty(), "右上角小地图与工人面板存在")
-	_expect(_main.hud._resource_bars.keys() == RESOURCE_ORDER, "右上资源栏按木、石、板等 13 项显示")
+	_expect(_main.hud._resource_bars.keys() == RESOURCE_ORDER, "右上资源栏按木、石、板等 17 项显示")
 	_expect(not _main._resource_nodes.auto_marked_ids("wood").is_empty() and not _main._resource_nodes.auto_marked_ids("stone").is_empty(), "新局自主发布木石采集机会")
 	await _check_palette()
 	_expect(not economy.validate_building_unlock(SAWMILL)["ok"] and not economy.validate_building_unlock(MINE)["ok"], "首次住宅完工前加工厂和矿井锁定")
@@ -78,7 +79,7 @@ func _run() -> void:
 		return
 	_expect(economy.validate_building_unlock(SAWMILL)["ok"] and not economy.validate_building_unlock(MINE)["ok"], "住宅首次完工解锁加工厂，矿井仍锁定")
 	var house: Dictionary = economy.get_building_snapshot(residence)
-	_expect(house["can_upgrade_by_town"] and house["upgrade_cost"] == {"wood": 40}, "住宅首次升级已开放并需要 40 木")
+	_expect(house["can_upgrade_by_town"] and house["upgrade_cost"] == {"wood": 20, "plank": 5}, "住宅首次升级已开放并需要 20 木 5 板")
 	var sawmill := await _place(SAWMILL, Vector2i(6, 2))
 	_expect(not economy.validate_building_unlock(MINE)["ok"], "仅放置加工厂工地尚不解锁矿井")
 	if not await _build(sawmill, {"wood": 20, "stone": 10}):
@@ -86,11 +87,12 @@ func _run() -> void:
 		_finish()
 		return
 	_expect(economy.validate_building_unlock(MINE)["ok"], "加工厂首次完工解锁矿井")
-	if not await _wait(func(): return bool(economy.get_building_snapshot(sawmill)["is_operational"]), "工人自主到岗，加工厂可生产"):
+	# 按本厂独立货仓（0/20）新规，无需另建大仓库，加工厂完工后工人到岗即可直接生产。
+	if not await _wait(func(): return bool(economy.get_building_snapshot(sawmill)["is_operational"]), "工人自主到岗，加工厂本厂货仓就绪可生产"):
 		await _close_world()
 		_finish()
 		return
-	# 每个周期等本厂收到两木、工人到岗；出板先留厂内，再由工人运回广场。
+	# 每个周期耗 2 木产 1 板写入本厂自带独立货仓 storage_inventory，再由工人自动运回广场。
 	var before: Dictionary = economy.get_resource_flow_snapshot()
 	for cycle in 10:
 		if not await _wait(func(): return bool(economy.get_building_snapshot(sawmill).is_operational), "加工厂第 %d 批原料就绪" % (cycle + 1)):
@@ -98,13 +100,14 @@ func _run() -> void:
 			_finish()
 			return
 		var site: Dictionary = economy.get_building_snapshot(sawmill)
+		var own_plank_before := _building_storage(sawmill, "plank")
 		var plaza := _amount("plank")
 		economy.run_production_tick()
 		var after: Dictionary = economy.get_building_snapshot(sawmill)
-		_expect(int(after.input_inventory.get("wood", 0)) == int(site.input_inventory.wood) - 2 and int(after.output_inventory.get("plank", 0)) == int(site.output_inventory.get("plank", 0)) + 1 and _amount("plank") == plaza, "第 %d 批在厂内消耗 2 木、产出 1 板" % (cycle + 1))
+		_expect(int(after.input_inventory.get("wood", 0)) == int(site.input_inventory.wood) - 2 and _building_storage(sawmill, "plank") == own_plank_before + 1 and int(after.output_inventory.get("plank", 0)) == 0 and _amount("plank") == plaza, "第 %d 批在厂内消耗 2 木、产出 1 板写入本厂独立货仓" % (cycle + 1))
 	var flow: Dictionary = economy.get_resource_flow_snapshot()
 	_expect(flow.wood.spent_total == before.wood.spent_total + 20 and flow.plank.gained_total == before.plank.gained_total + 10, "十个生产周期精确消耗 20 木、产出 10 板")
-	if not await _wait(func(): return _amount("plank") == 10, "工人从厂内取出十板，实际卸入广场"):
+	if not await _wait(func(): return _amount("plank") == 10, "工人从加工厂本厂独立货仓取出十板，实际卸入广场"):
 		await _close_world()
 		_finish()
 		return
@@ -136,26 +139,30 @@ func _run() -> void:
 			selector.item_selected.emit(selected)
 		var state: Dictionary = economy.get_building_snapshot(mine)
 		_expect(state["selected_production_id"] == recipe, "UI 信号驱动真实矿井配方 %s" % recipe)
-		var prior: Dictionary = economy.get_building_snapshot(mine).output_inventory
+		var prior_storage: Dictionary = economy.get_building_snapshot(mine).storage_inventory
 		var plaza: Dictionary = economy.get_snapshot()
 		var product: String = state.output_per_second.keys().front()
 		var raw_before := _map_stock(product)
 		var cargo_before := _cargo_total(product)
 		economy.run_production_tick()
+		var after_storage: Dictionary = economy.get_building_snapshot(mine).storage_inventory
 		for resource in ["stone", "iron_ore", "coal"]:
 			var output: int = int(state["output_per_second"].get(resource, 0))
-			_expect(economy.get_building_snapshot(mine).output_inventory.get(resource, 0) == prior.get(resource, 0) + output and _amount(resource) == plaza[resource], "%s 周期精确核对 %s 产量" % [recipe, resource])
-		if not await _wait(func(): return _mine_cargo(mine, product) > 0, "工人到矿井装走 " + product):
-			break
-		if not await _wait(func(): return _mine_cargo(mine, product) == 0 and economy.get_building_snapshot(mine).output_inventory.get(product, 0) == 0, "矿井产物送到广场 " + product):
-			break
-		# 石材可能有天然资源的同期运输，必须一起核对地图、背包和广场的差额。
+			_expect(int(after_storage.get(resource, 0)) == int(prior_storage.get(resource, 0)) + output and int(economy.get_building_snapshot(mine).output_inventory.get(resource, 0)) == 0 and _amount(resource) == plaza[resource], "%s 周期精确核对 %s 产量写入本厂独立货仓" % [recipe, resource])
+		# 矿产写入本厂独立货仓，联合地图、背包、广场与本厂货仓核对逐件守恒。
 		var mined: int = state.output_per_second[product]
-		_expect(_amount(product) + _cargo_total(product) == plaza[product] + cargo_before + raw_before - _map_stock(product) + mined, "矿井交货与同期采集逐件守恒 " + product)
+		_expect(_amount(product) + _cargo_total(product) + _building_storage(mine, product) == plaza[product] + cargo_before + int(prior_storage.get(product, 0)) + raw_before - _map_stock(product) + mined, "矿井入仓与同期采集逐件守恒 " + product)
 	_expect(_top_right_signature() == top_right, "基础循环前后右上角面板结构与几何一致")
 	if _capture:
 		await _capture_recipe_list(mine)
-	if not await _wait(func(): return _amount("wood") >= 40, "工人采运足够的升级木材"):
+	# 模拟时钟由夹具手动驱动，先让加工厂生产足够的下一批升级板材至本厂独立货仓（工人可自动回广场或直供住宅）。
+	for cycle in 10:
+		if not await _wait(func(): return economy.get_building_snapshot(sawmill).is_operational, "升级板材生产就绪"):
+			await _close_world()
+			_finish()
+			return
+		economy.run_production_tick()
+	if not await _wait(func(): return _amount("wood") >= 20 and int(economy.get_total_stock().get("plank", 0)) >= 5, "工人采运足够的升级木材并备齐木板"):
 		await _close_world()
 		_finish()
 		return
@@ -169,9 +176,9 @@ func _run() -> void:
 		else:
 			upgrade.pressed.emit()
 		_expect(economy.get_building_snapshot(residence).upgrade_pending and economy.get_building_snapshot(residence).level == 1, "住宅详情动作只创建待运料的升级订单")
-		await _wait(func(): return economy.get_building_snapshot(residence).level == 2, "升级木材实际送到住宅后从 1 级升到 2 级")
+		await _wait(func(): return economy.get_building_snapshot(residence).level == 2, "升级木材和木板实际送到住宅后从 1 级升到 2 级")
 		for resource in upgrade_before:
-			_expect(economy.get_resource_flow_snapshot()[resource].spent_total == upgrade_before[resource].spent_total + (40 if resource == "wood" else 0), "住宅升级精确核对 %s，仅花费 40 木" % resource)
+			_expect(economy.get_resource_flow_snapshot()[resource].spent_total == upgrade_before[resource].spent_total + int(house.upgrade_cost.get(resource, 0)), "住宅升级精确核对 %s，仅花费 20 木 5 板" % resource)
 	var saved: Dictionary = economy.get_snapshot()
 	_main._save_world_if_dirty()
 	# 在隔离目录建立旧路径与旧槽副本，再通过新默认入口验证文件保留。
@@ -205,7 +212,41 @@ func _run() -> void:
 	await process_frame
 	_expect(_main.get_building_count() == 4 and _main._economy.get_building_snapshot(mine)["id"] == "underground_mine", "显式旧路径仍可恢复完整建筑及稳定矿井索引")
 	await _close_world()
+	_main = _load_world(_save_path + ".pine")
+	await process_frame
+	await _check_pine()
+	await _close_world()
 	_finish()
+
+
+## 独立新镇只派一棵真实松树，避免其他采集点的木材抵消漏送。
+func _check_pine() -> void:
+	_main.handle_ui_action("toggle_auto_gather", {"enabled": false})
+	var manager: Node = _main._worker_manager
+	var nearest := INF
+	var target := {}
+	for element in _main.get_decoration_snapshot():
+		if not element.asset_id.ends_with("/item-002.png") or element.footprint != [1, 1]:
+			continue
+		var node: Dictionary = _main.get_resource_node(element.id)
+		var cell: Vector2i = node.cell
+		var distance: float = cell.distance_to(_main._town_square_center_cell())
+		if distance < nearest and manager.is_walkable_cell(cell + Vector2i.LEFT) and manager.is_walkable_cell(cell + Vector2i.RIGHT):
+			nearest = distance
+			target = node
+	if not _expect(not target.is_empty() and target.remaining > 0, "选到左右两侧有干地的 1×1 松树"):
+		return
+	var pine: Vector2i = target.cell
+	var path: Array = manager._find_route(pine + Vector2i.LEFT, pine + Vector2i.RIGHT)
+	_expect(_main.grid.is_resource_cell(pine) and not manager.is_walkable_cell(pine) and path.size() > 3
+		and pine not in path and path.back() == pine + Vector2i.RIGHT, "工人路线从另一侧绕过松树 %s" % pine)
+	_expect(not _main._road_network.place_road(pine) and not _main._road_network.has_road(pine), "资源占格拒绝直接铺路")
+	if not _expect(_main.toggle_resource_collection(target.id), "关闭自动采集仍可指定松树"):
+		return
+	if not await _wait(func(): return _amount("wood") == target.remaining, "松树采尽并全部实送广场"):
+		return
+	_expect(_cargo_total("wood") == 0 and _main.get_resource_node(target.id).is_empty()
+		and manager.is_walkable_cell(pine) and _main._road_network.place_road(pine), "采尽无在途残留且原占格恢复通行和铺路")
 
 
 func _load_world(path: String = "") -> Node:
@@ -280,24 +321,20 @@ func _cargo_total(resource: String) -> int:
 	return amount
 
 
-func _mine_cargo(mine: int, product: String) -> int:
-	var total := 0
-	for id in _main._worker_manager.get_worker_ids():
-		var job: Dictionary = _main._worker_manager.export_worker_logistics(id)
-		if job.get("source") == mine and job.get("destination") == 0:
-			total += int(job.cargo.get(product, 0))
-	return total
-
-
 func _amount(resource: String) -> int:
 	return int(_main._economy.get_snapshot().get(resource, 0))
+
+
+func _building_storage(building_id: int, resource: String) -> int:
+	return int(_main._economy.get_building_snapshot(building_id).get("storage_inventory", {}).get(resource, 0))
 
 
 func _place(index: int, origin: Vector2i) -> int:
 	var before: Dictionary = _main._economy.get_snapshot()
 	var footprint: Vector2i = _main.BUILDING_FOOTPRINTS[index]
 	var pointer := origin + Vector2i(floori(footprint.x * 0.5), floori(footprint.y * 0.5))
-	if not await _press_build_tab("base" if index == RESIDENCE else "production"):
+	var tab_key := "base" if index == RESIDENCE else ("storage" if index == WAREHOUSE else "production")
+	if not await _press_build_tab(tab_key):
 		return -1
 	# 切页可能自动选中第一项，退出预览后才能独立验证卡片触发建造。
 	_main._exit_build_mode()
@@ -347,16 +384,22 @@ func _check_palette() -> void:
 	for tab in _main.hud._build_tabs.get_node("BuildTabRail").get_children():
 		if tab is Button and tab.is_visible_in_tree():
 			visible_categories.append(str(tab.get_meta("build_category", "")))
-	_expect(visible_categories == ["base", "production"], "建造栏只显示基础、生产两个页签，实际 %s" % [visible_categories])
+	# 适配 4 页签建造栏（含独立货仓所属「存储」页签）。
+	_expect(visible_categories == ["base", "production", "storage", "trade"], "建造栏显示基础、生产、存储、贸易四个页签，实际 %s" % [visible_categories])
 	if not await _press_build_tab("base"):
 		return
 	var base := _visible_build_cards()
-	_expect(base == [RESIDENCE], "基础页仅显示居民房")
+	_expect(base == [RESIDENCE, 2], "基础页显示居民房和厨房")
 	if not await _press_build_tab("production"):
 		return
 	var production := _visible_build_cards()
-	_expect(production == [SAWMILL, MINE], "生产页仅显示木材加工厂、矿井，顺序正确")
-	_expect(base != production and base + production == [RESIDENCE, SAWMILL, MINE], "两个页签内容不同，合计按房、厂、矿且没有旧建筑")
+	_expect(production == [SAWMILL, MINE, 1, 17, 14, 16], "生产页显示六种生产建筑")
+	if not await _press_build_tab("storage"):
+		return
+	_expect(_visible_build_cards() == [WAREHOUSE], "存储页显示独立仓库")
+	if not await _press_build_tab("trade"):
+		return
+	_expect(_visible_build_cards() == [15], "贸易页仅显示市场")
 	await _press_build_tab("base")
 	_main._exit_build_mode()
 	_expect(_main._active_build_category == "基础" and not _main._preview_enabled, "切回基础页并恢复浏览状态")
@@ -375,7 +418,7 @@ func _press_build_tab(action: String) -> bool:
 	if not _expect(is_instance_valid(tab) and tab.is_visible_in_tree() and not tab.disabled, "真实建造页签 %s 可用" % action):
 		return false
 	await _press_build_button(tab)
-	var category := "基础" if action == "base" else "生产"
+	var category: String = {"base":"基础", "production":"生产", "storage":"存储", "trade":"贸易"}[action]
 	return _expect(_main.hud._selected_build_tab == tab and _main._active_build_category == category, "真实切页入口激活「%s」" % category)
 
 

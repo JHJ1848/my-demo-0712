@@ -33,7 +33,7 @@ func _run() -> void:
 	quit(0 if _failures == 0 else 1)
 
 
-func _setup(resource: String, amount: int) -> void:
+func _setup(resource: String, amount: int, footprint := Vector2i.ONE) -> void:
 	if is_instance_valid(_world):
 		_world.free()
 	_world = Node2D.new()
@@ -50,8 +50,8 @@ func _setup(resource: String, amount: int) -> void:
 	_entry = SQUARE
 	_manager.configure(_grid, _economy, RoadTrafficTracker.new(), RoadNetwork.new(_world, _grid), self, func(): return _entry)
 	_manager.set_dispatch_seed(71)
-	_node = {"resource_key": resource, "remaining": amount, "cell": Vector2i(10, 1), "marked": false}
-	_grid.place(_node["cell"], Vector2i.ONE)
+	_node = {"resource_key": resource, "remaining": amount, "cell": Vector2i(10, 1), "footprint": footprint, "marked": false}
+	_grid.place(_node["cell"], footprint)
 
 
 func _add_worker(worker_id: String, home: Vector2i, spawn: Vector2i) -> void:
@@ -90,7 +90,7 @@ func _check_blocked_wood_return() -> void:
 
 
 func _check_shared_stone_route() -> void:
-	_setup("stone", 45)
+	_setup("stone", 45, Vector2i(4, 4))
 	for worker_id in ["worker-1", "worker-2", "worker-3", "worker-4"]:
 		_add_worker(worker_id, SQUARE, SQUARE)
 	_mark_source()
@@ -103,7 +103,7 @@ func _check_shared_stone_route() -> void:
 
 
 func _check_saturated_wood_return() -> void:
-	_setup("wood", 100)
+	_setup("wood", 100, Vector2i(4, 4))
 	_economy.refund({"wood": 100})
 	_add_worker("worker-1", SQUARE, Vector2i(9, 0))
 	_add_worker("worker-2", SQUARE, Vector2i(9, 0))

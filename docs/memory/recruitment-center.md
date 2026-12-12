@@ -1,5 +1,11 @@
 # Recruitment Center (招聘中心)
 
+## 功能与场景索引
+
+<!-- project-memory:features:start -->
+- [居民自主行为](../rule/emergent-town-simulation.md) - 放置、采集、调度与生产
+<!-- project-memory:features:end -->
+
 ## Owner
 
 `game-招聘中心` owns worker recruitment mechanics, candidate pool generation, recruitment cost and capacity validation, Town Square recruitment UI popup, and recruited worker identity persistence.

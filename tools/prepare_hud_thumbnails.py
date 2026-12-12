@@ -16,6 +16,19 @@ from prescale_images import alpha_bleed, compute_prescale_steps
 ROOT = Path(__file__).resolve().parent.parent
 UI = Path("assets/ui/processed")
 WORLD = Path("assets/processed/main")
+# Match FoundationArt.building_path and the warehouse entry in Main.BUILDING_ASSET_PATHS.
+TOWN_BUILDINGS = {
+    0: WORLD / "building/item-001.png",
+    1: WORLD / "building/farm.png",
+    2: WORLD / "building/kitchen.png",
+    5: WORLD / "building/item-006.png",
+    10: Path("assets/processed/mine/foundation/stone-mine.png"),
+    13: WORLD / "building/lumberjack.png",
+    14: WORLD / "building/foundry.png",
+    15: WORLD / "building/market.png",
+    16: WORLD / "building/workshop.png",
+    17: WORLD / "building/ranch.png",
+}
 CATEGORIES = ("base", "production", "storage", "trade", "decoration")
 TIERS = (
     ("standard", (120, 108), 6, 24, 32),
@@ -54,7 +67,14 @@ def writeTexture(
 ) -> dict:
     target = outputRoot / output
     target.parent.mkdir(parents=True, exist_ok=True)
-    alpha_bleed(image).save(target, optimize=True)
+    image = alpha_bleed(image)
+    # Identical RGBA cards may use a different PNG encoding. Preserve their recorded file hashes.
+    unchanged = False
+    if logicalId.startswith("ui.build-tray.building.") and target.is_file():
+        with Image.open(target) as current:
+            unchanged = current.size == image.size and current.convert("RGBA").tobytes() == image.tobytes()
+    if not unchanged:
+        image.save(target, optimize=True)
     return {
         "id": logicalId,
         "logical_id": logicalId,
@@ -73,13 +93,9 @@ def writeTexture(
     }
 
 
-def bake(outputRoot: Path) -> list[dict]:
+def bakeBuildings(outputRoot: Path, sources: dict[int, Path]) -> list[dict]:
     records = []
-    # The mine card follows the same canonical stone view as the world.
-    for index in range(12):
-        source = WORLD / f"building/item-{index + 1:03}.png"
-        if index == 10:
-            source = Path("assets/processed/mine/foundation/stone-mine.png")
+    for index, source in sources.items():
         with Image.open(ROOT / source) as original:
             image = original.convert("RGBA")
         crop = image.getchannel("A").getbbox()
@@ -89,6 +105,13 @@ def bake(outputRoot: Path) -> list[dict]:
             records.append(writeTexture(outputRoot, output, f"ui.build-tray.building.{index}.{tier}",
                                         source, crop, fitBuilding(image, size, padding)))
 
+    return records
+
+
+def bake(outputRoot: Path) -> list[dict]:
+    # Keep the original twelve IDs available to older saves and map legends.
+    sources = {index: WORLD / f"building/item-{index + 1:03}.png" for index in range(12)}
+    records = bakeBuildings(outputRoot, sources | TOWN_BUILDINGS)
     for key in CATEGORIES:
         source = UI / f"icon-cat-{key}.png"
         with Image.open(ROOT / source) as original:
@@ -115,9 +138,10 @@ def bake(outputRoot: Path) -> list[dict]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-root", type=Path, default=ROOT)
+    parser.add_argument("--town-buildings", action="store_true", help="Bake only current town building cards")
     parser.add_argument("--manifest-records", action="store_true", help="Print only the new manifest entries as JSON")
     args = parser.parse_args()
-    records = bake(args.output_root)
+    records = bakeBuildings(args.output_root, TOWN_BUILDINGS) if args.town_buildings else bake(args.output_root)
     if args.manifest_records:
         print(json.dumps(records, indent=2))
     else:

@@ -1,8 +1,8 @@
 extends RefCounted
 
-# 地图 +X、+Y 分别投影向右下、左下。旧农场和仓库的大门在左下立面。
+# 地图 +X、+Y 分别投影向右下、左下。旧仓库的大门在左下立面。
 static func base_direction(index: int) -> Vector2i:
-	return Vector2i.DOWN if index in [1, 5] else Vector2i.RIGHT
+	return Vector2i.DOWN if index == 5 else Vector2i.RIGHT
 
 
 static func direction(index: int, turns: int, mirrored: bool) -> Vector2i:

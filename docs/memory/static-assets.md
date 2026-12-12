@@ -1,9 +1,84 @@
 # Static Assets
 
+## 功能与场景索引
+
+<!-- project-memory:features:start -->
+- [资源管线](../rule/asset-pipeline-architecture.md) - 母版、发布库、缓存及清单
+- [图片缩放与画质](../rule/image-scaling-quality.md) - 缩略图、mipmap、离线分档与审计
+- [建筑美术流程](../rule/building-art-workflow.md) - 母模、四向、四时代、货位与入口
+<!-- project-memory:features:end -->
+
+## 专题变更索引
+
+<!-- project-memory:changes:start -->
+- [分辨率缓存与资产目录](../change/static-assets/2026-11-08_按需多分辨率图层缓存与资产目录治理规范.md)
+<!-- project-memory:changes:end -->
+
 ## Owner
 
 `game-静态资源管理` owns source sprite sheets, exported sprites, animation definitions,
 logical asset IDs, and licensing metadata. It does not decide gameplay costs or UI layout.
+
+## 施工分件图集（2026-12-12）
+
+- BUILD-IMPL-1212-02 使用 [分件帧](../../assets/source/forma/construction/frames/) 的 `00.png` 至 `24.png`，按 5×5 行优先原像素打成 [8 张四向图集](../../assets/processed/main/building/construction/)。清单键为 `main.building.construction.<成品文件名去扩展>`。居民房单帧 320×320，地面中心 (160,202.16)，投影宽 284。木材厂单帧 320×272，成品底边 y=266。沿用同向成品的缩放与偏移，收料 0–5、搭建 6–23、竣工 24。
+- [打包工具](../../tools/pack_construction_stages.py) 先用 `python -B tools/pack_construction_stages.py --stage <隔离工程根目录>`，隔离导入时启用无损、mipmaps 和修复透明边缘，原命令追加 `--publish` 复核源帧、导入参数及缓存 MD5 后发布。工具不写共享缓存。本机另按授权仅补缺失的 8 组缓存，缓存不入库。
+- 隔离副本未经重导入，用 `ConstructionView.sheet` 直接读取全部 200 帧，原级与前两级 mipmap 均保留透明边界，8 套末帧在三档均与成品一致。缩放审计 8 项通过。全部同时解码含 mipmaps 为 96.35 MiB，按在建朝向共享加载。
+
+## 水利设施（2026-12-12）
+
+- [水利母模和出图脚本](../../assets/source/forma/waterworks/)由建模专题维护。清单用 `waterworks.<文件名去扩展>` 对应 [12 张世界图](../../assets/processed/main/waterworks/)。四向水车每张 4×4 帧，单帧 256×256，锚点 (128,176)。两材质、两轴的桥段及桥头均为 96×128，锚点 (48,64)。世界层按 0.5 倍显示。
+- [离线工具](../../tools/prepare_waterworks_assets.py)取 +X 水车首帧，沿 +X 拼接两端桥头和两节桥面。用 `python -B tools/prepare_waterworks_assets.py --publish` 重烤[三枚图标](../../assets/ui/processed/waterworks/)并登记，导入后去掉 `--publish` 核对清单、哈希和 mipmaps。菜单使用 `ui.waterworks.wheel`、`ui.waterworks.wood_bridge`、`ui.waterworks.stone_bridge`，100×92 图对应 50×46 控件，紧凑显示复用 mipmaps。
+- HYDRO-ASSET-1212 缩放审计 15 项均为 0.50。核对 PNG 和导入描述的 SHA-256 后，仅补齐本机缺失的 15 组 `.ctex` 与 `.md5`，源文件和缓存 MD5 均匹配，缓存不入库。界面专题已在 `PanelAssets._entry` 放行 `ui.waterworks.`。隔离工程直接使用这批缓存，无需重新导入，12 张世界图与 `PanelAssets.texture` 读取的 3 枚图标均通过尺寸和 mipmaps 检查。
+
+## 林木与石料（2026-12-13）
+
+- TREE-ART-1213-02 及用户追加石料替换。用 imagegen 的[第二版树木母图](../../assets/source/tree-art-1213/trees-final.png)与[岩石母图](../../assets/source/tree-art-1213/rocks.png)原位更新主地图 002–005、016–017 和矿区 008。[旧图和原标定](../../assets/source/tree-art-1213/previous/)可恢复。首版 `trees.png` 保留作参考。005 沿用果树 ID 和玩法，外观改为成熟阔叶树。树桩、桥梁、矿井及资源图标未改。
+- [加工工具](../../tools/prepare_tree_art_1213.cjs) 用 Sharp 对透明母图分切、分步 Lanczos 等比缩小，`node tools/prepare_tree_art_1213.cjs --publish` 发布。新地皮中心、宽度和树根见 [ResourceArt](../../src/world/resource_art.gd)，树干近根半径按 002–005 估测为 11/256、7/256、18/384、13/384。四款树冠横向余量均大于 3.6%。地皮按左右角对齐，纵深依原图。7 张缩放审计通过，原导入描述开启无损、mipmaps 和透明边缘修复。编辑器重新导入后待用户视觉确认。
+
+## 林木、石材与食材（2026-12-12，旧版标定）
+
+- 采用 imagegen 两张独立母图和 Sharp 分切。第一批部分树梢碰到画布边缘，完整树木均改取第二批。母图、两张食材候选和七张旧版及原清单条目在 [resources-1212](../../assets/source/main/resources-1212/)。复用现有入口，未修改玩法或存档。清单以 `main.decoration.NNN` 定位，运行路径为 `assets/processed/main/decoration/item-NNN.png`。
+- FIELD-1212-2 · `001/002/003/004/005/016/017` 依次为树桩、松树、杨树、常青雪松、苹果树、浅花岗岩、深板岩。清单的 `anchor_recommendation` 保留树干入土点或旧石基中心。`ResourceArt.tree_root` 仅对 001–005 返回斧击用入土点的源像素坐标，其他纹理返回 `Vector2.INF`。
+- TREE-FEEDBACK-1212-2 · [ResourceArt](../../src/world/resource_art.gd) 按母图地皮左右角标定，`ground_center` 返回两角中点，`ground_width` 返回水平间距，随纹理尺寸换算为源像素。其他纹理分别返回 `Vector2.INF` 和 0。256 宽图按上列顺序地皮宽为 236、169、157、146.5、137.5、243、244.5。场景以占地投影宽除以地皮宽等比缩放，中点对齐占地中心。树冠可外伸，手绘地皮纵深与网格存在差异。待用户视觉验收。
+- 沿用 [原分切工具](../../tools/prepare_meadow_resources.cjs) 的裁切框、透明度处理和 Lanczos，直接从 390–498 像素宽母图区域缩至 256 宽，高度取 `2 × round(128 × 裁切高 / 裁切宽)`。旧工具的 `--publish` 会恢复 128 宽及旧底边锚点，不能直接重发本批。清单按 128 像素显示宽登记（4 格常规或 2 格双倍），小格使用 mipmaps。隔离 Godot 读回 7 张图均有 8 级 mipmaps，三档共 21 组中心换算通过。新局 4 格树只选 002–005。
+- 旧档通过 `crop_remaining` 表示果实存量，无独立成熟或耗尽贴图。苹果图只代表树种，树莓和南瓜保留在 `candidates/`，不新增资源点。石材与树木正式版均为静态。
+- [风动小样](../../output/tree-1212/spruce-loop.webp)和 [Blender 工程](../../output/tree-1212/spruce/spruce.blend)独立于正式游戏。使用 Blender 5.3 实体枝条和针叶，固定正交相机、主光、根干及地面，按枝条连接点分相位摆动。48 帧、16 fps、3 秒，实测第 49 帧与第 1 帧全部变换相同。未验收游戏内动画性能。
+- `output/tree-1212/.gdignore` 为空文件，隔离试作工程和预览帧。后续独立试作沿用此约定，在各自目录放置标记。正式贴图仍从 `assets/processed/main/decoration/` 加载。
+
+## 公会界面资源（2026-12-12）
+
+- [母图](../../assets/ui/source/guild-skin/)经 [Sharp 分切工具](../../tools/prepare_guild_skin.cjs) 清理半透明底、保留纹章与车轮轮廓，分步 Lanczos 缩放。14 项使用 `ui.town-skin.guild-` 前缀，通过 `PanelAssets.skinLayer` 和 `TownSkin.layer` 加载。两块背板 480×302，`slice_px=52`，目标角约 26 像素。六枚按钮 200×76，`slice_px=26`，目标角约 13 像素。九宫中段一次伸展，保留原有高光渐变。
+- 纹章、滑块头、关闭、齿轮、分隔线、矿车依次为 63×64、18×18、30×30、32×32、120×26、40×35。按 `smoke_ui_theme.gd` 的多尺寸皮肤约定启用 mipmaps，14 项在隔离工程读回有效且有 mipmaps。连同七张资源点和三张背景，24 张运行图均通过尺寸审计。全库另有历史违规 134 项。
+
+## 小镇资产库（2026-12-12）
+
+- SCENE-1213-2 · 资产库 `scene_bridge.py` 复用音乐鉴权。用 `GET /api/scenes` 查已导入项，`POST /api/scene?slot=…&name=…` 上传单个 MP4、MOV、WebM 或 OGV（≤256 MiB）。响应和 `assets/source/video/scenes.json` 记录槽位、原名及原件 SHA-256。原件按哈希存入同目录 `originals/`，替换前把旧片按哈希留在 `backups/<槽位>/`，清单发布失败则恢复旧片。源目录用 `.gdignore` 隔离。
+- 静音 Theora OGV 沿用 24 fps、质量 8，等比限制在 1920×1080 内。V01、V04 对应 `assets/video/loading-miner.ogv`、`loading-carpenter.ogv`，V03、V02 对应 `assets/video/gallery/title.ogv`、`town-08.ogv`，G01–07、G09、G10 对应同目录 `town-XX.ogv`。原静态图和视频 UID 保留。服务端已核对 Theora 编码和带密钥的查询，正式上传由主会话执行，画面待用户确认。
+
+- GEMINI-MUSIC-1212-2 · 双击相邻资产库的 `启动小镇资产库.cmd`，打开[素材录制清单](http://127.0.0.1:8765/#recording)。[02] 的 `music_bridge.py` 由资产库 `app.py` 同端口加载，原下载页的 `启动音乐导入.cmd` 也启动它。集成页使用服务内存密钥，无需保留下载目录。原下载页存在时，正式端口复用或创建该页专用 `bridge-key.js`，密钥不入库。[09] 维护清单页面，[06] 负责游戏播放。
+- 支持 MP3、WAV、M4A、FLAC、OGG、AAC，单首最多 128 MiB、20 分钟。原件按 SHA-256 留在 `assets/source/audio/gemini/`，运行版为 `assets/audio/bgm/collected/<id>.mp3`，48 kHz 双声道。两份文件就绪后原子更新同目录 `library.json`。H01 和 B01–B04 各留一条当前记录，BGM 可追加，同曲换槽不重复，替换保留旧文件。隔离验证覆盖六格式、重复、换槽、并发、鉴权与写入失败。未导入正式音乐，拖入及游戏试听待用户验收。
+
+- [02] 静态资源负责音源授权和加工。[09] 负责[小镇资产库 · 网页试听切换与验收](validation-tools.md)。在相邻目录 `C:/jhj/Develop/Project/my-demo-0712-asset-desk/` 运行 `python -B app.py`，打开[本机音频库](http://127.0.0.1:8765/#audio)按固定编号试听对比。切换正式资产和备份流程见[网页试听、切换与验收](validation-tools.md)。
+- 网站 `audio/library.json` 以 `id` 定位 `SFX-001` 至 `SFX-026`，跨会话引用使用编号。查 `file` 取站内文件，查 `origin` 和 `source` 溯源，查 `target` 取游戏槽位。编号不随排列改变。
+- 按 SHA-256 对照，合辑 0–9 秒的建筑、工人、按钮、展开、收起、低语低声、低语高声、采石、采木、广场取货依次对应 `SFX-001/004/006/010/012/015/017/019/022/024`。
+- [十段试听和来源表](../../output/town-foley-1212/README.md)记录 Kenney、rubberduck、Cici Fyre、themightyglider、Delta12 Studio 的六组 CC0 音源及逐段采样。通过截段变速、滤波和叠混制作五段 Vorbis 与五段 PCM WAV，三段点击主峰均在 17 毫秒内，低语取无词元音。已验证解码及资产页格式，未在此专题写入游戏音频。采集声跟成功获得物料，广场取货单独发音。
+
+## 首页与加载素材（2026-12-12）
+
+- `ui.title.screen-bg`、`ui.loading.carpenter-still`、`ui.loading.miner-still` 已有清单记录，母图与成品哈希相符。三张图按 1920×1080 显示，比例 1.0，新增违规为零。已从隔离工程补齐三份 PNG 导入描述和本机缓存。原工程忽略 `*.import` 与缓存，其他机器需先导入。
+- Godot 4.7.1 RC1 无头加载三图成功。女木匠静帧右下角木纹有局部修补，未见白色星形残留。`assets/video/loading-carpenter.ogv` 为无音轨的 1920×1080 Theora，24 fps 共 190 帧，Godot 实播至结束，报告 7.917 秒。最初 34,584,919 字节版本已备份，后续稳像见下。
+
+### 13 个场景稳像（SCENE-1213-STAB）
+
+- 相邻资产库 `stabilize_scenes.py` 使用 `scan`、`process`、`publish` 三步。13 份原件与导入片共对应 2590 帧，逐帧时间戳均为 24 fps。每帧按 38 个区域跟踪，鲁棒拟合排除局部运动，只校正背景平移。从原件一次采样，最大水平 2.57、垂直 0.72 像素，边缘延拓，未裁切、插帧或变焦。
+- 保留 V01、V03，替换其余 11 片。替换组背景帧间位移 RMS 均值 0.706 → 0.127 像素，首尾背景偏差均值 0.763 → 0.084 像素。局部形变及主体动作未消除。[逐片数据与哈希](../../assets/source/video/stabilization-1213/report.json)中 `previous` 对应 `assets/source/video/backups/<槽位>/<previous>.ogv`，13 份均可恢复。该批离线处理，后续新上传不会自动稳像。
+
+### 女木匠视频稳像（JITTER-1212）
+
+- 压缩包内 `5ab3d3bf` 原片与旧正式片在约 2.88 秒同时出现 2.54 像素的背景横跳。[处理脚本](../../tools/stabilize-loading.py) 从原 MP4 追踪七处背景，保留慢变化，仅校正快速平移。直接对原生 YUV 平面各采样一次，最多水平 2.29、垂直 0.41 像素，边缘延拓，不裁切、不变焦。视频标识和镇徽图层均保留。
+- [独立区域跟踪复测](../../output/town-stabilize-1212/motion.json)显示中央 640×420 像素范围的相邻帧位移峰值从 2.33 降至 0.41 像素，均方根从 0.615 降至 0.146 像素。画面中人物转头等独立动作保留。正式片 31,592,611 字节，隔离 Godot 4.7.1 RC1 播放至结束，原分辨率、帧率、时长、静音均不变。
+- [原片备份、复核数据和复现说明](../../output/town-stabilize-1212/README.md)。直接重跑 `prepare_loading_media.py` 的视频转码步骤会覆盖稳像结果。前台联验关注第 2.8–3.0 秒、镇徽和末段转场。
 
 ## Stable Direction
 
@@ -256,9 +331,18 @@ processed-library contract.
 - [发布库](../../assets/ui/processed/panel-kit-v2/) 有九张原生 1× PNG。manifest 的逻辑 ID 使用 `ui.panel-kit-v2.<用途>`，登记 `display_px` 和按左、上、右、下排列的 `safe_insets`。布局按原生尺寸使用整图，随 UI 整体缩放时保持宽高比。96×36 操作按钮的安全区为 78×20 px，容纳 20 px 图标。
 - 九张发布图在临时目录重建后与交付 PNG 逐字节一致，角像素全透明，安全区全不透明。全库缩放审计中本批九张均为 1.00、OK，既有 134 项 UI 违规无增量。游戏内布局与可读性留待 HUD 和详情集成后验证。
 
+## 全图图例（LEGEND-1212）
+
+- 通过 `PanelAssets.texture` 读取 `ui.build-tray.category.base.map`、`ui.worker-portrait.0.map`、`ui.worker-portrait.1.map`。对应 `assets/ui/processed/map-legend-{hammer,worker-00,worker-01}.png`，尺寸分别为 48×48、68×68、75×75。全图在 1600×900 下按约 44×44 显示，沿用带 mipmaps 的线性过滤。
+- [离线烘焙工具](../../tools/prepare-map-legend.gd)读取同名 `.standard` 记录的母图和裁区，保留负坐标形成的透明留白。仅在裁切后做一次透明边缘颜色扩展，头像再用 Lanczos 缩半。导入时关闭重复的 `fix_alpha_border`。在已导入母图的隔离副本运行 `--script res://tools/prepare-map-legend.gd` 后执行 `--import`，工具会设置三份导入参数。
+- Godot 4.7.1 RC1 隔离复测，三张纹理首层和全部 mipmap 层与原 `_legendArt` 输出逐字节一致。深浅底检查通过。男工帽顶原有的小块透明区域保持原样。增量审计三项 OK，其余审计记录未变。参考本机 Godot_Docs 的 `classes/class_image.rst`、`classes/class_configfile.rst`。
+
 ## 建造托盘与工人头像两档资源（2026-11-12）
 
-- 建造缩略图按 Economy `definition_index` 0–11 对应 `BUILDING_ASSET_PATHS`，标准 120×108、紧凑 64×58。源贴图轮廓按等比缩放后居中，视觉底边距分别为 6 和 3 px。分类图标沿用 base、production、storage、trade、decoration，标准 24×24、紧凑 14×14。两类均输出到 [build-tray](../../assets/ui/processed/build-tray/)。
+- ROSTER-1213-2 · [男女头像](../../assets/ui/processed/worker-portraits/) `male.png`、`female.png` 按约定保留 128×128。用 imagegen 透明轮廓辅助原图去白底、去边缘白色，保留五官和肤色，[附件及轮廓归档](../../assets/source/worker-portraits-1213/)由 `.gdignore` 隔离。清单未登记，按工人列表 32×32 审计为 0.25「需预缩放」。因接口固定原尺寸，采用 Godot 导入时预生成 32 档 mipmap，列表用线性多级过滤。两图无损导入并修正透明边，已核对本机缓存 MD5，列表视觉由用户确认。
+- TOWN-1212-2 · [居民房四向成图](../../assets/source/forma/town-civic/finish/sprites/)按原像素同步到 `assets/processed/main/building/item-001{,-r90,-r180,-r270}.png`。320×320 画布的地面中心为 (160, 202.16)，投影宽约 284。[住宅烟口](../../src/world/building_activity.gd)按四向开口重新标定，隔离 Godot 实测含镜像 8 种状态的中心偏差均小于 0.06 源像素。
+- `python -B tools/prepare_hud_thumbnails.py --town-buildings --output-root <临时目录> --manifest-records` 只烤当前 10 类建筑。按 [FoundationArt](../../src/world/foundation_art.gd) 正面静帧取图，仓库 5 使用 `item-006.png`，矿井 10 使用默认石矿。住宅和木材加工厂两档已更新，其余 16 张逐像素一致。更换图时核对清单来源和哈希，保留现有逻辑 ID。
+- 建造卡标准 120×108、紧凑 64×58。源贴图轮廓按等比缩放后居中，视觉底边距分别为 6 和 3 px。分类图标沿用 base、production、storage、trade、decoration，标准 24×24、紧凑 14×14。两类均输出到 [build-tray](../../assets/ui/processed/build-tray/)，水利图标单独维护。
 - 工人头像按保存的 `avatar_index` 0–15 对应立绘 `item-001.png`–`item-016.png`。逐个裁取头肩，标准 32×32、紧凑 18×18，输出到 [worker-portraits](../../assets/ui/processed/worker-portraits/)。
 - [PanelAssets](../../src/ui/panel_assets.gd) 通过 `buildingThumbnail(definitionIndex, compact)`、`categoryIcon(categoryKey, compact)`、`workerPortrait(avatarIndex, compact)` 返回 `Texture2D`。`compact` 默认为 `false`。逻辑 ID 分别为 `ui.build-tray.building.<index>.<tier>`、`ui.build-tray.category.<key>.<tier>`、`ui.worker-portrait.<index>.<tier>`，`tier` 为 `standard` 或 `compact`。HUD 按实际画布缩放选择档位，槽位几何保持由布局控制。
 - `python -B tools/prepare_hud_thumbnails.py` 可重建 66 张 RGBA PNG。临时目录重建逐字节一致，缩放审计本批全部 1.00、OK，既有 134 项 UI 违规无增量。Godot 4.7.1 RC1 在隔离临时项目中导入并通过三种查询读取全部纹理，尺寸正确且无 Mipmaps。游戏内绑定与验收留待 HUD 集成。
@@ -318,3 +402,32 @@ processed-library contract.
 - **像素与视觉复检**：草地、纯黑、纯白三底色合成及井架/矿车 3× 特写确认井架内部镂空全通无白晕，石材/铁矿/煤炭饱满装入车斗且被前框遮挡自然。
 - **引擎无头导入与 Mipmaps 校验**：执行 `python tools/import-foundation-mine-textures.py` 与 `Godot --headless --editor --quit` / `--headless --quit` 均退出码 0、主场景零加载报错；4 张世界图保持 `mipmaps/generate=true`、`fix_alpha_border=true`、`premult_alpha=false`，2 张 UI 缩略图保持 `mipmaps/generate=false`。
 - **缩放审计门禁**：执行 `python tools/audit_image_scale.py`，6 张目标贴图全部为 `OK`（世界层 `scale = 0.50`，UI 缩略图 `1.00`），违规数保持 134 零新增。
+
+## 建筑专属工作音效程序化合成与导入（2026-12-11）
+
+### 1. 产出范围与合成入口
+- 参照 `tools/make-worker-sounds.py` 的 `numpy + scipy.signal` 程序化 Foley 合成方案（查阅 `C:/jhj/Develop/Project/art-reference/README.md` 后沿用项目现有本地音频脚本体系，无外部依赖），新增确定性生成脚本 `tools/make-building-sounds.py`（支持全量生成与 `--only <id>` 单项重建）。
+- 严格对应 `src/economy/economy.gd` `BUILDING_CATALOG` 全部 18 种建筑，输出至 `assets/audio/sfx/buildings/<building_id>.wav` 并完成 Godot 4.7.1 RC1 导入：
+  - `residence.wav`（1.80s，温暖壁炉柴火轻爆与木屋静谧）
+  - `farm.wav`（1.75s，镰刀割麦沙沙与微风）
+  - `kitchen.wav`（1.70s，锅铲翻炒滋滋与炖煮沸腾）
+  - `blacksmith.wav`（1.80s，铁砧清脆打铁铛铛与风箱）
+  - `ironworks.wav`（1.85s，高炉轰鸣与铁水嘶响）
+  - `warehouse.wav`（1.75s，木箱码放沉闷撞击与推车木轮）
+  - `retail_shop.wav`（1.65s，门铃铜铃清响与钱币轻碰）
+  - `water_tower.wav`（1.80s，木水箱汩汩流水与抽水声）
+  - `chemical_plant.wav`（1.80s，玻璃烧瓶咕嘟气泡与蒸汽轻泄）
+  - `copper_smelter.wav`（1.85s，坩埚熔铜低频嗡鸣与冷却嘶声）
+  - `underground_mine.wav`（1.85s，矿镐凿石与绞车铁链齿轮）
+  - `tool_shop.wav`（1.75s，砂轮打磨金属沙沙与工具轻敲）
+  - `task_square.wav`（1.90s，广场柔和集市环境与公告牌木铃）
+  - `sawmill.wav`（1.80s，圆锯/往复锯拉木嘶嘶与木料轻响）
+  - `foundry.wav`（1.90s，重型锻压闷锤与蒸汽喷射）
+  - `market.wav`（1.85s，热闹集市轻语与算盘钱袋）
+  - `workshop.wav`（1.75s，木工推刨沙沙与手工皮锤轻敲）
+  - `ranch.wav`（1.80s，木栏轻响与草料沙沙牧场气息）
+
+### 2. 技术契约与门禁验证
+- **音频规格**：全部 18 个 WAV 为 `32000Hz`、`16-bit PCM`、单声道未压缩，时长 `1.65s~1.90s`（均位于 `1.4s~2.0s` 目标区间）；每项采用独立固定随机种子（`71201~71218`），经去直流、高频防刺耳低通、软限幅及头尾半余弦平滑淡入淡出处理。
+- **质量与复现校验**：全部 18 个文件非空无削波（峰值 `22936~27196`，即 `0.70~0.83` 满量程；RMS 集中在 `-13.6~-17.7 dBFS`；首末采样点均为 `0`），二次重跑脚本 SHA-256 逐字节一致。
+- **引擎导入校验**：串行执行 `Godot --headless --editor --path C:\jhj\Develop\Project\my-demo-0712 --quit` 退出码 `0`，零错误生成全部 18 个 `.wav.import`（`AudioStreamWAV`）。

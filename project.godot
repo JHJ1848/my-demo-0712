@@ -11,7 +11,8 @@ config_version=5
 [application]
 
 config/name="Planar Builder"
-run/main_scene="res://src/main.tscn"
+config/version="0.1.0"
+run/main_scene="res://src/ui/title_screen.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [autoload]
@@ -25,10 +26,15 @@ window/size/viewport_height=1080
 window/size/window_width_override=1980
 window/size/window_height_override=1080
 window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [dotnet]
 
 project/assembly_name="Planar Builder"
+
+[filesystem]
+
+import/blender/enabled=false
 
 [rendering]
 

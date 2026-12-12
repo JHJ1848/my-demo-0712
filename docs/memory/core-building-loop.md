@@ -1,10 +1,22 @@
 # Core Building Loop
 
-## Owner
+## 功能与场景索引
 
-`game-核心流程` owns the player-facing build loop and its state transitions. It coordinates
-with `game-游戏数值机制` for rules and `game-界面交互` for requests, but does not own either
-implementation.
+<!-- project-memory:features:start -->
+- [存档持久化](../rule/save-persistence.md) - 注册表、稳定 ID、读档、恢复与原子写入
+- [居民自主行为](../rule/emergent-town-simulation.md) - 放置、采集、调度与生产
+<!-- project-memory:features:end -->
+
+## 专题变更索引
+
+<!-- project-memory:changes:start -->
+- [收支、物流与派工](../change/core-building-loop/2026-12-02_资源物流与调度约定.md)
+- [小镇自动化与 HUD 验收](../change/town-automation-hud-acceptance-2026-11-12.md)
+<!-- project-memory:changes:end -->
+
+## 主责
+
+03 负责建造与生产的状态流转。[05 数值](game-numbers.md)裁定费用、产出与解锁，[07 交互](ui-interaction.md)提交玩家意图。水利设施的自动选址、引渠和过桥见[23 水网](water-network.md#水车引渠与过桥)。
 
 ## 当前正式开局 · 木材与石材（2026-11-29）
 
@@ -12,6 +24,33 @@ implementation.
 - 放置居民房、木材加工厂或矿井会登记工地。工人从广场领取和交付建材，收齐后施工。首次完工开放下一类建筑，拆除前置建筑后保留已获得的建造资格。加工厂用原木生产木板，矿井的矿种由玩家在建筑详情选择。阶段价格和资源点容量见[开发计划](development-plan.md)。
 - 经济规则、工人行为和主场景存档的专门验证分别见[游戏数值](game-numbers.md)、[派工调度](task-scheduler.md)和[主场景](main-scenario.md)。
 - 正式入口 `src/main.tscn` 已用隔离存档走通从零库存到三种矿井配方的全过程。1980 × 1080 窗口核对了[树木标记与剩余木材](../../artifacts/screenshots/foundation-gathering.png)、[矿井的石材与木板成本](../../artifacts/screenshots/foundation-plank-cost.png)和[三种矿石的选择菜单](../../artifacts/screenshots/foundation-mine-recipes.png)。在 [1000 × 720 窗口](../../artifacts/screenshots/foundation-mine-narrow.png)用鼠标切换矿种，铁矿库存随生产时钟从 2 增至 4。广场库存与加工厂配方均已核对木板图标。
+
+## 生产岗位与开工条件（2026-12-13 · ROSTER-1213-3）
+
+- [头顶状态牌](../../src/world/worksite_status_plate.gd)的人数与刷新缓存使用 `assigned_workers / worker_capacity`。升级增岗时即使分配人数未变，分母也会刷新。招工仍比较 `present_workers` 和 `required_workers`。
+- [经济模块](../../src/economy/economy.gd)的静态方法 `worker_capacity(definition_index, level)` 返回完工岗位上限。生产建筑 1～4 级各开放 1～4 岗，含厨房、市场和旧档生产建筑。住宅、仓库、水塔、任务广场无岗位。建筑快照 `worker_capacity` 在施工中为 0，升级交齐材料、等级改变后才增岗。该值按需推导，不写入存档。
+- `required_workers` 仍是最低到岗人数，现有生产建筑均为 1。派工用 `set_assigned_workers` 分开上报已分配和实际在岗人数。留岗取料期间保留分配，返回工位才计到岗。暂停、原料不足、独立货仓无空间时停产，岗位上限不变。产量按原等级和配方结算。
+- RC1 独立经济检查通过。覆盖 18 个目录项各 4 级、工地、旧档、提货交付、暂停与满仓。四级木材加工厂分配 4 人，无人到岗不扣木，1 人或 4 人在岗每周期均消耗 8 木产 4 板。工人往返、列表拖拽与画面待集成后由用户确认。
+
+## 市场升级建材的调度权重（2026-12-13 · LEVEL-1213-3）
+
+- 小镇 4 级才能申请市场 3→4。申请后保留 3 级，材料送齐才一次结算。此前生产建筑的升级运单沿用成品作为调度目标，导致市场的建材按金币偏好和紧缺度派送。现在 `get_logistics_jobs()` 在合入配方和存仓需求前记录未齐的升级材料。广场和分仓的升级运单按对应建材计权，市场待售运单仍按金币计权。
+- RC1 独立逻辑复现中，铁锭压力为 1、金币为 0，其他权重条件相同。两处来源的铁锭运单权重均从 2.5 恢复到 10，售货仍为 2.5。此偏差会降低紧缺材料的派送机会，未复现材料齐备仍不升级。按运单分五趟送达 25 木板、30 石材、10 铁锭，途中导出再恢复，末趟升至 4 级、开放 4 岗、发一次完成信号并增加 40 经验。
+
+## 建筑产出通知（2026-12-13 · YIELD-1213-3）
+
+- `run_production_tick()` 将本轮产物写入建筑库存和收支账本后，每栋成功生产的建筑发一次 `production_output(placement_id, output)`。传递该建筑本次全部产物及实际数量。全镇汇总仍用 `production_ticked`。水渠直接送到广场的水不属于单栋建筑产出。
+- RC1 独立检查中，二级牧场一次通知含肉类、羊毛、皮革各 2 件，市场成交和加工厂各通知一次。缺料、暂停、满仓、施工、无人到岗均无通知。回调清空产出字典不改变库存与收支。引擎参考见 `classes/class_signal.rst`。
+
+## 分阶段施工工时与收料帧（2026-12-12 · BUILD-IMPL-1212-03）
+
+- [工期和帧表](../../src/world/construction_stages.gd)按建筑目录编号定义工秒。居民房 0 需要 24 工秒，木材加工厂 13 需要 36 工秒，连续两人到岗分别需 12、18 个模拟秒。其他普通工地仍为 4 工秒。水利和升级各走原流程。
+- [施工精灵](../../src/world/animated_building_sprite.gd)在 `setup_alignment()` 前调用 `setup_construction(index)`。试点使用对应朝向的 5×5 图集，行优先。住宅签收 0、1～4、5～9、10～14、15～19、20 木分别显示帧 0～5。加工厂依次区分空场、少木、齐木、仅石、两料未齐、两料齐备，允许先到石。以实际交付数量调用 `set_material_status()`，重复查询保留累计工时。
+- 材料齐备后，工人每次到岗贡献模拟时间增量。装配从第 5 帧起按 `5 + floor(19 × progress)` 选帧，未完工上限 23，完工 24。进度条按整数百分比刷新，帧切换与工时保留完整精度。换向复用同布局图集与帧边界缓存，固定基点和缩放由主场景提供。引擎参考见本机 Godot_Docs 的 `classes/class_sprite2d.rst` 和 `classes/class_float.rst`。
+- 存档沿用 `construction_progress`。恢复只设置进度和画面。已齐料、进度 100% 但仍在建的记录，首次正工时才返回完成并发出一次信号。第二名工人重复推进不会再次结算。
+- 悬浮进度条用固定尺寸 `Panel`，所有控件忽略鼠标输入。`PanelContainer` 会在排版时把填充拉满，同百分比缓存会保留错误宽度。隔离测试中收料和搭建各测 0%、50%、99%，排版三帧后重复查询，再过三帧仍分别为 0、63、124.74 像素，文字中心和建筑锚点保持不变。
+- 施工条与详情共用 `ConstructionStages.display_percent(ratio)`。住宅先后推进 50% 和 49% 时，累计工时除以 24 得到略低于 0.99 的值。仅显示时在百分数上补偿 1e-12 再向下取整，未达到 1.0 最多显示 99%。工时、帧号、填充宽度和完工逻辑仍使用原始进度。
+- Godot 4.7.1 RC1 独立工程运行 [施工时钟烟测](../../tools/smoke_construction_clock.gd)，145 项通过，退出码 0。使用内存测试图集，覆盖收料、装配边界、工时、百分比尾差、恢复、换向、描边和旧工地。正式图集、主场景接线和前台效果由集成验收核对。
 
 ## Historical first slice (2026-07)
 
@@ -294,6 +333,8 @@ scene. Failed placement must leave the world and resources unchanged.
 
 ## 居民自动化、厨房建议与资源簇（2026-11-12）
 
+> 2026-12-12 复测时，自动采集常开，自动建造开关和缺粮建议未生效。以下开关、阈值与厨房造价仅留作旧版记录。恢复自动建造须核对[当前前置和实测缺口](development-plan/visual-review.md#已复现的缺口)。
+
 - 正式 `Main` 将同一个 `AutoGatherCoordinator` 绑定给 `WorkerManager`，恢复注册表、账本、工人和开关后立即提交首份库存。两个开关存于 `main.system.game_state`，缺字段的旧档和新开局默认开启自动采集、关闭自动建造。关闭自动采集撤销系统标记，保留手动标记，已经取到的货物沿原运输链入库。
 - 食物低于 30 时评估唯一厨房建议。现有厨房（包括暂停）阻止重复建造，在建厨房显示「已有工地」。点击建议进入正常放置预览。自动建造启用且缺料时向采集协调器提交目录成本，当前为 140 木材。满足成本后在广场 24 格曼哈顿范围内按固定顺序找工地，检查占地、施工和生产入口，避开道路、已标记资源及正在查看的资源点。自动放置复用玩家的工地登记与存档事务，工人领料时扣库存，交付时将超出剩余用量的货物退回账本。厨房决策在资源与建筑事务结束后合并执行。
 - 新地图固定生成 480 个资源点，保留原 25×25 基地清空区。4 个近簇和 84 个远簇各含 3–7 点，单簇落在 7×7 范围内。近区单位面积密度更低，近簇保留木材和果树来源。相同 `generation_seed` 重现分布。已有存档按原坐标、贴图和明确记录的剩余量恢复，旧档只补齐缺失容量。
@@ -401,3 +442,61 @@ scene. Failed placement must leave the world and resources unchanged.
 3. 保持静帧与工作帧相同画布、基准点及首帧。预乘透明缩放或做透明边缘扩展。运行 `python tools/register-building-views.py`、`python tools/import-foundation-mine-textures.py --building-views`、`python tools/verify-building-views.py` 和 `python tools/audit_image_scale.py --json`。世界图开启 mipmaps，建造卡关闭。导入旁文件沿用仓库忽略规则，可用上述命令复建。
 4. 本次 36 个运行资源全部通过缩放、哈希和导入检查，14 套循环共 192 帧，逐套验证首帧、画布、轮廓外接框及动作变化。全仓另有 134 项缩放违规，本次未处理。参见 [离线机械循环](../../artifacts/screenshots/building-activity/mechanisms.webp) 和 [主会话前台朝向截图](../../artifacts/screenshots/building-orientation-20261205/orientations.png)。前台已核对门向和镜像。最终 16 帧、烟雾观感及旧厂烟口仍需前台观察，离线动图仅展示机械。
 5. RC1 隔离无窗口回归通过。朝向专项 61 项，含读老档、保存失败回滚、镜像第二行命中、停工与暂停。另通过建筑交互、放置、放置回滚、正式存档槽、恢复与搬迁、预览快捷键、基础链、实体生产、详情布局、工位与工位饱和。放置故障注入有预期的 open_temp_failed。搬迁夹具复用工位测试的静音处理，verbose 复测无 OGG 泄漏。
+
+## 2026-12-06 六座建筑、四级升级与窗口适配
+
+本节更新此前仅开放房、厂、矿的阶段约定。目录、首次完工前置、基础收支和升级参数在 `src/economy/economy.gd`。首座仍为居民房，完工开放木材加工厂，加工厂完工开放矿井、农场和市场。市场在贸易页（F4），厨房在基础页，其余新增建筑在生产页。建造、投料和运输沿用自动工人任务。
+
+|目录编号与建筑|首次完工前置|建造材料|一级每模拟秒，工人到岗且当地原料齐全|
+|---|---|---|---|
+|1 农场|木材加工厂|木15、板5|产农作物2|
+|17 牧场|农场|木20、板10|同一周期产肉类、羊毛、皮革各1|
+|2 厨房|牧场|木15、石10、板5|农作物1、肉类1制食物2|
+|14 炼钢厂|矿井|石25、板15|铁矿2、煤1制铁锭1|
+|16 工作坊|炼钢厂、牧场|石20、板15、铁锭5|羊毛、皮革、木板、铁锭各1制手工品1|
+|15 市场|木材加工厂|木15、板10|最多成交1件，金币进入本地待运成品|
+
+### 实物、升级和兼容
+
+- `can_staff_production` 检查整份当地配方，`target_resources` 发布全部产物。各项收支按实际数量入账，提货和送达只转运。建造预览和详情都传入配方字典，详情另传等级、上限、升级账单、已送数量和订单状态。矿井仍可选择石、铁、煤，切换保留旧成品。旧厨房收果路径只在缺农作物时请求补充。
+- 以下是首版平衡参数。所有可升级建筑按等级线性扩展收支和本地普通仓容量，住宅每级增加5个床位，市场每级增加每秒1件交易额度。广场不升级。升至2、3、4级分别需小镇1、3、4级。材料依次为木20板5、板15石20、板25石30铁锭10。申请时冻结 `upgrade_bill`，最后一车落地才扣料、升一级并发40经验。建造账单 `construction_cost` 用于工地和拆除返还。旧待升级单按原价结清。旧农场和厨房沿用原120木、140木账单，已有显式记录优先。旧资源缓存缺品种时从已恢复实物和流量补齐。
+- 市场运单 `market_sale` 只从广场开出。提货传入目的建筑，再核当时可卖余量。先保护未送齐的建造、升级、存仓和在产工厂十轮缺料，再保留木20、石20、板10、铁锭5、其他各5。金币不能出售。在途和撤回待运量只参与核对是否仍需退货。新需求造成缺口时，成交前把相应货移到市场待运区，由工人运回。轮换出售当地品种，单价为手工品12、铁锭及铜锭5、食物4、板3、肉类羊毛皮革2、其他1。最近成交随存档保留。普通仓容量与工厂缓冲分别计算。
+- 旧农场按旧图 ID 一次性顺转一档，保留原来的 +Y 入口。旧厨房保留4×4，搬迁和手动槽校验也沿用原占地。新六座统一5×5、默认 +X。四向静图及工作图集由美术专题交付，复用本项目 Godot 精灵和粒子流程。以320方图的 (160, 202.16) 对准地块中心，底座宽284对齐地块投影宽。施工、完工、搬迁和旋转共用此定位。工作图集6列4行，每秒10帧。厨房和炼钢厂按四向烟口定位，镜像同步，停工停止发烟。
+- 正式窗口沿用1980×1080设计基准，`canvas_items` 配合 `expand`，移除主场景2560×1440上限。相机和放置入口使用逻辑视口坐标。引擎参考为本机 Godot_Docs 的 `tutorials/rendering/multiple_resolutions.rst`、`classes/class_sprite2d.rst` 和 `classes/class_cpuparticles2d.rst`。
+
+### 复验
+
+Godot 4.7.1 RC1 在隔离项目、独立用户目录运行有界 `--headless --script res://tools/smoke_<名称>.gd`。隔离项目保留正式画布设置，移除 MCP 自动加载。测试通过须同时检查结束标志、退出码及日志中的脚本错误。
+
+- `town_industry` 255 项。正式场景放置、施工、四向镜像、烟口与工作图集，经济运单逐件交付，市场抢货和撤回，四级升级、经验与多产物，旧图和占地重复读档，成交及部分升级跨档。该脚本手动推进模拟并调用运输接口。自主搬运另由 `foundation_loop`、`game_save`、`game_save_slots`、`worker_worksites`、`kitchen_fruit_flow` 验证。
+- `building_viewport` 46 项，1280×720、1600×1200、3440×1440、3840×2160 的物理像素、逻辑坐标、场景投影和地块选择一致，扩展轴允许引擎整数视口取整。未用后台游戏窗口做视觉判断。
+- `foundation_economy` 97 项、`physical_production` 452 项、`town_resource_pressure` 148 项、`building_facing` 59 项通过。朝向用例主动制造一次 `open_temp_failed` 验证回滚。另通过 `production_selector`、`town_goods_ui`、`building_interaction`、`restore_move_contract`、`placement_rollback`。
+- 手动槽原断言只减去一趟提走的10石。新厨房拆除后另有5石从散料回到广场，实测广场11变6，现同时核对散料减少、背包和目的地。旧工地测试显式使用原农场图和120木账单，再按新升级订单送木和板。注册表补丁的字段键必须是 String，动态添加时用方括号，避免点号新增 StringName 被拒绝。
+- 联调另通过 `production_dispatch` 和 `upgrade_locked_free`，包括工人实际送齐四级升级物资。2026-12-06 本专题额外运行 `inspection_layout` 时，两项旧断言要求操作按钮和配方选择框均无描边，当前并行界面主题使用描边。此处保留原断言，由界面专题核对。
+
+### 零库存连续建镇回归
+
+在已导入资源、移除 MCP 自动加载的隔离项目中，将 APPDATA、LOCALAPPDATA 指向测试目录，用注册的 Godot 控制台执行 `--headless --path <隔离项目> --fixed-fps 60 --quit-after 3000 --script res://tools/smoke_town_industry_progression.gd`。脚本直接实例化正式主场景，无需额外测试基类。每次使用独立存档。通过后清理本次存档，失败时输出路径、工位、建筑、运单、库存及工人状态。
+
+1. 地图种子23、派工种子37。入口检查全镇实物为零，场上只有启动广场。玩家动作仅包括依次放置住宅、加工厂、两座矿井、农场、牧场、炼钢厂、厨房、工作坊、市场，指定铁矿和煤矿，以及逐级申请炼钢厂升级。全程不注入物资、经验或工人任务。
+2. 暂停实时计时，按每秒8个工人步、1次生产结算推进。1800模拟秒超时失败，每60秒打印进度。每个工人步观察广场，防止漏掉当秒已被下游取走的货。验收要求11种产物均实际获得且到过广场、市场有成交、工人背包出现从市场运往广场的金币、炼钢厂逐级升到4级。
+3. RC1 实测住宅第27秒、市场第228秒完工，金币第244秒首产、第286.5秒入广场，炼钢厂在第251、351、429秒分别升到2、3、4级。这些时间仅为实测记录。自动验收同时检查进程退出码、日志无脚本或引擎错误，并出现 `smoke_town_industry_progression: PASS`。
+
+### 2026-12-06 公开建筑目录等效整理（GD-NORM-008）
+
+- `src/economy/economy.gd` 的 `BUILDING_CATALOG` 仍是按原索引排列的18项公共常量。同一建筑的 `cost` 与 `build_cost`、`production` 与 `output_per_second` 分别指向同一份只读数值。7种有可选配方的建筑也让首项默认配方引用本建筑的默认产出。69处非空字典归为17份费用、14份产出。空字典无数值，保持原写法。
+- 即使数值相同，不同建筑和不同备选配方仍可独立调平衡。配方投入、市场实际成交、历史价格、已冻结工程账单及升级解锁均沿用原逻辑。`get_catalog()` 和 `get_catalog_entry()` 继续深复制，可独立修改返回值中的兼容字段和嵌套配方。Godot 参考见本机 Godot_Docs 的 `classes/class_dictionary.rst`、`classes/class_array.rst`。
+- RC1 隔离脚本前后各1123项检查通过。完整目录 JSON 与 Variant 二进制逐字节一致。各等级、配方、旧账单和全部512种完工组合对应的9352份快照完全一致。产业、自动派送、实体生产、选矿、基础经济、资源压力、基础流程及存档等10组回归前后均通过，零库存建镇均在第429模拟秒完成四级炼钢厂。
+- 另跑旧 `smoke_economy.gd`，改动前后日志相同。该夹具仍要求广场8床、即时存取与扣费升级，9项通过、19项失败，第75行读取不存在的等级后中止。进程退出码为0，不能据此判为通过。本次未改旧夹具。
+
+## 2026-12-10 静态建筑状态牌与招工徽标顶边锚点修复
+
+- **根因**：完工后的静态建筑是普通 `Sprite2D`，未实现施工精灵 `AnimatedBuildingSprite.get_frame_visible_top()`。此前 `AnimatedBuildingSprite.visible_top_local_y(sprite)` 对普通 `Sprite2D` 直接返回未扣除顶部透明留白的 `sprite.get_rect().position.y`，导致 320x320 静态贴图（顶部存在 48~104px 透明留白，如 `ranch.png` 76px、`ranch-r270.png` 104px、`farm-r180.png` 97px、`workshop.png` 62px）头顶的 `WorksiteStatusPlate` 状态图标与缺员招工徽标整体飘高。
+- **修复**：在 `src/world/animated_building_sprite.gd` 的 `visible_top_local_y(sprite: Sprite2D) -> float` 中，保持施工精灵 `has_method("get_frame_visible_top")` 既有分支不变；对普通静态 `Sprite2D`（`sprite.texture != null`），复用 `TextureMetricsCache.get_frame_used_rects(sprite.texture, maxi(sprite.hframes, 1), maxi(sprite.vframes, 1))` 静态帧缓存，取 `rects[clampi(sprite.frame, 0, rects.size() - 1)]`，当 `used_rect.size.y > 0` 时按 `sprite.flip_v` 分别扣除 `frame_height - float(used_rect.end.y)` 或 `float(used_rect.position.y)`。`src/world/worksite_status_plate.gd` 无需修改即自动受益，且帧循环零 `get_image()` GPU-CPU 回读。Godot 引擎参考见本机 `Godot_Docs` 的 `classes/class_sprite2d.rst`。
+- **验证**：Godot 4.7.1 RC1 mono 隔离 `APPDATA` 下通过 `--headless --script res://src/world/animated_building_sprite.gd --check-only`（退出码 0）；定向无头验证脚本覆盖 `ranch.png`、`ranch-r270.png`、`farm.png`、`farm-r180.png`、`workshop.png`、`market.png`、`kitchen.png` 共 7 张静态贴图的常规态、`flip_v` 态、10 次重复调用缓存命中（`TextureMetricsCache.get_image_calls` 零增长）、`WorksiteStatusPlate` 未选中/选中底边对齐及施工 `AnimatedBuildingSprite` 零回归，全部通过；既有 `tools/smoke_building_interaction.gd` 通过（0 failures）。`tools/smoke_status_overlay_anchor.gd` 第 64 行旧静态断言写死了未扣除顶部透明留白的旧行为，交由 `validation-tools` 专题统一适配。
+
+## 2026-12-11 读取存档时恢复工人撤离路线
+
+- 工人生产与施工使用建筑开口朝内第一格。建筑重叠搬迁时，仍在撤离的工人可保存 `workers[id].work_door`，其中记录建筑编号和原门外坐标。
+- `Main._restore_from_registry()` 生成工人后、恢复在途运单前，调用 `restore_worker_door()`。缺字段的旧档按空状态恢复。这样运单重建路线时，工人可先经新门离开，再继续送货。
+- Godot 4.7.1 RC1 隔离无窗口复验中，将已到岗的木材加工厂平移一格，保存并重载带一件货物的原工人。修复前路线停在 `(-16, 2)`，货物无法交付，7/9 项通过，退出码 1。修复后路线经 `(-15, 2)` 到 `(-14, 2)`，货物只交付一次，9/9 项通过，退出码 0。正式存档槽、工位饱和专项及 `main.gd --check-only` 同样通过。

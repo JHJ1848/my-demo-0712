@@ -11,7 +11,7 @@ const TownUiTheme = preload("res://src/ui/ui_theme.gd")
 
 
 func _ready() -> void:
-	TownUiTheme.apply_text_style(self, TownUiTheme.FONT_BODY, TownUiTheme.TEXT_PRIMARY)
+	TownUiTheme.apply_button_theme(self)
 	_refresh()
 	_mouse_feedback()
 

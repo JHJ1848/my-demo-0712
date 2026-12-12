@@ -1,6 +1,8 @@
 # 矿镇人形角色的 3D 预渲染工作流
 
-角色的 Blender 工作目录为 [assets/source/blender/workers/](../../assets/source/blender/workers/)。男、女基础绑定分别保存在 `miner-humanoid-v1.blend` 和 `female-worker-humanoid-v1.blend`。编辑 60 fps 动作时打开 `miner-motion-60fps-eyes-1129.blend`，动作审阅工程为 `miner-motion-review-1126.blend`。两份动作工程通过同目录相对路径记录女工模型来源。
+新建、续做与复用均按[三维制作](static-modeling.md)逐步核验 Forma。下列 Blender 文件仅用于追溯旧资产，不构成切换工具的许可。动作运行时归[工人动作](worker-animation.md)。
+
+旧工程目录为 [assets/source/blender/workers/](../../assets/source/blender/workers/)。男、女基础绑定分别保存在 `miner-humanoid-v1.blend` 和 `female-worker-humanoid-v1.blend`。编辑 60 fps 动作时打开 `miner-motion-60fps-eyes-1129.blend`，动作审阅工程为 `miner-motion-review-1126.blend`。两份动作工程通过同目录相对路径记录女工模型来源。
 
 ## 从三视图到动作库
 
@@ -9,7 +11,7 @@
 当前工人已由修正虹膜的 Miner 人形骨架导出，生产参数见[统一相机与光照](../rule/prerender-camera-light.md)。正式入口已加载 52 张新帧，10 名工人的待机贴图在同一脚点连续换帧。[正式入口截图](../../artifacts/screenshots/worker-prerender-runtime.png)
 
 1. 两张角色设定图各含正、侧、背正交视图。统一 A 姿势、肩肘膝高度、地面线与身高标尺，工具单独交付。用户用外接服务生成两款正式 GLB，每款回传可绑定网格、UV、贴图、单位、正面方向和使用授权。保留高模作为细节源，用关节处可弯折的低模绑定和烘焙法线。验收以游戏显示尺寸下的轮廓为准。
-2. 在 Blender 保存一份主骨架。根骨位于两脚之间地面，骨盆控制身体起伏。固定骨名、父子关系、局部轴、左右约定与绑定姿势。材质换色直接复用权重。服装或几何轮廓改变时，把新网格绑定同一骨架，转移权重后检查肩、肘、膝。帽子等刚性件可直接跟骨。
+2. 保留一份可编辑的主骨架。根骨位于两脚之间地面，骨盆控制身体起伏。固定骨名、父子关系、局部轴、左右约定与绑定姿势。材质换色直接复用权重。服装或几何轮廓改变时，把新网格绑定同一骨架，转移权重后检查肩、肘、膝。帽子等刚性件可直接跟骨。
 3. 手脚比例明显变化时，保留目标角色自己的绑定姿势。建立源骨与目标骨映射，对齐局部轴、身高和静止姿势，通过 IK 固定支撑脚和双手接触点，将结果烘焙到目标骨架。保留主动作供下次重烘，不修改主曲线迁就某个角色。参考 [Blender 蒙皮](https://docs.blender.org/manual/en/latest/modeling/modifiers/deform/armature.html) 与 [glTF 交付](https://docs.blender.org/manual/en/latest/addons/scene_gltf2.html)。
 
 | 主动作 | 循环及检查点 |
@@ -70,11 +72,14 @@
 ## 功能与场景索引
 
 <!-- project-memory:features:start -->
+- [图片缩放与画质](../rule/image-scaling-quality.md) - 缩略图、mipmap、离线分档与审计
+- [预渲染相机与光照](../rule/prerender-camera-light.md) - 正交投影、视角、灯位与脚点
 <!-- project-memory:features:end -->
 
 ## 专题变更索引
 
 <!-- project-memory:changes:start -->
+- [女工模型与绑定](../change/prerender-sprites/2026-11-26-female-worker.md)
 - [3D预渲染角色工作流归档](../change/prerender-sprites/2026-11-24_3d预渲染角色工作流.md) - 记录外接模型回传、共骨架动作与Blender到Godot的验收边界。
 - [Blender 工人奔跑制作与视口跳帧排查](../change/prerender-sprites/2026-12-01_工人奔跑制作与视口跳帧排查.md) - 从当前绑定工程制作大步奔跑，验证交叉摆臂与触地，再用同一视口实测播放帧率。
 <!-- project-memory:changes:end -->

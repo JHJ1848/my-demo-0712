@@ -6,8 +6,15 @@ const BUILD_TRAY_PREFIX := "ui.build-tray."
 const BUILDING_PREFIX := BUILD_TRAY_PREFIX + "building."
 const CATEGORY_PREFIX := BUILD_TRAY_PREFIX + "category."
 const PORTRAIT_PREFIX := "ui.worker-portrait."
+const WORKER_PORTRAITS := [
+	"res://assets/ui/processed/worker-portraits/male.png",
+	"res://assets/ui/processed/worker-portraits/female.png",
+]
+const TOWN_ICON_PREFIX := "ui.town-icon."
+const SKIN_PREFIX := "ui.town-skin."
 
 static var _entries: Dictionary = {}
+static var _portraits: Dictionary[int, Texture2D] = {}
 
 
 static func texture(id: String) -> Texture2D:
@@ -24,7 +31,7 @@ static func size(id: String) -> Vector2:
 	return Vector2(float(dimensions[0]), float(dimensions[1]))
 
 
-## Both art tiers use the same saved definition and avatar indices as their world sprites.
+## Both art tiers use the same saved definition indices as their world sprites.
 static func buildingThumbnail(definitionIndex: int, compact: bool = false) -> Texture2D:
 	var entry := _entry("%s%d.%s" % [BUILDING_PREFIX, definitionIndex, _variantName(compact)])
 	if entry.is_empty():
@@ -44,8 +51,21 @@ static func categoryIcon(categoryKey: String, compact: bool = false) -> Texture2
 	return texture("%s%s.%s" % [CATEGORY_PREFIX, categoryKey, _variantName(compact)])
 
 
-static func workerPortrait(avatarIndex: int, compact: bool = false) -> Texture2D:
-	return texture("%s%d.%s" % [PORTRAIT_PREFIX, avatarIndex, _variantName(compact)])
+## 与 Main._spawn_worker 的人物图集一致，偶数男、奇数女。
+static func workerPortrait(avatarIndex: int) -> Texture2D:
+	var index := avatarIndex % 2
+	if not _portraits.has(index):
+		_portraits[index] = load(WORKER_PORTRAITS[index]) as Texture2D
+	return _portraits[index]
+
+
+## HUD and camera-scaled world art share a semantic key but use separate native textures.
+static func townIcon(key: String, layer: String = "hud") -> Texture2D:
+	return texture("%s%s.%s" % [TOWN_ICON_PREFIX, key, layer])
+
+
+static func skinLayer(key: String) -> Dictionary:
+	return _entry(SKIN_PREFIX + key)
 
 
 static func _variantName(compact: bool) -> String:
@@ -60,6 +80,9 @@ static func _entry(id: String) -> Dictionary:
 			var logical_id: String = item.get("logical_id", "")
 			if (logical_id.begins_with(PANEL_PREFIX)
 					or logical_id.begins_with(BUILD_TRAY_PREFIX)
-					or logical_id.begins_with(PORTRAIT_PREFIX)):
+					or logical_id.begins_with(PORTRAIT_PREFIX)
+					or logical_id.begins_with(TOWN_ICON_PREFIX)
+					or logical_id.begins_with("ui.waterworks.")
+					or logical_id.begins_with(SKIN_PREFIX)):
 				_entries[logical_id] = item
 	return _entries.get(id, {})

@@ -47,6 +47,11 @@ func _run() -> void:
 	var position_row := inspection.find_child("Field_位置", true, false)
 	var position_value := position_row.get_child(-1) as Label
 	var first_cell := grid.get_child(0)
+	var logical_cell: Vector2i = worker.cell
+	sprite.position = sprite.position.lerp(main.grid.cell_to_world_center(logical_cell + Vector2i.RIGHT), 0.5)
+	await process_frame
+	await process_frame
+	_expect(position_value.text == "%d, %d" % [logical_cell.x, logical_cell.y], "between cells the detail still reports the last logical cell")
 	var start := Vector2i(8, 7)
 	while start.y < 40 and not main.grid.can_place(start, Vector2i(3, 1)):
 		start.y += 1
@@ -88,6 +93,13 @@ func _run() -> void:
 	await process_frame
 	_expect(portrait.texture.region == sprite.region_rect and portrait.flip_v, "selected worker subregion and vertical flip reach the portrait")
 
+	worker.cell = start + Vector2i(3, 0)
+	worker.cargo = {}
+	await process_frame
+	await process_frame
+	var arrived: Vector2i = worker.cell
+	_expect(_contains_labels(_labels_under(inspection), ["存储 0/20", "%d, %d" % [arrived.x, arrived.y]]), "cargo refresh also reports the newly reached cell")
+
 	await _show_worker_details(main, "worker-2")
 	var second: Dictionary = workers["worker-2"]
 	var second_position := inspection.find_child("Field_位置", true, false).get_child(-1) as Label
@@ -107,6 +119,15 @@ func _run() -> void:
 	_expect(not main._selected_resource_element_id.is_empty() and inspection.get("_portrait_source") == null and not inspection.get("_snapshot").has("read_worker_cell"), "resource inspection releases the selected worker")
 	await _show_worker_details(main, worker_id)
 	_expect(main._selected_resource_element_id.is_empty() and inspection.get("_portrait_source") == sprite, "short-clicking a worker releases the selected resource")
+
+	var read_cell: Callable = inspection.get("_snapshot")["read_worker_cell"]
+	var last_cell: Vector2i = worker.cell
+	worker_manager.remove_all_workers()
+	main._sync_worker_detail()
+	_expect(main.get("_selected_worker_id").is_empty() and read_cell.call() == last_cell, "removal clears selection and a pending position read is safe")
+	await process_frame
+	await process_frame
+	_expect(inspection.get("_portrait_source") == null and not inspection.get("_snapshot").has("read_worker_cell"), "inspection releases the removed worker's portrait and position")
 
 	main.queue_free()
 	await process_frame

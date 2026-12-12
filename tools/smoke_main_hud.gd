@@ -5,30 +5,25 @@ extends SceneTree
 const MainScene := preload("res://src/main.tscn")
 const HudControllerClass = preload("res://src/ui/hud_controller.gd")
 const TownUiTheme = preload("res://src/ui/ui_theme.gd")
-const LAYOUT_PATH := "user://ui_layout.json"
+const LayoutSmoke := preload("res://tools/smoke_ui_layout.gd")
 
 var _failures := 0
-var _layout_file_existed := false
-var _original_layout_file := PackedByteArray()
 
 
 func _init() -> void:
 	call_deferred("_run")
 
 
-func _initialize() -> void:
-	# 与 smoke_ui_layout 相同的防护：备份并移除用户布局持久化，避免残留的自定义
-	# transform 在 reset_to_defaults 后被重放、破坏 hint/inspection 对齐断言；退出时恢复。
-	_layout_file_existed = FileAccess.file_exists(LAYOUT_PATH)
-	if _layout_file_existed:
-		_original_layout_file = FileAccess.get_file_as_bytes(LAYOUT_PATH)
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(LAYOUT_PATH))
-
-
 func _run() -> void:
+	var fixture_dir := LayoutSmoke.create_fixture_user_dir()
+	if fixture_dir.is_empty():
+		quit(1)
+		return
+	node_added.connect(preload("res://tools/smoke_game_save.gd").silence_fixture_music)
 	root.size = Vector2i(1280, 720)
 	root.content_scale_size = Vector2i(1280, 720)
 	var main := MainScene.instantiate()
+	main.save_path = "user://hud-smoke-town.json"
 	root.add_child(main)
 	for _frame in 8:
 		await process_frame
@@ -47,8 +42,9 @@ func _run() -> void:
 	var bottom := hud.find_child("BottomPanel", true, false) as Control
 	var tabs := hud.find_child("BuildTabs", true, false) as Panel
 	var rail := tabs.get_node("BuildTabRail") as VBoxContainer
-	var expected_tabs := ["基础", "生产"]
-	_expect(rail.get_child_count() == expected_tabs.size(), "construction module exposes the two foundation categories")
+	# 适配开放独立货仓后补回的「存储」页签，校验四个激活建造分类。
+	var expected_tabs := ["基础", "生产", "存储", "贸易"]
+	_expect(rail.get_child_count() == expected_tabs.size(), "construction module exposes the four active categories")
 	var item_bar := main.get_node_or_null("HUD/BottomPanel/Margin/Content/ItemBarScrollerWrapper/ItemBarScroller/ItemBar") as HBoxContainer
 	if item_bar == null:
 		item_bar = main.get_node_or_null("HUD/BottomPanel/Margin/Content/ItemBar") as HBoxContainer
@@ -64,9 +60,15 @@ func _run() -> void:
 			var art := card.get_node("Artwork") as TextureRect
 			var status := card.get_node("ProgressLabel") as Label
 			var unlock: Dictionary = main._economy.validate_building_unlock(card.get_meta("definition_index"))
-			_expect(art.texture != null and card.modulate == Color.WHITE, "construction card shows full-color artwork")
-			_expect(not status.text.is_empty() and card.disabled == (not unlock.ok)
-				and (unlock.ok or str(unlock.reason) in status.text), "construction card shows its current unlock status")
+			_expect(art.texture != null and card.modulate == Color.WHITE and art.self_modulate == (Color.WHITE if unlock.ok else Color.BLACK),
+				"only locked building silhouettes are black")
+			_expect(status.text == main._building_definitions[card.get_meta("definition_index")].name
+				and card.disabled == (not unlock.ok), "building caption shows only the name")
+			card.mouse_entered.emit()
+			var tip: Label = hud._tooltip_title
+			_expect(hud._build_card_tooltip.visible and tip.text.begins_with(status.text)
+				and (unlock.ok or str(unlock.reason) in tip.text), "hover exposes the unlock requirement")
+			card.mouse_exited.emit()
 	var resources: Dictionary = hud.get("_resource_bars")
 	var economy: Node = main.get("_economy")
 	var resource_keys: Array = economy.get_snapshot().keys()
@@ -107,7 +109,7 @@ func _run() -> void:
 	_expect(wood_meter.get_lit_segments() == 6 - economy.get_resource_display_snapshot()["wood"]["level"], "the refreshed meter uses current stock and demand")
 	_expect(wood_bar.amount_text == "1.0K", "surplus wood still shows its compact stock amount")
 	var strip := hud.find_child("ResourceStrip", true, false) as GridContainer
-	_expect(strip != null and strip.columns == 2, "resource board wraps its cards in a two-column grid")
+	_expect(strip != null and strip.columns == 3, "resource board wraps its cards in a three-column grid")
 	var inspection := hud.find_child("InspectionPanel", true, false) as Control
 	hud.call("show_inspection", {"name": "工坊", "category": "生产", "texture": null, "rows": [["每秒产出", "木材 2"]], "actions": []})
 	inspection.call("set_expanded", true, false)
@@ -115,6 +117,9 @@ func _run() -> void:
 	_expect(detail_name != null and detail_name.text == "工坊", "inspection accepts an item image and meaningful fields snapshot")
 	_expect((inspection.get("_details") as Control).visible, "inspection shows selected item fields")
 	var hint := hud.get_node("HintPanel") as Control
+	var speed: Control = hud.get_node("SimulationSpeedBar")
+	_expect(speed.is_visible_in_tree() and hint.get_global_rect().end.y <= speed.get_global_rect().position.y
+		and speed.get_global_rect().end.y <= bottom.get_global_rect().position.y, "speed row between messages and construction tray")
 	_expect(is_equal_approx(hint.get_global_rect().position.x, inspection.get_global_rect().position.x), "hint aligns to the inspection left edge")
 	_expect(is_equal_approx(hint.get_global_rect().end.x, inspection.get_global_rect().end.x), "hint aligns to the inspection right edge")
 	_expect(hint.get_global_rect().end.y < bottom.get_global_rect().position.y, "hint leaves a safe gap above construction module (%s < %s)" % [hint.get_global_rect().end.y, bottom.get_global_rect().position.y])
@@ -130,8 +135,13 @@ func _run() -> void:
 	var target_element_id := ""
 	for child in decoration_layer.get_children():
 		if child is Sprite2D and child.has_meta("registry_id"):
+			# 自动采集可能已抢先标记首个资源点，手动标记需从仍有存量的未标记点开始。
+			var element_id := str(child.get_meta("registry_id"))
+			var resource: Dictionary = main._resource_nodes.get_node(element_id)
+			if resource.is_empty() or resource.remaining <= 0 or resource.marked:
+				continue
 			target_sprite = child
-			target_element_id = str(child.get_meta("registry_id"))
+			target_element_id = element_id
 			break
 	_expect(target_sprite != null, "decoration layer exposes a selectable resource sprite")
 	if target_sprite != null:
@@ -153,6 +163,8 @@ func _run() -> void:
 		_expect(main.cancel_resource_collection(target_element_id), "cancel_resource_collection clears the mark")
 		await process_frame
 		_expect(not (main.get("_gather_mark_icons") as Dictionary).has(target_element_id), "status icon removed after player cancel")
+	if not LayoutSmoke.close_fixture(main, fixture_dir):
+		_failures += 1
 	_finish()
 
 
@@ -165,19 +177,9 @@ func _expect(condition: bool, message: String) -> void:
 
 
 func _finish() -> void:
-	_restore_layout_file()
 	if _failures == 0:
 		print("smoke_main_hud: PASS")
 		quit(0)
 	else:
 		printerr("smoke_main_hud: %d check(s) failed" % _failures)
 		quit(1)
-
-
-func _restore_layout_file() -> void:
-	if _layout_file_existed:
-		var file := FileAccess.open(LAYOUT_PATH, FileAccess.WRITE)
-		file.store_buffer(_original_layout_file)
-		file.close()
-		return
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(LAYOUT_PATH))

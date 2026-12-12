@@ -1,6 +1,7 @@
 # UI SFX source and semantic mapping
 
-All files in this folder use the semantic convention
+See [Town Foley](../town-foley.md) for the current selection and interface clips.
+The original drag and construction clips use the semantic convention
 `assets/audio/sfx/ui/<event>/<runtime-file>.ogg`.
 
 - Source package: Kenney UI Audio 1.0
@@ -13,7 +14,6 @@ All files in this folder use the semantic convention
 
 | Semantic event | Runtime file | Package file | Runtime SHA-256 |
 | --- | --- | --- | --- |
-| entity selection | `selection/entity-select.ogg` | `Audio/click1.ogg` | `59175ac17cd49a68dd736285738441287636112a84a6f7ce0d89921bda5a5360` |
 | entity drag start | `drag-start/entity-drag-start.ogg` | `Audio/mouseclick1.ogg` | `ece1210c62ccae6c9ea4f4c59466d9d453d6b357c7d4b1a6c31196e5e6fea1bf` |
 | accepted entity drag drop | `drag-accepted/entity-drag-accepted.ogg` | `Audio/mouserelease1.ogg` | `23cb78cea76d8f1bb1266af228101a09b5d62063f4ac87ead15b1d395c6181f0` |
 | building placement commit / construction completion | `construction/building-commit.ogg` | `Audio/click5.ogg` | `52d41e0bb012731bf2a391d53ffb52265ef21589c7701e66b391d5e36a65b293` |

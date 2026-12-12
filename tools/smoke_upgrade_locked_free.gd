@@ -25,7 +25,7 @@ func _run() -> void:
 		"actions": [{"action": "升级", "label": "升级", "enabled": true}],
 	}
 	panel.show_inspection(snapshot)
-	var actions := panel.get("_actions") as HBoxContainer
+	var actions := panel.get("_actions_row") as HBoxContainer
 	var button := actions.get_node("Action_升级") as Button
 	_expect(button != null, "upgrade action button exists")
 	panel.action_requested.connect(func(_action: String) -> void:

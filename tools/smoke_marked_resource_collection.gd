@@ -121,12 +121,21 @@ func _check_multi_worker_delivery(main, manager) -> void:
 		if manager._workers[worker_id].dragging:
 			manager.cancel_drag(worker_id)
 	var near: Vector2i = main._town_square_center_cell() + Vector2i(4, 0)
-	_register_resource(main, "smoke.manual", "stone", "coal", near, 87)
+	_register_resource(main, "smoke.manual", "stone", "coal", near, 87, Vector2i(4, 4))
 	var coal_before: int = main._economy.get_snapshot()["coal"]
 	_expect(main.toggle_resource_collection("smoke.manual"), "manual multi-worker source can be marked")
 	manager._run_task_scheduler()
-	_expect(manager._claimed_resource_nodes.get("smoke.manual", []).size() == 5, "87 marked units reserve four full packs and one partial pack")
-	_expect(_advance_stock(main, manager, "coal", coal_before + 87), "six workers deplete a shared source and deliver exactly its stock")
+	_expect(manager._claimed_resource_nodes.get("smoke.manual", []).size() == 4, "four of six idle workers reserve a large manual mark")
+	# 限员后第 5 包须等名额释放，逐笔核对同一模拟步内的多次入库。
+	var delivered: Array[int] = [0]
+	var record_delivery := func(snapshot: Dictionary):
+		var total: int = snapshot.coal - coal_before
+		if total != delivered.back():
+			delivered.append(total)
+	main._economy.resources_changed.connect(record_delivery)
+	_expect(_advance_stock(main, manager, "coal", coal_before + 87), "workers deplete a shared source and deliver exactly its stock")
+	main._economy.resources_changed.disconnect(record_delivery)
+	_expect(delivered == [0, 20, 40, 60, 80, 87], "four full loads and a seven-unit tail reach the plaza: %s" % [delivered])
 	_expect(not manager._claimed_resource_nodes.has("smoke.manual") and _metadata(main, "smoke.manual").is_empty(), "shared depletion releases every claim and removes the node")
 
 	_register_resource(main, "smoke.auto", "tree", "wood", near, 500)
@@ -134,7 +143,7 @@ func _check_multi_worker_delivery(main, manager) -> void:
 	var wood_before: int = main._economy.get_snapshot().wood
 	main._auto_gather.queue_resource("wood")
 	manager._run_task_scheduler()
-	_expect(_metadata(main, "smoke.auto").get("gather_mark_auto", false) and manager._claimed_resource_nodes.get("smoke.auto", []).size() == 6, "six idle workers claim one automatic mark")
+	_expect(_metadata(main, "smoke.auto").get("gather_mark_auto", false) and manager._claimed_resource_nodes.get("smoke.auto", []).size() == 1, "one of six idle workers claims a single-cell automatic mark")
 	var carried := 0
 	for _step in 600:
 		manager._process(0.1)
@@ -159,14 +168,15 @@ func _advance_stock(main, manager, key: String, expected: int) -> bool:
 	return false
 
 
-func _register_resource(main, element_id: String, kind: String, resource_key: String, cell: Vector2i, remaining: int = 20) -> void:
+func _register_resource(main, element_id: String, kind: String, resource_key: String, cell: Vector2i, remaining: int = 20, footprint := Vector2i.ONE) -> void:
 	var asset_id: String = main.DECORATION_ASSETS[kind][0]
 	main._registry.register({
 		"id": element_id,
 		"scenario": main.SCENARIO_ID,
 		"kind": "decoration",
 		"cell": cell,
-		"world_position": main.grid.footprint_anchor(cell, Vector2i.ONE),
+		"footprint": footprint,
+		"world_position": main.grid.footprint_anchor(cell, footprint),
 		"asset_id": asset_id,
 		"metadata": {"display_kind": kind, "resource_key": resource_key, "resource_remaining": remaining, "gather_marked": false, "crop_remaining": 20 if kind == "tree" else 0},
 	})

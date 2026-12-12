@@ -40,8 +40,8 @@ func _run() -> void:
 	var move := panel.find_child("Action_移动", true, false) as Button
 	var remove := panel.find_child("Action_删除", true, false) as Button
 	var action_skin := recruit.get_theme_stylebox("normal")
-	_expect(action_skin != null and recruit.size == Vector2(96, 36), "vector action button uses theme styling")
-	_expect(recruit.get_theme_constant("outline_size") == 0, "action labels use no outline")
+	_expect(action_skin is TownUiTheme.TownSkin and recruit.size == Vector2(96, 36), "material action button retains its size")
+	_expect(recruit.get_theme_constant("outline_size") == 1, "light action labels retain a dark outline")
 	_expect(move.disabled and remove.disabled and not recruit.disabled, "both disabled snapshot forms work")
 	_expect(move.get_meta(TooltipPlacement.TEXT_META) == "主广场不可移动", "disabled action retains its hover reason")
 	move.pressed.emit()
@@ -70,7 +70,7 @@ func _run() -> void:
 	await _show_and_check(panel, production)
 	var selector := panel.find_child("ProductionSelector", true, false) as OptionButton
 	_expect(selector.selected == 1 and selector.clip_text and not selector.fit_to_longest_item, "long recipe does not drive the selector width")
-	_expect(selector.get_theme_constant("outline_size") == 0, "recipe field uses no outline")
+	_expect(selector.get_theme_constant("outline_size") == 1, "light recipe text retains a dark outline")
 	var description := str(selector.get_meta(TooltipPlacement.TEXT_META))
 	_expect(description.contains("铁锭 2.5/s") and description.contains("铜锭 40/s") and description.contains("金币 60000/s"), "recipe tooltip preserves every amount")
 	selector.item_selected.emit(0)
@@ -89,11 +89,16 @@ func _run() -> void:
 	_check_bin(panel, "待运成品", "copper_ingot", 40)
 	_check_bin(panel, "待运成品", "gold", 60000)
 	var output_row := panel.find_child("Field_待运成品", true, false) as Control
-	var goods_scroll := output_row.get_child(1) as ScrollContainer
-	goods_scroll.scroll_horizontal = ceili(goods_scroll.get_h_scroll_bar().max_value)
 	await process_frame
 	var last_good := output_row.find_child("gold", true, false) as Control
-	_expect(goods_scroll.scroll_horizontal > 0 and goods_scroll.get_global_rect().grow(0.1).encloses(last_good.get_global_rect()), "the last buffered resource can be read in a narrow status column")
+	_expect(output_row is HFlowContainer and output_row.get_global_rect().grow(0.1).encloses(last_good.get_global_rect()), "the last buffered resource wraps inside the narrow status column")
+	var structured := production.duplicate(true)
+	structured.rows[-1][1] = "按车间库存显示"
+	structured["factory_stock"] = {"待运成品": {"iron_ingot": 23}}
+	panel.show_inspection(structured)
+	_check_bin(panel, "待运成品", "iron_ingot", 23)
+	output_row = panel.find_child("Field_待运成品", true, false) as Control
+	_expect(output_row.get_meta(TooltipPlacement.TEXT_META) == "待运成品 · 按车间库存显示", "the tooltip keeps the row text while the icon and quantity use the resource ID")
 	await _show_and_check(panel, {
 		"name": "工人 1", "category": "角色", "texture": PREVIEW, "rows": [["位置", "9, -3"]],
 		"storage": {"capacity": 20, "items": ["wood", "crop", "coal"]},
@@ -171,6 +176,7 @@ func _run() -> void:
 ## 实际送货、生产与提货走经济信号，选中一次后面板应持续显示三个独立库存。
 func _check_open_sawmill() -> void:
 	const MILL := 41
+	const MINE := 42
 	var path := "user://sawmill-inspection-%d-%d.json" % [OS.get_process_id(), Time.get_ticks_usec()]
 	paused = true
 	node_added.connect(SaveFixture.silence_fixture_music)
@@ -178,6 +184,7 @@ func _check_open_sawmill() -> void:
 	main.save_path = path
 	root.add_child(main)
 	SaveFixture.add_legacy_site(main, MILL, 13, Vector2i(-20, 0))
+	SaveFixture.add_legacy_site(main, MINE, 10, Vector2i(20, 0))
 	main.free()
 	main = SaveFixture.MainScene.instantiate()
 	main.save_path = path
@@ -191,6 +198,8 @@ func _check_open_sawmill() -> void:
 	var economy: Node = main._economy
 	_check_bin(panel, "厂内原料", "wood", 0)
 	_check_bin(panel, "待运成品", "plank", 0)
+	_expect(panel._snapshot.get("factory_stock", {}) == {"厂内原料": {"wood": 0}, "待运成品": {"plank": 0}},
+		"the formal sawmill snapshot includes both stock IDs at zero")
 	_expect(_has_label(panel, "等候原料送达"), "the open inspector shows the economic reason before delivery")
 	economy.register_collected_cargo("wood", 18)
 	_expect(economy.put_logistics_goods(MILL, "wood", 18), "wood reaches the sawmill")
@@ -199,8 +208,10 @@ func _check_open_sawmill() -> void:
 	for cycle in 4:
 		economy.run_production_tick()
 	_check_bin(panel, "厂内原料", "wood", 10)
-	_check_bin(panel, "待运成品", "plank", 4)
-	_expect(_has_label(panel, "运行中") and _has_label(panel, "独立货仓 0/20"), "production runs with ten wood and four planks, leaving ordinary storage empty")
+	# 按本厂独立货仓（0/20）新规，加工厂产出的 4 块木板直接存入本厂自带 storage_inventory。
+	_check_bin(panel, "待运成品", "plank", 0)
+	_expect(int(economy.get_building_snapshot(MILL).storage_inventory.get("plank", 0)) == 4, "four finished planks are stored directly into the sawmill own storage_inventory")
+	_expect(_has_label(panel, "运行中") and _has_label(panel, "独立货仓 4/20"), "production runs with ten wood remaining and four planks in sawmill storage 4/20")
 	for viewport_size in [Vector2i(1280, 720), Vector2i(1000, 720)]:
 		root.content_scale_size = viewport_size
 		root.size = viewport_size
@@ -215,10 +226,10 @@ func _check_open_sawmill() -> void:
 		for key in ["厂内原料", "待运成品"]:
 			var row := panel.find_child("Field_" + key, true, false) as Control
 			if row:
-				var amount_list := row.get_child(1) as ScrollContainer
 				_expect(status.get_global_rect().grow(0.1).encloses(row.get_global_rect())
-					and amount_list.get_child(0).size.x <= amount_list.size.x, "the complete %s amount fits %s" % [key, viewport_size])
-	_expect(economy.take_logistics_goods(MILL, "plank", 4) == 4, "all four finished planks are collected")
+					and row.get_global_rect().grow(0.1).encloses(row.get_child(1).get_global_rect()), "the complete %s amount fits %s" % [key, viewport_size])
+	_expect(economy.take_logistics_goods(MILL, "plank", 4) == 4
+		and int(economy.get_building_snapshot(MILL).storage_inventory.get("plank", 0)) == 0, "all four finished planks are collected from sawmill own storage_inventory")
 	_check_bin(panel, "待运成品", "plank", 0)
 	_check_bin(panel, "厂内原料", "wood", 10)
 	economy.refund({"stone": 3})
@@ -226,6 +237,21 @@ func _check_open_sawmill() -> void:
 		and economy.put_logistics_goods(MILL, "stone", 3), "a separate shipment fills three ordinary storage slots")
 	_expect(panel._is_expanded and _has_label(panel, "独立货仓 3/20"), "the same open inspector shows ordinary cargo independently")
 	_check_bin(panel, "厂内原料", "wood", 10)
+
+	economy.set_assigned_workers(MINE, 1, 1)
+	economy.run_production_tick()
+	_expect(int(economy.get_building_snapshot(MINE).storage_inventory.get("stone", 0)) == 2, "mine stone output is stored directly into the mine own storage_inventory")
+	economy.select_production_option(MINE, "coal_mining")
+	main._select_building_for_inspection(MINE)
+	var input_row := panel.find_child("Field_厂内原料", true, false) as Control
+	var output_row := panel.find_child("Field_待运成品", true, false) as Control
+	_expect(input_row != null and _has_label(input_row, "无需原料"), "the mine still shows the no-input label")
+	_check_bin(panel, "待运成品", "coal", 0)
+	_expect(_has_label(panel, "独立货仓 2/20"), "the mine inspector shows 2/20 stored stone in its own storage")
+	_expect(output_row != null and output_row.get_child_count() == 2
+		and output_row.get_child(1).name == "coal"
+		and output_row.get_meta(TooltipPlacement.TEXT_META) == "待运成品 · 煤炭 0",
+		"the switched mine recipe retains its current output slot and tooltip after stone enters own storage")
 	main.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 

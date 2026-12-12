@@ -1,5 +1,12 @@
 # 港口场景专题记忆
 
+## 功能与场景索引
+
+<!-- project-memory:features:start -->
+- [存档持久化](../rule/save-persistence.md) - 注册表、稳定 ID、读档、恢复与原子写入
+- [场景边界](../rule/scenario-boundaries.md) - 主镇、矿区、港口、输入归属
+<!-- project-memory:features:end -->
+
 ## 专题范围
 
 - module_key：`port-scenario`

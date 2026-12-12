@@ -2,7 +2,8 @@ extends SceneTree
 
 const PortSceneClass = preload("res://src/scenarios/port/port_scene.gd")
 const WorldElementRegistryClass = preload("res://src/world/world_element_registry.gd")
-const SMOKE_PATH := "user://port-persistence-smoke.json"
+var _smoke_path := "user://port-persistence-smoke-%d-%d.json" % [OS.get_process_id(), Time.get_ticks_usec()]
+var _failures := 0
 
 
 func _init() -> void:
@@ -10,21 +11,31 @@ func _init() -> void:
 
 
 func _run() -> void:
-	_remove_smoke_file()
+	var count = _run_checks()
+	_remove_smoke_files()
+	# quit() takes effect at the end of the iteration. Report and exit exactly once.
+	if _failures == 0 and count is int and count > 0:
+		print("PORT_PERSISTENCE_SMOKE_OK count=%d" % count)
+		quit(0)
+	else:
+		if _failures == 0:
+			push_error("PORT_PERSISTENCE_SMOKE_FAILED checks did not complete")
+		quit(1)
+
+
+func _run_checks() -> int:
 	var first = WorldElementRegistryClass.new()
 	for element in PortSceneClass.preset_elements():
 		_expect(first.register(element)["ok"], "preset registration")
-	_expect(first.save(SMOKE_PATH)["ok"], "first save")
+	_expect(first.save(_smoke_path)["ok"], "first save")
 	var expected := _sorted_snapshot(first.snapshot())
 	var restored = WorldElementRegistryClass.new()
-	var load_result: Dictionary = restored.load(SMOKE_PATH)
+	var load_result: Dictionary = restored.load(_smoke_path)
 	_expect(load_result["ok"] and load_result["loaded"], "fresh registry load")
 	_expect(_sorted_snapshot(restored.snapshot()) == expected, "snapshot equality")
 	_expect(_has_all_kinds(restored.snapshot()), "five element kinds")
 	_expect(_records_match_projection(restored.snapshot()), "port records and projection")
-	_remove_smoke_file()
-	print("PORT_PERSISTENCE_SMOKE_OK count=%d" % expected.size())
-	quit()
+	return expected.size()
 
 
 func _sorted_snapshot(snapshot: Array) -> Array:
@@ -62,13 +73,12 @@ func _records_match_projection(snapshot: Array) -> bool:
 func _expect(value: bool, label: String) -> void:
 	if value:
 		return
+	_failures += 1
 	push_error("PORT_PERSISTENCE_SMOKE_FAILED %s" % label)
-	_remove_smoke_file()
-	quit(1)
 
 
-func _remove_smoke_file() -> void:
-	if FileAccess.file_exists(SMOKE_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SMOKE_PATH))
-	if FileAccess.file_exists(SMOKE_PATH + ".tmp"):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SMOKE_PATH + ".tmp"))
+func _remove_smoke_files() -> void:
+	for suffix: String in ["", ".tmp", ".commit"]:
+		var path := _smoke_path + suffix
+		if FileAccess.file_exists(path):
+			_expect(DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK, "cleanup %s" % path)

@@ -27,4 +27,4 @@
 
 - `tools/audit_image_scale.py` 输出每个资源的源尺寸、`display_px`、比例与违规项；违规数必须为 0 或有登记豁免。
 - 新增或替换任何图片后，必须运行审计脚本并通过后才可合入。
-- 视觉验收按 [runtime-acceptance.md](runtime-acceptance.md) 在用户可见的前台窗口截图确认；headless 与静态审计不证明视觉质量。
+- 视觉效果优先交[用户快速验收](runtime-acceptance.md#快速视觉验收)，无需额外截图。静态尺寸审计不证明视觉质量。

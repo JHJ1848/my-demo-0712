@@ -37,6 +37,13 @@ func has_active_auto_mark(resource_key: String) -> bool:
 	return _active_auto_mark_counts.has(resource_key)
 
 
+## 小、中、大点按边长容纳 1、2、4 人。未写占地的旧资源按单格处理。
+static func gather_limit(node: Dictionary) -> int:
+	var size = node.get("footprint", Vector2i.ONE)
+	var side := mini(int(size[0]), int(size[1]))
+	return 4 if side >= 4 else (2 if side >= 2 else 1)
+
+
 func auto_marked_ids(resource_key: String) -> Array[String]:
 	var ids: Array[String] = []
 	for node_id in _ids_by_resource_key.get(resource_key, []):
@@ -59,6 +66,25 @@ func find_nearest_available(resource_key: String, anchor: Vector2i) -> Dictionar
 			nearest = node
 			nearest_distance = distance
 	return nearest.duplicate()
+
+
+## 仅当已有任务都派不出去时，从同类索引按距离尝试未标记的点。
+func next_unmarked(keys: Dictionary, anchor: Vector2i, skipped: Dictionary, claimed_fruit: Dictionary, entry_for: Callable) -> Dictionary:
+	var candidates: Array[Dictionary] = []
+	for key in keys:
+		for id in _ids_by_resource_key.get(key, []):
+			var node: Dictionary = _nodes_by_id[id]
+			if node.marked or node.remaining <= 0 or id == skipped.get(key):
+				continue
+			if claimed_fruit.has(id) and gather_limit(node) == 1:
+				continue
+			candidates.append({"id": id, "distance": _manhattan_distance(node.cell, anchor)})
+	candidates.sort_custom(func(a, b): return a.distance < b.distance or (a.distance == b.distance and a.id < b.id))
+	for candidate in candidates:
+		var node: Dictionary = _nodes_by_id[candidate.id]
+		if entry_for.call(node, anchor) != Vector2i.MAX:
+			return node.duplicate()
+	return {}
 
 
 func find_nearest_marked(origin: Vector2i, excluded_ids: Dictionary = {}) -> Dictionary:

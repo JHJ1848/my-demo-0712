@@ -37,7 +37,7 @@ func _run() -> void:
 
 
 func _check_whole_harvest() -> void:
-	_setup("stone", 40)
+	_setup("stone", 40, Vector2i(2, 2))
 	for id in ["a", "b"]:
 		_add_worker(id, SQUARE, Vector2i(9, 0))
 	_mark_source()

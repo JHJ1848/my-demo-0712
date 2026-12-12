@@ -17,52 +17,46 @@ const FONT_TAB := 10
 const PALETTE_HEIGHT := 156.0
 const STATUS_PANEL_SIZE := Vector2(326, 65)
 const HINT_PANEL_SIZE := Vector2(412.0, 162.0)
-# 资源面板尺寸：2x7 网格容纳 13 项资源（含木板），高 400px
-const TOP_RESOURCE_SIZE := Vector2(242, 400)
-const TOP_RESOURCE_COLUMNS := 2
+# 17 项分六行，保留每格 93×46 和面板四边的 26px 安全区。
+const TOP_RESOURCE_SIZE := Vector2(339, 350)
+const TOP_RESOURCE_COLUMNS := 3
 const MINIMAP_SIZE := Vector2(452, 223)
 const DETAIL_SIZE := Vector2(382, 442)
 const SHORTCUT_SIZE := Vector2(64, 64)
 const ACTION_SIZE := Vector2(111, 107)
 const HINT_SIZE := Vector2(247, 42)
 
-# === 深岩蓝铁 + 矿灯暖金 纯统一工业风色板 ===
-const PANEL_BG := Color("1E242CEB") # 深矿岩蓝灰主面板底
-const PANEL_HEADER_BG := Color("161B22F2") # 深炭蓝铁顶条
-const INSET_BG := Color("13171DF2") # 深炭铁内凹槽
-const SUBCARD_BG := Color("262E38EB") # 次级金属信息条
-const BORDER_IRON := Color("4A5A6D") # 2px 冷铸铁主边框
-const BORDER_BRASS := Color("9A7B48") # 1px 内嵌暗黄铜高光细线
-const ACCENT_AMBER := Color("E5B55A") # 矿灯琥珀金：标题/激活/经验条
-const ACCENT_COBALT := Color("2E5A82") # 工坊钴蓝：主按钮/选中呼应蓝瓦
+const TownSkin = preload("res://src/ui/town_skin.gd")
+const PANEL_BG := Color("472710")
+const PANEL_HEADER_BG := Color("392010")
+const INSET_BG := Color("28190f")
+const SUBCARD_BG := Color("f4dbab")
+const BORDER_IRON := Color("6b4422")
+const BORDER_BRASS := Color("b08545")
+const ACCENT_AMBER := Color("eab950")
+const ACCENT_COBALT := Color("164f65")
+const TEXT_TITLE := Color("ffe3a2")
+const TEXT_PRIMARY := Color("fff4db")
+const TEXT_CARD := Color("fff4db")
+const TEXT_ACCENT := Color("ffda81")
+const TEXT_MUTED := Color("d7c29f")
+const TEXT_SUCCESS := Color("93dc8b")
+const TEXT_DANGER := Color("ff9880")
 
-# 文本色系
-const TEXT_TITLE := Color("F5D88E")
-const TEXT_PRIMARY := Color("EAE4D7")
-const TEXT_CARD := Color("DCE2E8")
-const TEXT_ACCENT := Color("E5B55A")
-const TEXT_MUTED := Color("9AA5B1")
-const TEXT_SUCCESS := Color("63C27A")
-const TEXT_DANGER := Color("E06C60")
-
-# 兼容历史纸张色重映射（深底高对比）
-const PAPER_INK := Color("EAE4D7")
-const PAPER_MUTED := Color("9AA5B1")
-const PAPER_GAIN := Color("63C27A")
-const PAPER_LOSS := Color("E06C60")
-
-# 电量条与分隔线
-const STOCK_METER_EMPTY := Color("2C3540")
-const STOCK_METER_LOW := Color("D1544B")
-const STOCK_METER_MEDIUM := Color("DC8B35")
-const STOCK_METER_HIGH := Color("56A864")
-const SCARCITY_COLORS := [Color("596674"), STOCK_METER_HIGH, Color("A8B963"), ACCENT_AMBER, STOCK_METER_MEDIUM, STOCK_METER_LOW]
-const RESOURCE_DIVIDER := Color(0.58, 0.68, 0.78, 0.28)
-const OUTLINE_COLOR := Color("11161D")
+# 纸上使用深墨，木材和皮革上的文字沿用浅色。
+const PAPER_INK := Color("34200f")
+const PAPER_MUTED := Color("644728")
+const PAPER_GAIN := Color("24612a")
+const PAPER_LOSS := Color("a12a1d")
+const STOCK_METER_EMPTY := Color("60462e")
+const STOCK_METER_LOW := Color("b82d1d")
+const STOCK_METER_MEDIUM := Color("c86412")
+const STOCK_METER_HIGH := Color("347334")
+const SCARCITY_COLORS := [Color("897f71"), STOCK_METER_HIGH, Color("78821c"), Color("ae7916"), STOCK_METER_MEDIUM, STOCK_METER_LOW]
+const RESOURCE_DIVIDER := Color(0.38, 0.23, 0.1, 0.25)
+const OUTLINE_COLOR := Color("291609")
 const OUTLINE_SIZE := 1
 const BORDER_WIDTH := 1
-
-# 兼容旧木纹别名，指向工业深岩蓝铁与黄铜
 const WOOD_FILL := PANEL_BG
 const WOOD_BORDER := BORDER_BRASS
 
@@ -86,21 +80,51 @@ static func apply_paper_label(label: Label, font_size: int, color: Color = PAPER
 	label.add_theme_constant_override("outline_size", 0)
 
 
-static func apply_button_theme(button: Button) -> void:
-	apply_text_style(button, FONT_BODY, TEXT_PRIMARY)
-	button.add_theme_stylebox_override("normal", button_normal())
-	button.add_theme_stylebox_override("hover", button_hover())
-	button.add_theme_stylebox_override("pressed", button_pressed())
-	button.add_theme_stylebox_override("focus", button_hover())
+## 小窗口按实际像素补偿字号。上限由各栏可用行高决定，回到高分屏时恢复设计字号。
+static func fit_body_text(label: Label, base: int, limit: int) -> void:
+	label.tree_entered.connect(func() -> void:
+		var update := func() -> void:
+			var ratio := label.get_viewport().get_final_transform().get_scale().x
+			label.add_theme_font_size_override("font_size", clampi(ceili(11.0 / ratio), base, limit))
+		var resized := label.get_viewport().size_changed
+		resized.connect(update)
+		label.tree_exiting.connect(resized.disconnect.bind(update), CONNECT_ONE_SHOT)
+		update.call()
+	)
+
+
+static func apply_button_theme(button: Button, material := "wood") -> void:
+	var ink := PAPER_INK if material in ["gold", "guild-gold"] else TEXT_PRIMARY
+	apply_text_style(button, FONT_BODY, ink)
+	button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	button.add_theme_constant_override("outline_size", 0 if ink == PAPER_INK else 1)
+	for state in ["font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		button.add_theme_color_override(state, ink)
+	button.add_theme_color_override("font_disabled_color", Color("d2c3a9"))
+	button.add_theme_stylebox_override("normal", surface(material, 8, 5))
+	button.add_theme_stylebox_override("hover", surface(material, 8, 5, Color(1.25, 1.2, 1.12)))
+	button.add_theme_stylebox_override("pressed", surface(material, 8, 5, Color(0.84, 0.84, 0.84)))
+	button.add_theme_stylebox_override("focus", focus_border())
 	button.add_theme_stylebox_override("disabled", button_disabled())
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	if button.text == "关闭" and not button.icon:
+		button.icon = TownSkin.layer("guild-close")
+		button.add_theme_constant_override("icon_max_width", 18)
+	if button is OptionButton:
+		var popup := (button as OptionButton).get_popup()
+		popup.add_theme_stylebox_override("panel", card_panel())
+		popup.add_theme_stylebox_override("hover", button_accent())
+		popup.add_theme_color_override("font_color", TEXT_PRIMARY)
+		popup.add_theme_color_override("font_hover_color", TEXT_TITLE)
 
 
 static func configure_confirmation(dialog: ConfirmationDialog) -> void:
 	dialog.cancel_button_text = "取消"
 	dialog.transient = true
 	dialog.exclusive = true
-	apply_button_theme(dialog.get_ok_button())
+	dialog.add_theme_stylebox_override("panel", surface("dark-wood", 12, 10))
+	dialog.get_label().add_theme_color_override("font_color", TEXT_PRIMARY)
+	apply_button_theme(dialog.get_ok_button(), "blue")
 	apply_button_theme(dialog.get_cancel_button())
 
 
@@ -117,180 +141,110 @@ static func transparent_panel() -> StyleBoxFlat:
 	return style
 
 
-static func industrial_panel(fill: Color = PANEL_BG, border: Color = BORDER_IRON, radius: int = 4, border_w: int = 2) -> StyleBoxFlat:
+## 保持纹理与布局边距独立，窄按钮与宽面板可复用同一套材质。
+static func surface(key: String, x := 0, y := 0, tint := Color.WHITE) -> StyleBox:
+	var style := TownSkin.new()
+	style.material = key
+	style.tint = tint
+	style.content_margin_left = x
+	style.content_margin_right = x
+	style.content_margin_top = y
+	style.content_margin_bottom = y
+	return style
+
+
+static func focus_border() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = border
-	style.set_border_width_all(border_w)
-	style.set_corner_radius_all(radius)
-	style.content_margin_left = 8
-	style.content_margin_top = 6
-	style.content_margin_right = 8
-	style.content_margin_bottom = 6
-	return style
-
-
-static func inset_panel(radius: int = 3) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = INSET_BG
-	style.border_color = BORDER_IRON
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(radius)
-	style.content_margin_left = 6
-	style.content_margin_top = 4
-	style.content_margin_right = 6
-	style.content_margin_bottom = 4
-	return style
-
-
-static func subcard_panel(radius: int = 3) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = SUBCARD_BG
-	style.border_color = Color("374454")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(radius)
-	style.content_margin_left = 6
-	style.content_margin_top = 4
-	style.content_margin_right = 6
-	style.content_margin_bottom = 4
-	return style
-
-
-## 统一绘制工业风双线铆钉框体：深岩底 + 2px 冷铸铁边 + 内嵌 1px 暗黄铜线 + 四角铆钉
-static func draw_industrial_frame(canvas: CanvasItem, rect: Rect2, accent_top: bool = true) -> void:
-	if rect.size.x <= 4.0 or rect.size.y <= 4.0:
-		return
-	# 1. 主体深岩蓝灰底色填充
-	canvas.draw_rect(rect, PANEL_BG, true)
-	# 2. 2px 冷铸铁主外框
-	canvas.draw_rect(rect, BORDER_IRON, false, 2.0)
-	# 3. 内缩 3px 的 1px 暗黄铜高光细线
-	if rect.size.x > 8.0 and rect.size.y > 8.0:
-		var inner_rect := rect.grow(-3.0)
-		canvas.draw_rect(inner_rect, BORDER_BRASS, false, 1.0)
-		# 4. 顶部暗蓝铁高光边
-		if accent_top and inner_rect.size.x > 10.0:
-			canvas.draw_line(
-				Vector2(inner_rect.position.x + 2.0, inner_rect.position.y),
-				Vector2(inner_rect.end.x - 2.0, inner_rect.position.y),
-				Color("3A587A"),
-				2.0
-			)
-		# 5. 四角哑光黄铜小铆钉（3x3，带右下阴影）
-		if inner_rect.size.x > 24.0 and inner_rect.size.y > 24.0:
-			var rivet_color := Color("C4A05A")
-			var rivet_shadow := Color("0E1217")
-			var offsets := [
-				inner_rect.position + Vector2(2.0, 2.0),
-				Vector2(inner_rect.end.x - 5.0, inner_rect.position.y + 2.0),
-				Vector2(inner_rect.position.x + 2.0, inner_rect.end.y - 5.0),
-				inner_rect.end - Vector2(5.0, 5.0)
-			]
-			for offset in offsets:
-				canvas.draw_rect(Rect2(offset + Vector2(1.0, 1.0), Vector2(3.0, 3.0)), rivet_shadow, true)
-				canvas.draw_rect(Rect2(offset, Vector2(3.0, 3.0)), rivet_color, true)
-
-
-static func wood_panel() -> StyleBoxFlat:
-	return industrial_panel(PANEL_BG, BORDER_IRON, 4, 2)
-
-
-static func card_panel() -> StyleBoxFlat:
-	return subcard_panel(4)
-
-
-static func bottom_panel() -> StyleBoxFlat:
-	return industrial_panel(PANEL_BG, BORDER_IRON, 0, 2)
-
-
-static func button_normal() -> StyleBoxFlat:
-	var style := _panel(Color("283647F0"), Color("4E6985"), 4)
-	style.set_border_width_all(1)
-	return style
-
-
-static func button_hover() -> StyleBoxFlat:
-	var style := _panel(Color("334A63F5"), ACCENT_AMBER, 4)
+	style.draw_center = false
+	style.border_color = ACCENT_AMBER
 	style.set_border_width_all(2)
+	style.set_corner_radius_all(4)
 	return style
 
 
-static func button_pressed() -> StyleBoxFlat:
-	var style := _panel(Color("18212BF5"), Color("8C7248"), 4)
-	style.set_border_width_all(1)
-	return style
+static func inset_panel(_radius: int = 3) -> StyleBox:
+	return surface("slot", 6, 4)
 
 
-static func button_accent() -> StyleBoxFlat:
-	var style := _panel(Color("2D5A82F5"), Color("6FA3D2"), 4)
-	style.set_border_width_all(2)
-	return style
+static func subcard_panel(_radius: int = 3) -> StyleBox:
+	return surface("warm-paper", 8, 7)
 
 
-static func button_disabled() -> StyleBoxFlat:
-	var style := _panel(Color("1B2027CC"), Color("323C48"), 4)
-	style.set_border_width_all(1)
-	return style
+static func wood_panel() -> StyleBox:
+	return surface("parchment", 20, 20)
 
 
-static func _panel(fill: Color, border: Color, radius: int) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = border
-	style.set_border_width_all(BORDER_WIDTH)
-	style.set_corner_radius_all(radius)
-	style.content_margin_left = 8
-	style.content_margin_top = 5
-	style.content_margin_right = 8
-	style.content_margin_bottom = 5
-	return style
+static func card_panel() -> StyleBox:
+	return surface("dark-wood", 8, 6)
+
+
+static func bottom_panel() -> StyleBox:
+	return surface("timber", 8, 6)
+
+
+static func button_normal() -> StyleBox:
+	return surface("wood", 8, 5)
+
+
+static func button_hover() -> StyleBox:
+	return surface("wood", 8, 5, Color(1.25, 1.2, 1.12))
+
+
+static func button_pressed() -> StyleBox:
+	return surface("wood", 8, 5, Color(0.84, 0.84, 0.84))
+
+
+static func button_accent() -> StyleBox:
+	return surface("blue", 8, 5)
+
+
+static func button_disabled() -> StyleBox:
+	return surface("iron", 8, 5, Color("ada79d"))
 
 
 static func apply_scroll_theme(scroll: ScrollContainer) -> void:
-	var bar := scroll.get_v_scroll_bar()
-	bar.custom_minimum_size = Vector2(10, 0)
-	
-	# 纯矢量深炭轨道
-	var v_bg := StyleBoxFlat.new()
-	v_bg.bg_color = INSET_BG
-	v_bg.border_color = Color("2A333E")
-	v_bg.set_border_width_all(1)
-	v_bg.set_corner_radius_all(3)
-	for style_name in ["scroll", "scroll_focus"]:
-		bar.add_theme_stylebox_override(style_name, v_bg)
+	for bar in [scroll.get_v_scroll_bar(), scroll.get_h_scroll_bar()]:
+		bar.custom_minimum_size = Vector2(10, 0) if bar is VScrollBar else Vector2(0, 10)
+		for state in ["scroll", "scroll_focus"]:
+			bar.add_theme_stylebox_override(state, surface("slot", 2, 2))
+		for state in ["grabber", "grabber_highlight", "grabber_pressed"]:
+			bar.add_theme_stylebox_override(state, surface("gold", 3, 3))
 
-	# 纯矢量冷铸铁滑块（hover 时矿灯金）
-	var v_grabber := StyleBoxFlat.new()
-	v_grabber.bg_color = BORDER_IRON
-	v_grabber.border_color = Color("6E859E")
-	v_grabber.set_border_width_all(1)
-	v_grabber.set_corner_radius_all(3)
-	bar.add_theme_stylebox_override("grabber", v_grabber)
 
-	var v_grabber_hover := StyleBoxFlat.new()
-	v_grabber_hover.bg_color = Color("3A4C5F")
-	v_grabber_hover.border_color = ACCENT_AMBER
-	v_grabber_hover.set_border_width_all(1)
-	v_grabber_hover.set_corner_radius_all(3)
-	bar.add_theme_stylebox_override("grabber_highlight", v_grabber_hover)
-	bar.add_theme_stylebox_override("grabber_pressed", v_grabber_hover)
-		
-	var h_bar := scroll.get_h_scroll_bar()
-	h_bar.custom_minimum_size = Vector2(0, 10)
-	
-	var h_bg := StyleBoxFlat.new()
-	h_bg.bg_color = INSET_BG
-	h_bg.border_color = Color("2A333E")
-	h_bg.set_border_width_all(1)
-	h_bg.set_corner_radius_all(3)
-	for style_name in ["scroll", "scroll_focus"]:
-		h_bar.add_theme_stylebox_override(style_name, h_bg)
+static func apply_slider_theme(slider: Slider) -> void:
+	slider.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var knob := TownSkin.layer("guild-knob")
+	if knob:
+		for state in ["grabber", "grabber_highlight", "grabber_disabled"]:
+			slider.add_theme_icon_override(state, knob)
+	slider.add_theme_stylebox_override("slider", inset_panel())
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = ACCENT_AMBER
+	fill.border_color = BORDER_IRON
+	fill.set_border_width_all(1)
+	fill.set_corner_radius_all(3)
+	slider.add_theme_stylebox_override("grabber_area", fill)
+	var highlight := fill.duplicate() as StyleBoxFlat
+	highlight.bg_color = TEXT_TITLE
+	slider.add_theme_stylebox_override("grabber_area_highlight", highlight)
+	slider.add_theme_stylebox_override("focus", focus_border())
 
-	var h_grabber := StyleBoxFlat.new()
-	h_grabber.bg_color = BORDER_IRON
-	h_grabber.border_color = Color("6E859E")
-	h_grabber.set_border_width_all(1)
-	h_grabber.set_corner_radius_all(3)
-	h_bar.add_theme_stylebox_override("grabber", h_grabber)
-	h_bar.add_theme_stylebox_override("grabber_highlight", v_grabber_hover)
-	h_bar.add_theme_stylebox_override("grabber_pressed", v_grabber_hover)
+
+static func ornament(key: String, extent: Vector2) -> TextureRect:
+	var art := TextureRect.new()
+	art.texture = TownSkin.layer(key)
+	art.visible = art.texture != null
+	art.custom_minimum_size = extent
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return art
+
+
+static func dialog_heading(caption: String) -> Label:
+	var heading := Label.new()
+	heading.text = caption
+	apply_label(heading, FONT_TITLE, TEXT_TITLE, HORIZONTAL_ALIGNMENT_CENTER)
+	heading.add_theme_stylebox_override("normal", surface("title", 12, 8))
+	return heading

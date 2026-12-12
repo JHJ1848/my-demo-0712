@@ -39,7 +39,7 @@ func _run_checks() -> void:
 	_expect(main.get_road_count() == 0, "新开局没有道路，实际 %d" % main.get_road_count())
 	_expect(FileAccess.file_exists(_save_path), "新开局已写入测试存档")
 
-	# 旧建筑已退出新局托盘，先生成两处旧工地，再从磁盘恢复并走正式施工。
+	# 先生成两处沿用历史资产和账单的工地，再从磁盘恢复并走正式施工。
 	var farm_id := 41
 	var warehouse_id := 42
 	add_legacy_site(main, farm_id, 1, FARM_ORIGIN, true)
@@ -48,10 +48,11 @@ func _run_checks() -> void:
 	main = _load_world()
 	await process_frame
 	_expect(main.get_building_count() == 3, "旧档恢复农场、仓库工地与广场")
-	main._economy.refund({"wood": 1000})
+	main._economy.refund({"wood": 1000, "plank": 5})
 	var opening: Dictionary = main._economy.get_total_stock()
 	var flow_before: Dictionary = main._economy.get_resource_flow_snapshot()
 	var farm: Dictionary = main._economy.get_building_snapshot(farm_id)
+	_expect(farm.build_cost == {"wood":120}, "历史农场仍按原 120 木收料")
 	var warehouse: Dictionary = main._economy.get_building_snapshot(warehouse_id)
 	# 首次移动前登记两格道路；工人随后踩出的道路也必须逐格保存。
 	for cell in ROAD_CELLS:
@@ -63,15 +64,11 @@ func _run_checks() -> void:
 		_finish()
 		return
 
-	# 建筑升至 2 级需要小镇 Lv.4，使用正常经验入口满足门槛。
-	var upgrade_exp := 0
-	for town_level in range(1, 4):
-		upgrade_exp += int(EconomyClass.TOWN_LEVEL_EXP_THRESHOLDS[town_level])
-	main._economy.add_town_exp(upgrade_exp, "smoke_game_save")
+	# 旧农场按旧账单完工，首次升级按新配方运送木材和木板。
 	main._selected_placed_id = farm_id
 	main._upgrade_selected_building()
 	_expect(main._economy.get_building_snapshot(farm_id)["upgrade_pending"], "农场升级创建运料订单")
-	_expect(step_until(main, func(): return main._economy.get_building_snapshot(farm_id).level == 2), "升级木材到达后农场升至 2 级")
+	_expect(step_until(main, func(): return main._economy.get_building_snapshot(farm_id).level == 2), "升级材料到达后农场升至 2 级")
 	_expect(main._economy.deposit_storage(warehouse_id, "wood", 10)["ok"], "仓库登记 10 木材的补货订单")
 	_expect(step_until(main, func(): return main._economy.get_building_snapshot(warehouse_id).storage_inventory.get("wood", 0) == 10), "工人实际运到分仓后出现 10 木材")
 	var saved_resources: Dictionary = main._economy.get_snapshot()
@@ -141,11 +138,6 @@ func _run_checks() -> void:
 	# 继续游戏：恢复后的世界仍可正常放置新建筑。
 	var residence_id := _place_building(reloaded, 0, Vector2i(20, 0))
 	_expect(residence_id > 0 and reloaded.get_building_count() == 4, "恢复后可继续放置居民房")
-	# 场景树仍暂停，只让末次放置的音效播完再释放场景。
-	var commit_sound: AudioStreamPlayer = reloaded.get_node("UiSoundEffects/BuildingCommit")
-	commit_sound.process_mode = Node.PROCESS_MODE_ALWAYS
-	if commit_sound.playing:
-		await commit_sound.finished
 	reloaded.queue_free()
 	await process_frame
 	_finish()
@@ -155,6 +147,9 @@ func _load_world() -> Node:
 	var main := MainScene.instantiate()
 	main.save_path = _save_path
 	main.generation_seed = 1
+	# 暂停场景的存档测试只验证数据，避免等待真实音频时钟。
+	for player: AudioStreamPlayer in main.get_node("UiSoundEffects").get_children():
+		player.stream = null
 	root.add_child(main)
 	main._worker_manager.set_dispatch_seed(41)
 	return main
@@ -165,7 +160,11 @@ static func add_legacy_site(main: Node, id: int, index: int, origin: Vector2i, c
 	var save_id: String = main._register_player_building(id, origin, main.BUILDING_FOOTPRINTS[index], index)
 	var metadata: Dictionary = main._registry.get_element(save_id).metadata.duplicate()
 	metadata["is_constructing"] = constructing
-	main._registry.update(save_id, {"metadata": metadata})
+	var patch := {"metadata": metadata}
+	if index in [1, 2]:
+		patch["asset_id"] = main.BUILDING_ASSET_PATHS[index]
+	var updated: Dictionary = main._registry.update(save_id, patch)
+	assert(updated.ok, str(updated))
 
 
 ## 保留真实寻路、取货、卸货和派工，仅由场景测试控制经过的模拟时间。

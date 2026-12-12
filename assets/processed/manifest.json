@@ -732,25 +732,27 @@
           107
         ]
       },
-      "source": "assets/source/main/building/orientations/residence-front.png",
-      "source_path": "assets/source/main/building/orientations/residence-front.png",
+      "source": "assets/source/forma/town-civic/finish/sprites/residence.png",
+      "source_path": "assets/source/forma/town-civic/finish/sprites/residence.png",
       "output": "assets/processed/main/building/item-001.png",
       "runtime_path": "assets/processed/main/building/item-001.png",
       "output_size": [
-        256,
-        213
+        320,
+        320
       ],
       "display_px": [
-        128,
-        107
+        180,
+        180
       ],
-      "filter": "linear",
+      "filter": "linear_mipmap",
       "mipmaps": true,
-      "output_sha256": "b72b63c6c3491d8ffd849550cb5644dab785e2ef0a69a3c3f813fdd932d85c9d",
+      "output_sha256": "3f0872ddb1af56d461b443c244d9a121bd5832bfcae67e6161efc6689a0fa9ae",
       "anchor_recommendation": [
-        128,
-        213
-      ]
+        160,
+        202.16
+      ],
+      "source_sha256": "3f0872ddb1af56d461b443c244d9a121bd5832bfcae67e6161efc6689a0fa9ae",
+      "projection_width_px": 284
     },
     {
       "id": "main.building.002",
@@ -2894,305 +2896,215 @@
       "scenario": "main",
       "category": "decoration",
       "semantic": "decoration_001",
-      "source": "assets/decoration/decoration.png",
       "output": "assets/processed/main/decoration/item-001.png",
+      "source": "assets/source/main/resources-1212/meadow.png",
       "crop_box": [
-        102,
-        50,
-        322,
-        333
+        10,
+        156,
+        400,
+        412
       ],
       "output_size": [
-        220,
-        283
+        256,
+        168
       ],
       "anchor_recommendation": [
-        110,
-        283
+        131,
+        106
       ],
-      "output_sha256": "db6a0a3f7b931484d2a8ab2f210d10d59f5d35d64c7206338f1bec47483ba5c5",
-      "component_label": 3,
-      "component_area": 41953,
-      "core_bbox": [
-        102,
-        50,
-        322,
-        333
-      ],
+      "source_sha256": "dc6492dd1e9cc6d012435dcc152b7bc6240eee748ef2472658bbbf079e56fe25",
+      "output_sha256": "71909b108a08e41fe18bd26fb950583d3d759b089f7290bb8cf2e975f6d4bfc2",
       "alpha_bbox": [
-        0,
-        0,
-        220,
-        283
+        8,
+        6,
+        249,
+        165
       ],
-      "visible_alpha_pixels": 41875,
-      "opaque_alpha_pixels": 40939,
-      "exterior_cleanup_band_pixels": 4586,
-      "despilled_pixels": 261,
-      "exterior_pale_speckles": {
-        "before_pixels": 33032,
-        "after_pixels": 0
-      },
-      "exterior_edge_feathered_pixels": 864,
-      "edge_residue_before": {
-        "ring_pixels": 818,
-        "near_white_distance_le_12_pixels": 545
-      },
-      "edge_residue_after": {
-        "ring_pixels": 1302,
-        "near_white_distance_le_12_pixels": 0
-      },
-      "white_outline_pixels_before": 933,
-      "white_outline_pixels_after": 17,
-      "white_outline_pixels_removed": 963,
+      "visible_alpha_pixels": 22927,
+      "opaque_alpha_pixels": 20128,
       "display_px": [
-        72,
-        93
-      ]
+        128,
+        84
+      ],
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "anchor_type": "ground_center"
     },
     {
       "id": "main.decoration.002",
       "scenario": "main",
       "category": "decoration",
       "semantic": "decoration_002",
-      "source": "assets/decoration/decoration.png",
       "output": "assets/processed/main/decoration/item-002.png",
+      "source": "assets/source/tree-art-1213/trees-final.png",
       "crop_box": [
-        414,
-        38,
-        622,
-        342
+        156,
+        122,
+        480,
+        576
       ],
       "output_size": [
-        208,
-        304
+        256,
+        390
       ],
       "anchor_recommendation": [
-        104,
-        304
+        135,
+        302.5
       ],
-      "output_sha256": "038fdf98ef97e0b9aacdd99354c78a455bba45c0775917a3d925595a28f4e23d",
-      "component_label": 2,
-      "component_area": 32774,
-      "core_bbox": [
-        414,
-        38,
-        622,
-        342
-      ],
+      "source_sha256": "cd01112864b39beb8807c522735e244102f7d6eadab2f5e79ff78e7dc71ea182",
+      "output_sha256": "4a842070dede520bbd898b18a25cedea6105fa067d9c7a178d96b766d486827d",
       "alpha_bbox": [
-        0,
-        0,
-        208,
-        304
+        18,
+        37,
+        238,
+        353
       ],
-      "visible_alpha_pixels": 32640,
-      "opaque_alpha_pixels": 31904,
-      "exterior_cleanup_band_pixels": 4311,
-      "despilled_pixels": 219,
-      "exterior_pale_speckles": {
-        "before_pixels": 43454,
-        "after_pixels": 0
-      },
-      "exterior_edge_feathered_pixels": 729,
-      "edge_residue_before": {
-        "ring_pixels": 829,
-        "near_white_distance_le_12_pixels": 527
-      },
-      "edge_residue_after": {
-        "ring_pixels": 1198,
-        "near_white_distance_le_12_pixels": 0
-      },
-      "white_outline_pixels_before": 803,
-      "white_outline_pixels_after": 31,
-      "white_outline_pixels_removed": 823,
+      "visible_alpha_pixels": 32102,
+      "opaque_alpha_pixels": 22113,
       "display_px": [
-        72,
-        105
-      ]
+        199,
+        303
+      ],
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "anchor_type": "tree_root",
+      "ground_center": [
+        131.5,
+        310.5
+      ],
+      "ground_width": 164.5
     },
     {
       "id": "main.decoration.003",
       "scenario": "main",
       "category": "decoration",
       "semantic": "decoration_003",
-      "source": "assets/decoration/decoration.png",
       "output": "assets/processed/main/decoration/item-003.png",
+      "source": "assets/source/tree-art-1213/trees-final.png",
       "crop_box": [
-        748,
-        67,
-        963,
-        344
+        812,
+        86,
+        1048,
+        574
       ],
       "output_size": [
-        215,
-        277
+        256,
+        386
       ],
       "anchor_recommendation": [
-        108,
-        277
+        126.5,
+        328
       ],
-      "output_sha256": "71837c6efde17a2a922288b54b9c06fead25114a60277776e0791f3a842cee39",
-      "component_label": 4,
-      "component_area": 41019,
-      "core_bbox": [
-        748,
-        67,
-        963,
-        344
-      ],
+      "source_sha256": "cd01112864b39beb8807c522735e244102f7d6eadab2f5e79ff78e7dc71ea182",
+      "output_sha256": "6c8e7f2c7640c054dc77d8432fef00882ae3f17f3fef827d4692dae2abfb3a97",
       "alpha_bbox": [
-        0,
-        0,
-        215,
-        277
+        51,
+        16,
+        205,
+        369
       ],
-      "visible_alpha_pixels": 41017,
-      "opaque_alpha_pixels": 40096,
-      "exterior_cleanup_band_pixels": 4541,
-      "despilled_pixels": 231,
-      "exterior_pale_speckles": {
-        "before_pixels": 30919,
-        "after_pixels": 0
-      },
-      "exterior_edge_feathered_pixels": 833,
-      "edge_residue_before": {
-        "ring_pixels": 898,
-        "near_white_distance_le_12_pixels": 565
-      },
-      "edge_residue_after": {
-        "ring_pixels": 1255,
-        "near_white_distance_le_12_pixels": 0
-      },
-      "white_outline_pixels_before": 822,
-      "white_outline_pixels_after": 10,
-      "white_outline_pixels_removed": 847,
+      "visible_alpha_pixels": 32304,
+      "opaque_alpha_pixels": 19881,
       "display_px": [
-        72,
-        93
-      ]
+        215,
+        324
+      ],
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "anchor_type": "tree_root",
+      "ground_center": [
+        128,
+        330
+      ],
+      "ground_width": 152.5
     },
     {
       "id": "main.decoration.004",
       "scenario": "main",
       "category": "decoration",
       "semantic": "decoration_004",
-      "source": "assets/decoration/decoration.png",
       "output": "assets/processed/main/decoration/item-004.png",
+      "source": "assets/source/tree-art-1213/trees-final.png",
       "crop_box": [
-        1102,
-        36,
-        1296,
-        340
+        44,
+        744,
+        588,
+        1160
       ],
       "output_size": [
-        194,
-        304
+        384,
+        465
       ],
       "anchor_recommendation": [
-        97,
-        304
+        193.5,
+        313
       ],
-      "output_sha256": "66363be4d730d625497ef0e436921c1091067b787c5f4d6fceca945546334345",
-      "component_label": 1,
-      "component_area": 37139,
-      "core_bbox": [
-        1102,
-        37,
-        1296,
-        340
-      ],
+      "source_sha256": "cd01112864b39beb8807c522735e244102f7d6eadab2f5e79ff78e7dc71ea182",
+      "output_sha256": "e7068eab8858e65938560c24547ab7d34a2b66b3527513fdfe26c60e2a86c9a8",
       "alpha_bbox": [
-        1,
-        0,
-        194,
-        304
+        21,
+        106,
+        364,
+        364
       ],
-      "visible_alpha_pixels": 37226,
-      "opaque_alpha_pixels": 36097,
-      "exterior_cleanup_band_pixels": 4939,
-      "despilled_pixels": 253,
-      "exterior_pale_speckles": {
-        "before_pixels": 34036,
-        "after_pixels": 0
-      },
-      "exterior_edge_feathered_pixels": 973,
-      "edge_residue_before": {
-        "ring_pixels": 927,
-        "near_white_distance_le_12_pixels": 590
-      },
-      "edge_residue_after": {
-        "ring_pixels": 1578,
-        "near_white_distance_le_12_pixels": 0
-      },
-      "white_outline_pixels_before": 1078,
-      "white_outline_pixels_after": 72,
-      "white_outline_pixels_removed": 1063,
+      "visible_alpha_pixels": 42388,
+      "opaque_alpha_pixels": 31084,
       "display_px": [
-        72,
-        113
-      ]
+        288,
+        349
+      ],
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "anchor_type": "tree_root",
+      "ground_center": [
+        196.5,
+        321.5
+      ],
+      "ground_width": 170.5
     },
     {
       "id": "main.decoration.005",
       "scenario": "main",
       "category": "decoration",
       "semantic": "decoration_005",
-      "source": "assets/decoration/decoration.png",
       "output": "assets/processed/main/decoration/item-005.png",
+      "source": "assets/source/tree-art-1213/trees-final.png",
       "crop_box": [
-        120,
-        361,
-        300,
-        599
+        704,
+        770,
+        1140,
+        1158
       ],
       "output_size": [
-        180,
-        238
+        384,
+        477
       ],
       "anchor_recommendation": [
-        90,
-        238
+        195,
+        331
       ],
-      "output_sha256": "f6eb44ebbe02ca6b934a4a84dab2112f0c7caea1a8bdc622ffa9d489ab54e6b5",
-      "component_label": 5,
-      "component_area": 22158,
-      "core_bbox": [
-        120,
-        361,
-        300,
-        599
-      ],
+      "source_sha256": "cd01112864b39beb8807c522735e244102f7d6eadab2f5e79ff78e7dc71ea182",
+      "output_sha256": "a07766d8a4a6e3941f1fe07f9903baab1bc2ea2d4e6f0e5942dc23776828161b",
       "alpha_bbox": [
-        0,
-        1,
-        180,
-        238
+        23,
+        90,
+        359,
+        392
       ],
-      "visible_alpha_pixels": 22238,
-      "opaque_alpha_pixels": 21419,
-      "exterior_cleanup_band_pixels": 3712,
-      "despilled_pixels": 172,
-      "exterior_pale_speckles": {
-        "before_pixels": 31208,
-        "after_pixels": 0
-      },
-      "exterior_edge_feathered_pixels": 721,
-      "edge_residue_before": {
-        "ring_pixels": 766,
-        "near_white_distance_le_12_pixels": 487
-      },
-      "edge_residue_after": {
-        "ring_pixels": 1266,
-        "near_white_distance_le_12_pixels": 0
-      },
-      "white_outline_pixels_before": 713,
-      "white_outline_pixels_after": 50,
-      "white_outline_pixels_removed": 773,
+      "visible_alpha_pixels": 47323,
+      "opaque_alpha_pixels": 32437,
       "display_px": [
-        72,
-        95
-      ]
+        240,
+        298
+      ],
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "anchor_type": "tree_root",
+      "ground_center": [
+        195,
+        339.5
+      ],
+      "ground_width": 205
     },
     {
       "id": "main.decoration.006",
@@ -3809,122 +3721,88 @@
       "scenario": "main",
       "category": "decoration",
       "semantic": "decoration_016",
-      "source": "assets/decoration/decoration.png",
       "output": "assets/processed/main/decoration/item-016.png",
+      "source": "assets/source/tree-art-1213/rocks.png",
       "crop_box": [
-        862,
-        882,
-        1071,
-        1047
+        0,
+        24,
+        768,
+        568
       ],
       "output_size": [
-        209,
-        165
+        256,
+        206
       ],
       "anchor_recommendation": [
-        104,
-        165
+        128.5,
+        130
       ],
-      "output_sha256": "02be322a5ccbecb9c3c419803d49a5e0e9251b527f8bada1946f35d3f086645f",
-      "component_label": 18,
-      "component_area": 20947,
-      "core_bbox": [
-        862,
-        882,
-        1071,
-        1046
-      ],
+      "source_sha256": "efbc1d6b67ce0e16db0afbad3b6293dc2108c8c9fad6b6dab7166efcc58be80f",
+      "output_sha256": "d304c7a231eb04eb893418fc4c79042166cb8643901d3776ab9ba9f53802661c",
       "alpha_bbox": [
-        0,
-        0,
-        209,
-        165
+        6,
+        19,
+        251,
+        187
       ],
-      "visible_alpha_pixels": 20859,
-      "opaque_alpha_pixels": 20387,
-      "exterior_cleanup_band_pixels": 2739,
-      "despilled_pixels": 146,
-      "exterior_pale_speckles": {
-        "before_pixels": 22945,
-        "after_pixels": 0
-      },
-      "exterior_edge_feathered_pixels": 468,
-      "edge_residue_before": {
-        "ring_pixels": 602,
-        "near_white_distance_le_12_pixels": 368
-      },
-      "edge_residue_after": {
-        "ring_pixels": 793,
-        "near_white_distance_le_12_pixels": 0
-      },
-      "white_outline_pixels_before": 474,
-      "white_outline_pixels_after": 27,
-      "white_outline_pixels_removed": 494,
+      "visible_alpha_pixels": 22103,
+      "opaque_alpha_pixels": 20557,
       "display_px": [
-        72,
-        57
-      ]
+        134,
+        108
+      ],
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "anchor_type": "ground_center",
+      "ground_center": [
+        128.5,
+        130
+      ],
+      "ground_width": 244
     },
     {
       "id": "main.decoration.017",
       "scenario": "main",
       "category": "decoration",
       "semantic": "decoration_017",
-      "source": "assets/decoration/decoration.png",
       "output": "assets/processed/main/decoration/item-017.png",
+      "source": "assets/source/tree-art-1213/rocks.png",
       "crop_box": [
-        1145,
-        863,
-        1364,
-        1046
+        768,
+        42,
+        1536,
+        568
       ],
       "output_size": [
-        219,
-        183
+        256,
+        206
       ],
       "anchor_recommendation": [
-        110,
-        183
+        127,
+        127
       ],
-      "output_sha256": "f2ed57ea7e58435c2772a2cf34a776b40c6a207c33c16de14c7cd4b87b12b9ec",
-      "component_label": 16,
-      "component_area": 24523,
-      "core_bbox": [
-        1145,
-        863,
-        1364,
-        1046
-      ],
+      "source_sha256": "efbc1d6b67ce0e16db0afbad3b6293dc2108c8c9fad6b6dab7166efcc58be80f",
+      "output_sha256": "c740b4ecada21e5ab30793a5c0026160240b220b170cf178299e4009506dc0fd",
       "alpha_bbox": [
-        0,
-        0,
-        219,
-        183
+        4,
+        22,
+        250,
+        185
       ],
-      "visible_alpha_pixels": 24548,
-      "opaque_alpha_pixels": 24001,
-      "exterior_cleanup_band_pixels": 2972,
-      "despilled_pixels": 158,
-      "exterior_pale_speckles": {
-        "before_pixels": 25746,
-        "after_pixels": 0
-      },
-      "exterior_edge_feathered_pixels": 525,
-      "edge_residue_before": {
-        "ring_pixels": 665,
-        "near_white_distance_le_12_pixels": 405
-      },
-      "edge_residue_after": {
-        "ring_pixels": 858,
-        "near_white_distance_le_12_pixels": 0
-      },
-      "white_outline_pixels_before": 497,
-      "white_outline_pixels_after": 24,
-      "white_outline_pixels_removed": 523,
+      "visible_alpha_pixels": 21802,
+      "opaque_alpha_pixels": 20141,
       "display_px": [
-        72,
-        60
-      ]
+        134,
+        108
+      ],
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "anchor_type": "ground_center",
+      "ground_center": [
+        127,
+        127
+      ],
+      "ground_width": 245
     },
     {
       "id": "mine.decoration.001",
@@ -4358,13 +4236,13 @@
       "scenario": "mine",
       "category": "decoration",
       "semantic": "decoration_008",
-      "source": "assets/decoration/decoration-mine.png",
       "output": "assets/processed/mine/decoration/item-008.png",
+      "source": "assets/source/tree-art-1213/rocks.png",
       "crop_box": [
-        392,
-        414,
-        599,
-        578
+        315,
+        534,
+        1205,
+        1020
       ],
       "output_size": [
         207,
@@ -4372,47 +4250,25 @@
       ],
       "anchor_recommendation": [
         104,
-        164
+        136
       ],
-      "output_sha256": "408db82a743fe88f4ad8a3f03030a3e50b4184700c9516872bb0521630bb3e99",
-      "component_label": 10,
-      "component_area": 20739,
-      "core_bbox": [
-        389,
-        414,
-        601,
-        579
-      ],
+      "source_sha256": "efbc1d6b67ce0e16db0afbad3b6293dc2108c8c9fad6b6dab7166efcc58be80f",
+      "output_sha256": "fbd92d8b351a43a7bfee3c2ce391602a50bcf3b7c4776cac3b9e22f573499082",
       "alpha_bbox": [
-        0,
-        0,
+        4,
+        28,
+        202,
+        136
+      ],
+      "visible_alpha_pixels": 11884,
+      "opaque_alpha_pixels": 10511,
+      "display_px": [
         207,
         164
       ],
-      "visible_alpha_pixels": 20695,
-      "opaque_alpha_pixels": 20186,
-      "exterior_cleanup_band_pixels": 2505,
-      "despilled_pixels": 212,
-      "exterior_pale_speckles": {
-        "before_pixels": 0,
-        "after_pixels": 0
-      },
-      "exterior_edge_feathered_pixels": 0,
-      "edge_residue_before": {
-        "ring_pixels": 473,
-        "near_white_distance_le_12_pixels": 354
-      },
-      "edge_residue_after": {
-        "ring_pixels": 569,
-        "near_white_distance_le_12_pixels": 0
-      },
-      "white_outline_pixels_before": 1249,
-      "white_outline_pixels_after": 542,
-      "white_outline_pixels_removed": 973,
-      "display_px": [
-        72,
-        57
-      ]
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "anchor_type": "bottom_center"
     },
     {
       "id": "mine.decoration.009",
@@ -18077,10 +17933,10 @@
       "output": "assets/ui/processed/build-tray/building-00-standard.png",
       "runtime_path": "assets/ui/processed/build-tray/building-00-standard.png",
       "crop_box": [
-        0,
-        0,
-        354,
-        295
+        16,
+        5,
+        304,
+        291
       ],
       "output_size": [
         120,
@@ -18090,9 +17946,10 @@
         120,
         108
       ],
-      "output_sha256": "d76666a25de886b4956b21c6c7e7dc04478af694a70d4dde45ca35bbd537d121",
+      "output_sha256": "6e877f44ecb9bab1ac20bf7c0caa11023279fe03119b18a4ed4c4b0cf4888e73",
       "filter": "linear",
-      "mipmaps": false
+      "mipmaps": false,
+      "source_sha256": "3f0872ddb1af56d461b443c244d9a121bd5832bfcae67e6161efc6689a0fa9ae"
     },
     {
       "id": "ui.build-tray.building.0.compact",
@@ -18104,10 +17961,10 @@
       "output": "assets/ui/processed/build-tray/building-00-compact.png",
       "runtime_path": "assets/ui/processed/build-tray/building-00-compact.png",
       "crop_box": [
-        0,
-        0,
-        354,
-        295
+        16,
+        5,
+        304,
+        291
       ],
       "output_size": [
         64,
@@ -18117,24 +17974,25 @@
         64,
         58
       ],
-      "output_sha256": "1f0cfae096071664660822f7c02cbdfc10bb04c1973105ef7e0ba2b21ddd70fa",
+      "output_sha256": "4f95cf8dfb4f4a296d14d8cde2d9b590a40dc46c78b297b26197a99331716010",
       "filter": "linear",
-      "mipmaps": false
+      "mipmaps": false,
+      "source_sha256": "3f0872ddb1af56d461b443c244d9a121bd5832bfcae67e6161efc6689a0fa9ae"
     },
     {
       "id": "ui.build-tray.building.1.standard",
       "logical_id": "ui.build-tray.building.1.standard",
       "scenario": "ui",
       "category": "component",
-      "source": "assets/processed/main/building/item-002.png",
-      "source_path": "assets/processed/main/building/item-002.png",
+      "source": "assets/processed/main/building/farm.png",
+      "source_path": "assets/processed/main/building/farm.png",
       "output": "assets/ui/processed/build-tray/building-01-standard.png",
       "runtime_path": "assets/ui/processed/build-tray/building-01-standard.png",
       "crop_box": [
-        1,
-        0,
-        339,
-        321
+        16,
+        48,
+        304,
+        292
       ],
       "output_size": [
         120,
@@ -18144,7 +18002,7 @@
         120,
         108
       ],
-      "output_sha256": "409d97b6999d2fff60db4c358bbd41ed7343fa703ff1d9f0b681d3dc9f4edefa",
+      "output_sha256": "3dfc140bcaea5beb0b7070f7ccdb81cfadd1c5a4db75c8c08b4cc9ff04d1fc0b",
       "filter": "linear",
       "mipmaps": false
     },
@@ -18153,15 +18011,15 @@
       "logical_id": "ui.build-tray.building.1.compact",
       "scenario": "ui",
       "category": "component",
-      "source": "assets/processed/main/building/item-002.png",
-      "source_path": "assets/processed/main/building/item-002.png",
+      "source": "assets/processed/main/building/farm.png",
+      "source_path": "assets/processed/main/building/farm.png",
       "output": "assets/ui/processed/build-tray/building-01-compact.png",
       "runtime_path": "assets/ui/processed/build-tray/building-01-compact.png",
       "crop_box": [
-        1,
-        0,
-        339,
-        321
+        16,
+        48,
+        304,
+        292
       ],
       "output_size": [
         64,
@@ -18171,7 +18029,7 @@
         64,
         58
       ],
-      "output_sha256": "3c348d3d31fe2017e2b43ac988577cd27f4f50ece5ba01cd9092ce0720cb815d",
+      "output_sha256": "1e4da287e6b2ebd757d1aad3ec4a0e29ffc827b926eb44a3582c45dcda272d7d",
       "filter": "linear",
       "mipmaps": false
     },
@@ -18180,15 +18038,15 @@
       "logical_id": "ui.build-tray.building.2.standard",
       "scenario": "ui",
       "category": "component",
-      "source": "assets/processed/main/building/item-003.png",
-      "source_path": "assets/processed/main/building/item-003.png",
+      "source": "assets/processed/main/building/kitchen.png",
+      "source_path": "assets/processed/main/building/kitchen.png",
       "output": "assets/ui/processed/build-tray/building-02-standard.png",
       "runtime_path": "assets/ui/processed/build-tray/building-02-standard.png",
       "crop_box": [
-        0,
-        0,
-        307,
-        274
+        16,
+        19,
+        304,
+        292
       ],
       "output_size": [
         120,
@@ -18198,7 +18056,7 @@
         120,
         108
       ],
-      "output_sha256": "e61e45bb440958a08a9eabfdf51d75c23535be489a707552813f4374ed199b09",
+      "output_sha256": "8ddf02befd55e0b5ed8db18bc23231f3169e5c310a276e379ce25d7e35513e22",
       "filter": "linear",
       "mipmaps": false
     },
@@ -18207,15 +18065,15 @@
       "logical_id": "ui.build-tray.building.2.compact",
       "scenario": "ui",
       "category": "component",
-      "source": "assets/processed/main/building/item-003.png",
-      "source_path": "assets/processed/main/building/item-003.png",
+      "source": "assets/processed/main/building/kitchen.png",
+      "source_path": "assets/processed/main/building/kitchen.png",
       "output": "assets/ui/processed/build-tray/building-02-compact.png",
       "runtime_path": "assets/ui/processed/build-tray/building-02-compact.png",
       "crop_box": [
-        0,
-        0,
-        307,
-        274
+        16,
+        19,
+        304,
+        292
       ],
       "output_size": [
         64,
@@ -18225,7 +18083,7 @@
         64,
         58
       ],
-      "output_sha256": "4e21d9e886f658a7397aa0c71f63120a9b4faa7d2c4eee28d1452d89ce42d8f3",
+      "output_sha256": "04151675fc70f69b18de08f26f6c28059844d420f6d6b8a577a46ba262bc2922",
       "filter": "linear",
       "mipmaps": false
     },
@@ -18708,8 +18566,8 @@
       "logical_id": "ui.build-tray.building.13.standard",
       "scenario": "ui",
       "category": "component",
-      "source": "assets/source/blender/sawmill/sawmill.blend",
-      "source_path": "assets/source/blender/sawmill/sawmill.blend",
+      "source": "assets/processed/main/building/lumberjack.png",
+      "source_path": "assets/processed/main/building/lumberjack.png",
       "output": "assets/ui/processed/build-tray/building-13-standard.png",
       "runtime_path": "assets/ui/processed/build-tray/building-13-standard.png",
       "output_size": [
@@ -18720,17 +18578,24 @@
         120,
         108
       ],
-      "output_sha256": "70ad06a3174931a1fdd18668a4da339844b9578c60b64bcdd29ed75340869a49",
+      "output_sha256": "de22fab8a8bd9276ccdfe784f67e5caacd3fa72e56d5bb1240d36ca36a86362b",
       "filter": "linear",
-      "mipmaps": false
+      "mipmaps": false,
+      "crop_box": [
+        8,
+        9,
+        312,
+        266
+      ],
+      "source_sha256": "6d8490253683a71bfce000464b0aa7cb30489bd612434a1932de61c26b88731b"
     },
     {
       "id": "ui.build-tray.building.13.compact",
       "logical_id": "ui.build-tray.building.13.compact",
       "scenario": "ui",
       "category": "component",
-      "source": "assets/source/blender/sawmill/sawmill.blend",
-      "source_path": "assets/source/blender/sawmill/sawmill.blend",
+      "source": "assets/processed/main/building/lumberjack.png",
+      "source_path": "assets/processed/main/building/lumberjack.png",
       "output": "assets/ui/processed/build-tray/building-13-compact.png",
       "runtime_path": "assets/ui/processed/build-tray/building-13-compact.png",
       "output_size": [
@@ -18741,9 +18606,16 @@
         64,
         58
       ],
-      "output_sha256": "1de13b6f4edbf630dece183550f31ae9b77f92e887efc99e05b645693d71c1bf",
+      "output_sha256": "c0e83b375427bd7be24339494895d14fd8cc502143ccd2c67cc60be7ca474ccc",
       "filter": "linear",
-      "mipmaps": false
+      "mipmaps": false,
+      "crop_box": [
+        8,
+        9,
+        312,
+        266
+      ],
+      "source_sha256": "6d8490253683a71bfce000464b0aa7cb30489bd612434a1932de61c26b88731b"
     },
     {
       "id": "ui.resource-icon.plank.standard",
@@ -20013,75 +19885,81 @@
       "logical_id": "main.building.item-001-r180",
       "scenario": "main",
       "category": "building",
-      "source": "assets/source/main/building/orientations/residence.png",
-      "source_path": "assets/source/main/building/orientations/residence.png",
+      "source": "assets/source/forma/town-civic/finish/sprites/residence-r180.png",
+      "source_path": "assets/source/forma/town-civic/finish/sprites/residence-r180.png",
       "output": "assets/processed/main/building/item-001-r180.png",
       "runtime_path": "assets/processed/main/building/item-001-r180.png",
       "output_size": [
-        256,
-        220
+        320,
+        320
       ],
       "display_px": [
-        128,
-        110
+        180,
+        180
       ],
-      "filter": "linear",
+      "filter": "linear_mipmap",
       "mipmaps": true,
-      "output_sha256": "53fd652baf868cca34d3633a8bf566e5d54dfbbfdf965f4f84f8e95aed0c2d43",
+      "output_sha256": "eaea0d5821ccb7d3618b7eb5edd2a7420830e412e0bc5ff11958df1c87ea9526",
       "anchor_recommendation": [
-        128,
-        220
-      ]
+        160,
+        202.16
+      ],
+      "source_sha256": "eaea0d5821ccb7d3618b7eb5edd2a7420830e412e0bc5ff11958df1c87ea9526",
+      "projection_width_px": 284
     },
     {
       "id": "main.building.item-001-r270",
       "logical_id": "main.building.item-001-r270",
       "scenario": "main",
       "category": "building",
-      "source": "assets/source/main/building/orientations/residence.png",
-      "source_path": "assets/source/main/building/orientations/residence.png",
+      "source": "assets/source/forma/town-civic/finish/sprites/residence-r270.png",
+      "source_path": "assets/source/forma/town-civic/finish/sprites/residence-r270.png",
       "output": "assets/processed/main/building/item-001-r270.png",
       "runtime_path": "assets/processed/main/building/item-001-r270.png",
       "output_size": [
-        256,
-        230
+        320,
+        320
       ],
       "display_px": [
-        128,
-        115
+        180,
+        180
       ],
-      "filter": "linear",
+      "filter": "linear_mipmap",
       "mipmaps": true,
-      "output_sha256": "d6b924fec50602b16942c2031bd46112020ab113562ed8c7ffe2671c278619e2",
+      "output_sha256": "327cecba71f6098f2e02a0f38373bc2b51a8affe15a18a6f2b5415ec272cc1bf",
       "anchor_recommendation": [
-        128,
-        230
-      ]
+        160,
+        202.16
+      ],
+      "source_sha256": "327cecba71f6098f2e02a0f38373bc2b51a8affe15a18a6f2b5415ec272cc1bf",
+      "projection_width_px": 284
     },
     {
       "id": "main.building.item-001-r90",
       "logical_id": "main.building.item-001-r90",
       "scenario": "main",
       "category": "building",
-      "source": "assets/source/main/building/orientations/residence.png",
-      "source_path": "assets/source/main/building/orientations/residence.png",
+      "source": "assets/source/forma/town-civic/finish/sprites/residence-r90.png",
+      "source_path": "assets/source/forma/town-civic/finish/sprites/residence-r90.png",
       "output": "assets/processed/main/building/item-001-r90.png",
       "runtime_path": "assets/processed/main/building/item-001-r90.png",
       "output_size": [
-        256,
-        218
+        320,
+        320
       ],
       "display_px": [
-        128,
-        109
+        180,
+        180
       ],
-      "filter": "linear",
+      "filter": "linear_mipmap",
       "mipmaps": true,
-      "output_sha256": "0458efff9fd54680ec8e134d3f2b9648473abf6f66da952732541077be24a5ac",
+      "output_sha256": "23e4f1996b632fe0a4fda2f86c28a44da82e82aa8665355c1038db3f9635f7c0",
       "anchor_recommendation": [
-        128,
-        218
-      ]
+        160,
+        202.16
+      ],
+      "source_sha256": "23e4f1996b632fe0a4fda2f86c28a44da82e82aa8665355c1038db3f9635f7c0",
+      "projection_width_px": 284
     },
     {
       "id": "main.building.lumberjack-r180-working",
@@ -20791,6 +20669,4206 @@
       ],
       "frame_count": 16,
       "fps": 8
+    },
+    {
+      "id": "ui.town-icon.upgrade.hud",
+      "logical_id": "ui.town-icon.upgrade.hud",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-icons/actions-and-worksites.png",
+      "source_path": "assets/source/ui/town-icons/actions-and-worksites.png",
+      "output": "assets/ui/processed/town-icons/upgrade-hud.png",
+      "runtime_path": "assets/ui/processed/town-icons/upgrade-hud.png",
+      "crop_box": [
+        72,
+        47,
+        445,
+        486
+      ],
+      "output_size": [
+        24,
+        24
+      ],
+      "display_px": [
+        24,
+        24
+      ],
+      "output_sha256": "04e1dca8182ac976b523654d290e2287aae9594dfa4bba87d73e002b942d5424",
+      "filter": "linear",
+      "mipmaps": false,
+      "pivot_source_px": [
+        258,
+        266
+      ]
+    },
+    {
+      "id": "ui.town-icon.move.hud",
+      "logical_id": "ui.town-icon.move.hud",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-icons/actions-and-worksites.png",
+      "source_path": "assets/source/ui/town-icons/actions-and-worksites.png",
+      "output": "assets/ui/processed/town-icons/move-hud.png",
+      "runtime_path": "assets/ui/processed/town-icons/move-hud.png",
+      "crop_box": [
+        530,
+        16,
+        1006,
+        499
+      ],
+      "output_size": [
+        24,
+        24
+      ],
+      "display_px": [
+        24,
+        24
+      ],
+      "output_sha256": "8d75b1c790db4afdc9b66677714bb9e42f1ea6e0e987e4de5f7a6b1caa41f496",
+      "filter": "linear",
+      "mipmaps": false,
+      "pivot_source_px": [
+        768,
+        257
+      ]
+    },
+    {
+      "id": "ui.town-icon.delete.hud",
+      "logical_id": "ui.town-icon.delete.hud",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-icons/actions-and-worksites.png",
+      "source_path": "assets/source/ui/town-icons/actions-and-worksites.png",
+      "output": "assets/ui/processed/town-icons/delete-hud.png",
+      "runtime_path": "assets/ui/processed/town-icons/delete-hud.png",
+      "crop_box": [
+        1087,
+        39,
+        1470,
+        480
+      ],
+      "output_size": [
+        24,
+        24
+      ],
+      "display_px": [
+        24,
+        24
+      ],
+      "output_sha256": "32a3728d042a59e598de652aab3b8a33c006e006dcb54fa46ab36ebad2882d93",
+      "filter": "linear",
+      "mipmaps": false,
+      "pivot_source_px": [
+        1278,
+        259
+      ]
+    },
+    {
+      "id": "ui.town-icon.recruit.hud",
+      "logical_id": "ui.town-icon.recruit.hud",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-icons/actions-and-worksites.png",
+      "source_path": "assets/source/ui/town-icons/actions-and-worksites.png",
+      "output": "assets/ui/processed/town-icons/recruit-hud.png",
+      "runtime_path": "assets/ui/processed/town-icons/recruit-hud.png",
+      "crop_box": [
+        31,
+        528,
+        485,
+        1005
+      ],
+      "output_size": [
+        24,
+        24
+      ],
+      "display_px": [
+        24,
+        24
+      ],
+      "output_sha256": "0c9d4f4c1506709f2b8a22d785bd51f12334c1fd00840003d56cdb2e1ea0aa29",
+      "filter": "linear",
+      "mipmaps": false,
+      "pivot_source_px": [
+        258,
+        766
+      ]
+    },
+    {
+      "id": "ui.town-icon.recruit.world",
+      "logical_id": "ui.town-icon.recruit.world",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-icons/actions-and-worksites.png",
+      "source_path": "assets/source/ui/town-icons/actions-and-worksites.png",
+      "output": "assets/ui/processed/town-icons/recruit-world.png",
+      "runtime_path": "assets/ui/processed/town-icons/recruit-world.png",
+      "crop_box": [
+        31,
+        528,
+        485,
+        1005
+      ],
+      "output_size": [
+        48,
+        48
+      ],
+      "display_px": [
+        48,
+        48
+      ],
+      "output_sha256": "41649af6b88054d453764b0f25b0e72d3ccd6d6d0e9bc3ff26d34983083c8559",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "pivot_source_px": [
+        258,
+        766
+      ]
+    },
+    {
+      "id": "ui.town-icon.operating.world",
+      "logical_id": "ui.town-icon.operating.world",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-icons/actions-and-worksites.png",
+      "source_path": "assets/source/ui/town-icons/actions-and-worksites.png",
+      "output": "assets/ui/processed/town-icons/operating-world.png",
+      "runtime_path": "assets/ui/processed/town-icons/operating-world.png",
+      "crop_box": [
+        539,
+        538,
+        992,
+        992
+      ],
+      "output_size": [
+        54,
+        54
+      ],
+      "display_px": [
+        54,
+        54
+      ],
+      "output_sha256": "1b41c2d968c78cc26243a5a4b9f7de0401101927f23293dad895a47b73d37c91",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "pivot_source_px": [
+        767,
+        767
+      ]
+    },
+    {
+      "id": "ui.town-icon.stopped.world",
+      "logical_id": "ui.town-icon.stopped.world",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-icons/actions-and-worksites.png",
+      "source_path": "assets/source/ui/town-icons/actions-and-worksites.png",
+      "output": "assets/ui/processed/town-icons/stopped-world.png",
+      "runtime_path": "assets/ui/processed/town-icons/stopped-world.png",
+      "crop_box": [
+        1052,
+        538,
+        1506,
+        992
+      ],
+      "output_size": [
+        54,
+        54
+      ],
+      "display_px": [
+        54,
+        54
+      ],
+      "output_sha256": "868009dd242fab33946652dc04b29c7e75b732acc40f5256b23562d1e83b3214",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "pivot_source_px": [
+        1279,
+        765
+      ]
+    },
+    {
+      "id": "ui.resource-icon.meat.standard",
+      "logical_id": "ui.resource-icon.meat.standard",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-icons/goods.png",
+      "source_path": "assets/source/ui/town-icons/goods.png",
+      "output": "assets/ui/processed/resource-icon-meat.png",
+      "runtime_path": "assets/ui/processed/resource-icon-meat.png",
+      "crop_box": [
+        43,
+        61,
+        597,
+        582
+      ],
+      "output_size": [
+        64,
+        64
+      ],
+      "display_px": [
+        36,
+        36
+      ],
+      "output_sha256": "2d877cadfc85c66898e537f37a3749fc6a0126a40304bf7cc643fa521959a0ab",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "ui.resource-icon.meat.compact",
+      "logical_id": "ui.resource-icon.meat.compact",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-icons/goods.png",
+      "source_path": "assets/source/ui/town-icons/goods.png",
+      "output": "assets/ui/processed/resource-icon-meat-sm.png",
+      "runtime_path": "assets/ui/processed/resource-icon-meat-sm.png",
+      "crop_box": [
+        43,
+        61,
+        597,
+        582
+      ],
+      "output_size": [
+        36,
+        36
+      ],
+      "display_px": [
+        18,
+        18
+      ],
+      "output_sha256": "402c42697f7379a0080946cb841fa6bd670c7992598630354ed51a38384c3c0f",
+      "filter": "linear",
+      "mipmaps": true
+    },
+    {
+      "id": "ui.resource-icon.wool.standard",
+      "logical_id": "ui.resource-icon.wool.standard",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-icons/goods.png",
+      "source_path": "assets/source/ui/town-icons/goods.png",
+      "output": "assets/ui/processed/resource-icon-wool.png",
+      "runtime_path": "assets/ui/processed/resource-icon-wool.png",
+      "crop_box": [
+        663,
+        40,
+        1207,
+        611
+      ],
+      "output_size": [
+        64,
+        64
+      ],
+      "display_px": [
+        36,
+        36
+      ],
+      "output_sha256": "998e105900a0edd5f293c025dffa310f34db40d7c37c4db2852ef1a623a5def9",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "ui.resource-icon.wool.compact",
+      "logical_id": "ui.resource-icon.wool.compact",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-icons/goods.png",
+      "source_path": "assets/source/ui/town-icons/goods.png",
+      "output": "assets/ui/processed/resource-icon-wool-sm.png",
+      "runtime_path": "assets/ui/processed/resource-icon-wool-sm.png",
+      "crop_box": [
+        663,
+        40,
+        1207,
+        611
+      ],
+      "output_size": [
+        36,
+        36
+      ],
+      "display_px": [
+        18,
+        18
+      ],
+      "output_sha256": "ab11b4121641eac16b62a22787e0091a629c4476b0651a92675e5177f8620b98",
+      "filter": "linear",
+      "mipmaps": true
+    },
+    {
+      "id": "ui.resource-icon.leather.standard",
+      "logical_id": "ui.resource-icon.leather.standard",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-icons/goods.png",
+      "source_path": "assets/source/ui/town-icons/goods.png",
+      "output": "assets/ui/processed/resource-icon-leather.png",
+      "runtime_path": "assets/ui/processed/resource-icon-leather.png",
+      "crop_box": [
+        35,
+        661,
+        609,
+        1194
+      ],
+      "output_size": [
+        64,
+        64
+      ],
+      "display_px": [
+        36,
+        36
+      ],
+      "output_sha256": "305f6ed4398933958fa16ffc9cea2f16f2b76baf54fe54fdc8a7a5e31cd64e31",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "ui.resource-icon.leather.compact",
+      "logical_id": "ui.resource-icon.leather.compact",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-icons/goods.png",
+      "source_path": "assets/source/ui/town-icons/goods.png",
+      "output": "assets/ui/processed/resource-icon-leather-sm.png",
+      "runtime_path": "assets/ui/processed/resource-icon-leather-sm.png",
+      "crop_box": [
+        35,
+        661,
+        609,
+        1194
+      ],
+      "output_size": [
+        36,
+        36
+      ],
+      "display_px": [
+        18,
+        18
+      ],
+      "output_sha256": "2105ed371657263c7d754cfb0c38e8d29ed4623934c897c90cd204b7f1eb15db",
+      "filter": "linear",
+      "mipmaps": true
+    },
+    {
+      "id": "ui.resource-icon.crafts.standard",
+      "logical_id": "ui.resource-icon.crafts.standard",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-icons/goods.png",
+      "source_path": "assets/source/ui/town-icons/goods.png",
+      "output": "assets/ui/processed/resource-icon-crafts.png",
+      "runtime_path": "assets/ui/processed/resource-icon-crafts.png",
+      "crop_box": [
+        639,
+        643,
+        1211,
+        1210
+      ],
+      "output_size": [
+        64,
+        64
+      ],
+      "display_px": [
+        36,
+        36
+      ],
+      "output_sha256": "b9024cdeebaeedb456f8347bd18343da0aa6066009bee1991b9f471c3b51bac0",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "ui.resource-icon.crafts.compact",
+      "logical_id": "ui.resource-icon.crafts.compact",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-icons/goods.png",
+      "source_path": "assets/source/ui/town-icons/goods.png",
+      "output": "assets/ui/processed/resource-icon-crafts-sm.png",
+      "runtime_path": "assets/ui/processed/resource-icon-crafts-sm.png",
+      "crop_box": [
+        639,
+        643,
+        1211,
+        1210
+      ],
+      "output_size": [
+        36,
+        36
+      ],
+      "display_px": [
+        18,
+        18
+      ],
+      "output_sha256": "1fef815dab158f1b71b6d1f66eb63cdd99aca3229e70237080be05dfb1b308ea",
+      "filter": "linear",
+      "mipmaps": true
+    },
+    {
+      "id": "ui.build-tray.building.14.standard",
+      "logical_id": "ui.build-tray.building.14.standard",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/processed/main/building/foundry.png",
+      "source_path": "assets/processed/main/building/foundry.png",
+      "output": "assets/ui/processed/build-tray/building-14-standard.png",
+      "runtime_path": "assets/ui/processed/build-tray/building-14-standard.png",
+      "crop_box": [
+        16,
+        18,
+        304,
+        292
+      ],
+      "output_size": [
+        120,
+        108
+      ],
+      "display_px": [
+        120,
+        108
+      ],
+      "output_sha256": "35cfa3963957d8dca5ba7a4ef17a3c0634ff7fd33c8c46fabbe8fabe46c64941",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "ui.build-tray.building.14.compact",
+      "logical_id": "ui.build-tray.building.14.compact",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/processed/main/building/foundry.png",
+      "source_path": "assets/processed/main/building/foundry.png",
+      "output": "assets/ui/processed/build-tray/building-14-compact.png",
+      "runtime_path": "assets/ui/processed/build-tray/building-14-compact.png",
+      "crop_box": [
+        16,
+        18,
+        304,
+        292
+      ],
+      "output_size": [
+        64,
+        58
+      ],
+      "display_px": [
+        64,
+        58
+      ],
+      "output_sha256": "990598571de7e2986e2ada5a6bc831bc701ecbf8e6eb8292049dd3542fcf6d23",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "ui.build-tray.building.15.standard",
+      "logical_id": "ui.build-tray.building.15.standard",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/processed/main/building/market.png",
+      "source_path": "assets/processed/main/building/market.png",
+      "output": "assets/ui/processed/build-tray/building-15-standard.png",
+      "runtime_path": "assets/ui/processed/build-tray/building-15-standard.png",
+      "crop_box": [
+        16,
+        48,
+        304,
+        292
+      ],
+      "output_size": [
+        120,
+        108
+      ],
+      "display_px": [
+        120,
+        108
+      ],
+      "output_sha256": "4ffee097f44d51dc15e91fd127296866298fe5da066732d74b04262e4eca4d25",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "ui.build-tray.building.15.compact",
+      "logical_id": "ui.build-tray.building.15.compact",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/processed/main/building/market.png",
+      "source_path": "assets/processed/main/building/market.png",
+      "output": "assets/ui/processed/build-tray/building-15-compact.png",
+      "runtime_path": "assets/ui/processed/build-tray/building-15-compact.png",
+      "crop_box": [
+        16,
+        48,
+        304,
+        292
+      ],
+      "output_size": [
+        64,
+        58
+      ],
+      "display_px": [
+        64,
+        58
+      ],
+      "output_sha256": "a71001f8835dbc64514c08f65eb8f38a3ca7f1b3d6ad624f53fbb95069a9383c",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "ui.build-tray.building.16.standard",
+      "logical_id": "ui.build-tray.building.16.standard",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/processed/main/building/workshop.png",
+      "source_path": "assets/processed/main/building/workshop.png",
+      "output": "assets/ui/processed/build-tray/building-16-standard.png",
+      "runtime_path": "assets/ui/processed/build-tray/building-16-standard.png",
+      "crop_box": [
+        16,
+        62,
+        304,
+        292
+      ],
+      "output_size": [
+        120,
+        108
+      ],
+      "display_px": [
+        120,
+        108
+      ],
+      "output_sha256": "769d52bc0fe160375e23fd342251c8bd12fe29d25c1b2bb25ac92e079ea9022d",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "ui.build-tray.building.16.compact",
+      "logical_id": "ui.build-tray.building.16.compact",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/processed/main/building/workshop.png",
+      "source_path": "assets/processed/main/building/workshop.png",
+      "output": "assets/ui/processed/build-tray/building-16-compact.png",
+      "runtime_path": "assets/ui/processed/build-tray/building-16-compact.png",
+      "crop_box": [
+        16,
+        62,
+        304,
+        292
+      ],
+      "output_size": [
+        64,
+        58
+      ],
+      "display_px": [
+        64,
+        58
+      ],
+      "output_sha256": "bc1dcf5e416b64a8ff570a40b6240c6b453b0268cce9acb3f660a0af8fae9f7c",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "ui.build-tray.building.17.standard",
+      "logical_id": "ui.build-tray.building.17.standard",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/processed/main/building/ranch.png",
+      "source_path": "assets/processed/main/building/ranch.png",
+      "output": "assets/ui/processed/build-tray/building-17-standard.png",
+      "runtime_path": "assets/ui/processed/build-tray/building-17-standard.png",
+      "crop_box": [
+        16,
+        76,
+        304,
+        292
+      ],
+      "output_size": [
+        120,
+        108
+      ],
+      "display_px": [
+        120,
+        108
+      ],
+      "output_sha256": "b3826acef2f70ab61e3987dc7d7c02a0647978f58e3c0fb69f84e618209fda6c",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "ui.build-tray.building.17.compact",
+      "logical_id": "ui.build-tray.building.17.compact",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/processed/main/building/ranch.png",
+      "source_path": "assets/processed/main/building/ranch.png",
+      "output": "assets/ui/processed/build-tray/building-17-compact.png",
+      "runtime_path": "assets/ui/processed/build-tray/building-17-compact.png",
+      "crop_box": [
+        16,
+        76,
+        304,
+        292
+      ],
+      "output_size": [
+        64,
+        58
+      ],
+      "display_px": [
+        64,
+        58
+      ],
+      "output_sha256": "e20cd3303664b71b02299cd1ba79651f874ba1fac864c9a895944153c99bde08",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "main.building.farm",
+      "logical_id": "main.building.farm",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/farm.blend",
+      "source_path": "assets/source/blender/town-six/farm.blend",
+      "output": "assets/processed/main/building/farm.png",
+      "runtime_path": "assets/processed/main/building/farm.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "1ab8183823bfc61dccf685c5e17d3505cadf6a603b3f07d050e8934e01bbf76f"
+    },
+    {
+      "id": "main.building.farm-working",
+      "logical_id": "main.building.farm-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/farm.blend",
+      "source_path": "assets/source/blender/town-six/farm.blend",
+      "output": "assets/processed/main/building/farm-working.png",
+      "runtime_path": "assets/processed/main/building/farm-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "aa78a853a9825eb0da72acfddb8f7d5bcbe0538030ad671f90841560f3a1e139",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.farm-r90",
+      "logical_id": "main.building.farm-r90",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/farm.blend",
+      "source_path": "assets/source/blender/town-six/farm.blend",
+      "output": "assets/processed/main/building/farm-r90.png",
+      "runtime_path": "assets/processed/main/building/farm-r90.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "3118e930934e0a2e65b24c9289178014a592273b72d077a09b327c2e8ae2c8d1"
+    },
+    {
+      "id": "main.building.farm-r90-working",
+      "logical_id": "main.building.farm-r90-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/farm.blend",
+      "source_path": "assets/source/blender/town-six/farm.blend",
+      "output": "assets/processed/main/building/farm-r90-working.png",
+      "runtime_path": "assets/processed/main/building/farm-r90-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "9212082c59e6ac25af99e16db734acb163c2c76fa09fb4565a97e8013f12734c",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.farm-r180",
+      "logical_id": "main.building.farm-r180",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/farm.blend",
+      "source_path": "assets/source/blender/town-six/farm.blend",
+      "output": "assets/processed/main/building/farm-r180.png",
+      "runtime_path": "assets/processed/main/building/farm-r180.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "2fade4d8e82687af1c9e0c67138b44a5e41947bc61784a4c00d6f4dc45f98112"
+    },
+    {
+      "id": "main.building.farm-r180-working",
+      "logical_id": "main.building.farm-r180-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/farm.blend",
+      "source_path": "assets/source/blender/town-six/farm.blend",
+      "output": "assets/processed/main/building/farm-r180-working.png",
+      "runtime_path": "assets/processed/main/building/farm-r180-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "6cc190da2e6e9d8ac7b6dc03595f5b4daf8c023655a134a550f00d2fffbcc4b1",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.farm-r270",
+      "logical_id": "main.building.farm-r270",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/farm.blend",
+      "source_path": "assets/source/blender/town-six/farm.blend",
+      "output": "assets/processed/main/building/farm-r270.png",
+      "runtime_path": "assets/processed/main/building/farm-r270.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "7f1770d57f46149e042c991402869c31e205dca87f9829f5192e81a28383feb8"
+    },
+    {
+      "id": "main.building.farm-r270-working",
+      "logical_id": "main.building.farm-r270-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/farm.blend",
+      "source_path": "assets/source/blender/town-six/farm.blend",
+      "output": "assets/processed/main/building/farm-r270-working.png",
+      "runtime_path": "assets/processed/main/building/farm-r270-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "dbd4636c2feeaeee7abefa33b5807007ecfbba8e815ed74c3815d0213d85bc74",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.kitchen",
+      "logical_id": "main.building.kitchen",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/kitchen.blend",
+      "source_path": "assets/source/blender/town-six/kitchen.blend",
+      "output": "assets/processed/main/building/kitchen.png",
+      "runtime_path": "assets/processed/main/building/kitchen.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "a6bf01fc1a423ae05baca7b9958741d8d5fa3aa6e5d537549641459ce922e7d6"
+    },
+    {
+      "id": "main.building.kitchen-working",
+      "logical_id": "main.building.kitchen-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/kitchen.blend",
+      "source_path": "assets/source/blender/town-six/kitchen.blend",
+      "output": "assets/processed/main/building/kitchen-working.png",
+      "runtime_path": "assets/processed/main/building/kitchen-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "a17d15c123c9847a6f86a78a838fe610fc5359af733dc19ed15253045de57b16",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.kitchen-r90",
+      "logical_id": "main.building.kitchen-r90",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/kitchen.blend",
+      "source_path": "assets/source/blender/town-six/kitchen.blend",
+      "output": "assets/processed/main/building/kitchen-r90.png",
+      "runtime_path": "assets/processed/main/building/kitchen-r90.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "1d1d1303e5776c1a63b07e7c4ff2213a24e655fb5eb48112dac46dc6ce2674df"
+    },
+    {
+      "id": "main.building.kitchen-r90-working",
+      "logical_id": "main.building.kitchen-r90-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/kitchen.blend",
+      "source_path": "assets/source/blender/town-six/kitchen.blend",
+      "output": "assets/processed/main/building/kitchen-r90-working.png",
+      "runtime_path": "assets/processed/main/building/kitchen-r90-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "dbf7f943f2a1f508dc0916ca701547e13d7d33ed89447e95d6100a87cdab6b19",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.kitchen-r180",
+      "logical_id": "main.building.kitchen-r180",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/kitchen.blend",
+      "source_path": "assets/source/blender/town-six/kitchen.blend",
+      "output": "assets/processed/main/building/kitchen-r180.png",
+      "runtime_path": "assets/processed/main/building/kitchen-r180.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "39dfd5e70bd3a0b90f1bfac846d8753d91426ad8ca24272e7f3f4c508db0f5f9"
+    },
+    {
+      "id": "main.building.kitchen-r180-working",
+      "logical_id": "main.building.kitchen-r180-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/kitchen.blend",
+      "source_path": "assets/source/blender/town-six/kitchen.blend",
+      "output": "assets/processed/main/building/kitchen-r180-working.png",
+      "runtime_path": "assets/processed/main/building/kitchen-r180-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "898b486cc8dac4c1520769d91d744a217df0250aea9d3690c0647912fc26a90d",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.kitchen-r270",
+      "logical_id": "main.building.kitchen-r270",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/kitchen.blend",
+      "source_path": "assets/source/blender/town-six/kitchen.blend",
+      "output": "assets/processed/main/building/kitchen-r270.png",
+      "runtime_path": "assets/processed/main/building/kitchen-r270.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "0a830d7b839883d08153e1abbaed7ffb5c42df34dd064861aef450e622613b9d"
+    },
+    {
+      "id": "main.building.kitchen-r270-working",
+      "logical_id": "main.building.kitchen-r270-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/kitchen.blend",
+      "source_path": "assets/source/blender/town-six/kitchen.blend",
+      "output": "assets/processed/main/building/kitchen-r270-working.png",
+      "runtime_path": "assets/processed/main/building/kitchen-r270-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "5da239bc946cb57d2c395d13b027da042e400a0960966fecb3a5f2e9dd918014",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.foundry",
+      "logical_id": "main.building.foundry",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/foundry.blend",
+      "source_path": "assets/source/blender/town-six/foundry.blend",
+      "output": "assets/processed/main/building/foundry.png",
+      "runtime_path": "assets/processed/main/building/foundry.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "2ae0dd6409342be3cada5939988d7a5576f9b07b5db38abdfebb115637108373"
+    },
+    {
+      "id": "main.building.foundry-working",
+      "logical_id": "main.building.foundry-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/foundry.blend",
+      "source_path": "assets/source/blender/town-six/foundry.blend",
+      "output": "assets/processed/main/building/foundry-working.png",
+      "runtime_path": "assets/processed/main/building/foundry-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "c83ba62833ef9fc311f36d626e6e870baf8485c1ccce5189ba2977af507c87bd",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.foundry-r90",
+      "logical_id": "main.building.foundry-r90",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/foundry.blend",
+      "source_path": "assets/source/blender/town-six/foundry.blend",
+      "output": "assets/processed/main/building/foundry-r90.png",
+      "runtime_path": "assets/processed/main/building/foundry-r90.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "cba946ad01b19b4c550bedbb6a2d659a87e15c1687edc1320072e20ae1d5d1c0"
+    },
+    {
+      "id": "main.building.foundry-r90-working",
+      "logical_id": "main.building.foundry-r90-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/foundry.blend",
+      "source_path": "assets/source/blender/town-six/foundry.blend",
+      "output": "assets/processed/main/building/foundry-r90-working.png",
+      "runtime_path": "assets/processed/main/building/foundry-r90-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "5618f5eeceed61af132654a2f1626c9ae1d0d1fc9921f51700b420ca99223e70",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.foundry-r180",
+      "logical_id": "main.building.foundry-r180",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/foundry.blend",
+      "source_path": "assets/source/blender/town-six/foundry.blend",
+      "output": "assets/processed/main/building/foundry-r180.png",
+      "runtime_path": "assets/processed/main/building/foundry-r180.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "205bd87920686256510771a175a4cfeac63832470098f848793da8f884c8430d"
+    },
+    {
+      "id": "main.building.foundry-r180-working",
+      "logical_id": "main.building.foundry-r180-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/foundry.blend",
+      "source_path": "assets/source/blender/town-six/foundry.blend",
+      "output": "assets/processed/main/building/foundry-r180-working.png",
+      "runtime_path": "assets/processed/main/building/foundry-r180-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "50981c779aedb69f7876668674ad879925a1e2ce040a0e33cbac36599528f27f",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.foundry-r270",
+      "logical_id": "main.building.foundry-r270",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/foundry.blend",
+      "source_path": "assets/source/blender/town-six/foundry.blend",
+      "output": "assets/processed/main/building/foundry-r270.png",
+      "runtime_path": "assets/processed/main/building/foundry-r270.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "b9935605f268309102fa229cc27a5094136edcec040340397fdcfdc558a036e0"
+    },
+    {
+      "id": "main.building.foundry-r270-working",
+      "logical_id": "main.building.foundry-r270-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/foundry.blend",
+      "source_path": "assets/source/blender/town-six/foundry.blend",
+      "output": "assets/processed/main/building/foundry-r270-working.png",
+      "runtime_path": "assets/processed/main/building/foundry-r270-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "b1b1cbea92fcd60ede99ba2877096d307481a5fd35c332e6b7802e1f7b890069",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.market",
+      "logical_id": "main.building.market",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/market.blend",
+      "source_path": "assets/source/blender/town-six/market.blend",
+      "output": "assets/processed/main/building/market.png",
+      "runtime_path": "assets/processed/main/building/market.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "57e2aa7d3e7005281bf04384dc674759a8ec7fa41fd2d35794ae9e0815c46ac2"
+    },
+    {
+      "id": "main.building.market-working",
+      "logical_id": "main.building.market-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/market.blend",
+      "source_path": "assets/source/blender/town-six/market.blend",
+      "output": "assets/processed/main/building/market-working.png",
+      "runtime_path": "assets/processed/main/building/market-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "ce1ce45ce8a40d4d244d2095c93e47036b444f632d76b764886f075dd0c7f65a",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.market-r90",
+      "logical_id": "main.building.market-r90",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/market.blend",
+      "source_path": "assets/source/blender/town-six/market.blend",
+      "output": "assets/processed/main/building/market-r90.png",
+      "runtime_path": "assets/processed/main/building/market-r90.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "dae0e1bd6ee9c9d4a4e05ea6708a480491d5ab9c6798339334f259dc2ee79b2c"
+    },
+    {
+      "id": "main.building.market-r90-working",
+      "logical_id": "main.building.market-r90-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/market.blend",
+      "source_path": "assets/source/blender/town-six/market.blend",
+      "output": "assets/processed/main/building/market-r90-working.png",
+      "runtime_path": "assets/processed/main/building/market-r90-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "8eae94e47b10fbe3ce8e03b0942452b802bbf9fe8ba8103ce0a8ac69ec543e95",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.market-r180",
+      "logical_id": "main.building.market-r180",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/market.blend",
+      "source_path": "assets/source/blender/town-six/market.blend",
+      "output": "assets/processed/main/building/market-r180.png",
+      "runtime_path": "assets/processed/main/building/market-r180.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "afd56f41d82c7b6c3a0ce623b95ce91414bb225a544304d0137b8a06b33b7a27"
+    },
+    {
+      "id": "main.building.market-r180-working",
+      "logical_id": "main.building.market-r180-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/market.blend",
+      "source_path": "assets/source/blender/town-six/market.blend",
+      "output": "assets/processed/main/building/market-r180-working.png",
+      "runtime_path": "assets/processed/main/building/market-r180-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "3561f461fc73a9844672252856e038ca9bf46ac2bf0761fde990ab0595207988",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.market-r270",
+      "logical_id": "main.building.market-r270",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/market.blend",
+      "source_path": "assets/source/blender/town-six/market.blend",
+      "output": "assets/processed/main/building/market-r270.png",
+      "runtime_path": "assets/processed/main/building/market-r270.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "0042f6ec41fcb43c0801066dff82433a79cfe4cf398d47a8cf6d6bb1d6876009"
+    },
+    {
+      "id": "main.building.market-r270-working",
+      "logical_id": "main.building.market-r270-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/market.blend",
+      "source_path": "assets/source/blender/town-six/market.blend",
+      "output": "assets/processed/main/building/market-r270-working.png",
+      "runtime_path": "assets/processed/main/building/market-r270-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "ad7d526c828985824094604bcd1889b2e29ff75302ff36f049c7976d9d031f14",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.workshop",
+      "logical_id": "main.building.workshop",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/workshop.blend",
+      "source_path": "assets/source/blender/town-six/workshop.blend",
+      "output": "assets/processed/main/building/workshop.png",
+      "runtime_path": "assets/processed/main/building/workshop.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "2182a875c30b08ceb07b4f2ba1a9d3161a05a83f401215e40a0b2523affee0af"
+    },
+    {
+      "id": "main.building.workshop-working",
+      "logical_id": "main.building.workshop-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/workshop.blend",
+      "source_path": "assets/source/blender/town-six/workshop.blend",
+      "output": "assets/processed/main/building/workshop-working.png",
+      "runtime_path": "assets/processed/main/building/workshop-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "7acbd4aebf8a4da600fc01e523322515c417417997dc034e6c52e5fc37357165",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.workshop-r90",
+      "logical_id": "main.building.workshop-r90",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/workshop.blend",
+      "source_path": "assets/source/blender/town-six/workshop.blend",
+      "output": "assets/processed/main/building/workshop-r90.png",
+      "runtime_path": "assets/processed/main/building/workshop-r90.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "318c13e013d7908c20a9e5dc0f2caab385efac50652dfdba68ac7e5b21222e73"
+    },
+    {
+      "id": "main.building.workshop-r90-working",
+      "logical_id": "main.building.workshop-r90-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/workshop.blend",
+      "source_path": "assets/source/blender/town-six/workshop.blend",
+      "output": "assets/processed/main/building/workshop-r90-working.png",
+      "runtime_path": "assets/processed/main/building/workshop-r90-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "999d6b5ef56d8d6ac27ff849c6c470af329fe5ceab210f2b099c88d303d5b04a",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.workshop-r180",
+      "logical_id": "main.building.workshop-r180",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/workshop.blend",
+      "source_path": "assets/source/blender/town-six/workshop.blend",
+      "output": "assets/processed/main/building/workshop-r180.png",
+      "runtime_path": "assets/processed/main/building/workshop-r180.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "64094a64c995ce18718b2c935fcf2263469a832cb39d596bedb6d4edc75a203c"
+    },
+    {
+      "id": "main.building.workshop-r180-working",
+      "logical_id": "main.building.workshop-r180-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/workshop.blend",
+      "source_path": "assets/source/blender/town-six/workshop.blend",
+      "output": "assets/processed/main/building/workshop-r180-working.png",
+      "runtime_path": "assets/processed/main/building/workshop-r180-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "7d348839adf3914668b3f9dec8fcba64a520bb3a3094ed7ea6129a4941311ebd",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.workshop-r270",
+      "logical_id": "main.building.workshop-r270",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/workshop.blend",
+      "source_path": "assets/source/blender/town-six/workshop.blend",
+      "output": "assets/processed/main/building/workshop-r270.png",
+      "runtime_path": "assets/processed/main/building/workshop-r270.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "7915c1b5bff2aafae8b7d9f929fe2355ab2ce7030000802f09053d803486fcb4"
+    },
+    {
+      "id": "main.building.workshop-r270-working",
+      "logical_id": "main.building.workshop-r270-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/workshop.blend",
+      "source_path": "assets/source/blender/town-six/workshop.blend",
+      "output": "assets/processed/main/building/workshop-r270-working.png",
+      "runtime_path": "assets/processed/main/building/workshop-r270-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "a82b7b6e896cf4dfd219f7d2dfb3b4f93212f6043dec9f68a5941bc95298de4f",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.ranch",
+      "logical_id": "main.building.ranch",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/ranch.blend",
+      "source_path": "assets/source/blender/town-six/ranch.blend",
+      "output": "assets/processed/main/building/ranch.png",
+      "runtime_path": "assets/processed/main/building/ranch.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "8f78ff1a9261874f6951789ec73fbb13c6f11f36b665f1716013f1072030c247"
+    },
+    {
+      "id": "main.building.ranch-working",
+      "logical_id": "main.building.ranch-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/ranch.blend",
+      "source_path": "assets/source/blender/town-six/ranch.blend",
+      "output": "assets/processed/main/building/ranch-working.png",
+      "runtime_path": "assets/processed/main/building/ranch-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "40ed342fe1ed54f7a84c15ac05e800b6b071a27596df2166ef86cbce38c4e67d",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.ranch-r90",
+      "logical_id": "main.building.ranch-r90",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/ranch.blend",
+      "source_path": "assets/source/blender/town-six/ranch.blend",
+      "output": "assets/processed/main/building/ranch-r90.png",
+      "runtime_path": "assets/processed/main/building/ranch-r90.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "7265c90407fdd0d303ee3be91a7b1394d02c0774723342e50c0ec0d0c760deb5"
+    },
+    {
+      "id": "main.building.ranch-r90-working",
+      "logical_id": "main.building.ranch-r90-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/ranch.blend",
+      "source_path": "assets/source/blender/town-six/ranch.blend",
+      "output": "assets/processed/main/building/ranch-r90-working.png",
+      "runtime_path": "assets/processed/main/building/ranch-r90-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "aeac7d664e832421c5d402b9ce2df983b29bfd0688ce5ba16c0cf7bae2c5233e",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.ranch-r180",
+      "logical_id": "main.building.ranch-r180",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/ranch.blend",
+      "source_path": "assets/source/blender/town-six/ranch.blend",
+      "output": "assets/processed/main/building/ranch-r180.png",
+      "runtime_path": "assets/processed/main/building/ranch-r180.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "34870d3b4773fd602e37817c79c2f3ff40a6d30ac499d17d5a49e614bf575ff8"
+    },
+    {
+      "id": "main.building.ranch-r180-working",
+      "logical_id": "main.building.ranch-r180-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/ranch.blend",
+      "source_path": "assets/source/blender/town-six/ranch.blend",
+      "output": "assets/processed/main/building/ranch-r180-working.png",
+      "runtime_path": "assets/processed/main/building/ranch-r180-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "89801b648a663c1db92778da1024e7a2646c720c3fe36a22a6935f9012af7a9f",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "main.building.ranch-r270",
+      "logical_id": "main.building.ranch-r270",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/ranch.blend",
+      "source_path": "assets/source/blender/town-six/ranch.blend",
+      "output": "assets/processed/main/building/ranch-r270.png",
+      "runtime_path": "assets/processed/main/building/ranch-r270.png",
+      "output_size": [
+        320,
+        320
+      ],
+      "display_px": [
+        180,
+        180
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "4af4cd6cc1b339350ce22705df9e7919fc6c8138cb586ce38ceed3f57fee67c7"
+    },
+    {
+      "id": "main.building.ranch-r270-working",
+      "logical_id": "main.building.ranch-r270-working",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/blender/town-six/ranch.blend",
+      "source_path": "assets/source/blender/town-six/ranch.blend",
+      "output": "assets/processed/main/building/ranch-r270-working.png",
+      "runtime_path": "assets/processed/main/building/ranch-r270-working.png",
+      "output_size": [
+        1920,
+        1280
+      ],
+      "display_px": [
+        1080,
+        720
+      ],
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "filter": "linear",
+      "mipmaps": true,
+      "output_sha256": "07077e968aa36a981c6476077546192612d62988df8ac926e662d972408de0e1",
+      "frame_size": [
+        320,
+        320
+      ],
+      "columns": 6,
+      "rows": 4,
+      "frame_count": 24,
+      "fps": 10
+    },
+    {
+      "id": "ui.town-skin.board",
+      "logical_id": "ui.town-skin.board",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-skin/surfaces.png",
+      "source_path": "assets/source/ui/town-skin/surfaces.png",
+      "output": "assets/ui/processed/town-skin/board.png",
+      "runtime_path": "assets/ui/processed/town-skin/board.png",
+      "crop_box": [
+        25,
+        25,
+        611,
+        611
+      ],
+      "output_size": [
+        384,
+        384
+      ],
+      "display_px": [
+        192,
+        192
+      ],
+      "output_sha256": "c34056c6aec141893a09ae494c631670f741d2503ca0068c321ee3f5467ea1df",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 28
+    },
+    {
+      "id": "ui.town-skin.paper",
+      "logical_id": "ui.town-skin.paper",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-skin/surfaces.png",
+      "source_path": "assets/source/ui/town-skin/surfaces.png",
+      "output": "assets/ui/processed/town-skin/paper.png",
+      "runtime_path": "assets/ui/processed/town-skin/paper.png",
+      "crop_box": [
+        643,
+        28,
+        1226,
+        608
+      ],
+      "output_size": [
+        384,
+        384
+      ],
+      "display_px": [
+        192,
+        192
+      ],
+      "output_sha256": "c71799b4ca6b4093d1e4c6601568e7b6567e8d8b5d88cd05226c8bfc10555e8b",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 20
+    },
+    {
+      "id": "ui.town-skin.dark-wood",
+      "logical_id": "ui.town-skin.dark-wood",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-skin/surfaces.png",
+      "source_path": "assets/source/ui/town-skin/surfaces.png",
+      "output": "assets/ui/processed/town-skin/dark-wood.png",
+      "runtime_path": "assets/ui/processed/town-skin/dark-wood.png",
+      "crop_box": [
+        25,
+        644,
+        611,
+        1226
+      ],
+      "output_size": [
+        288,
+        288
+      ],
+      "display_px": [
+        144,
+        144
+      ],
+      "output_sha256": "bbb68ca8c7447cdc7b65c54406e6ee7c91e631f450cfd458f3a4bf5e6142eb97",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 14
+    },
+    {
+      "id": "ui.town-skin.warm-paper",
+      "logical_id": "ui.town-skin.warm-paper",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-skin/surfaces.png",
+      "source_path": "assets/source/ui/town-skin/surfaces.png",
+      "output": "assets/ui/processed/town-skin/warm-paper.png",
+      "runtime_path": "assets/ui/processed/town-skin/warm-paper.png",
+      "crop_box": [
+        643,
+        644,
+        1228,
+        1226
+      ],
+      "output_size": [
+        256,
+        256
+      ],
+      "display_px": [
+        128,
+        128
+      ],
+      "output_sha256": "d7ff2a5569568d20769a979588e08ac7ce02312b63d45518bc5dc720d723f53b",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 18
+    },
+    {
+      "id": "ui.town-skin.wood",
+      "logical_id": "ui.town-skin.wood",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-skin/fittings.png",
+      "source_path": "assets/source/ui/town-skin/fittings.png",
+      "output": "assets/ui/processed/town-skin/wood.png",
+      "runtime_path": "assets/ui/processed/town-skin/wood.png",
+      "crop_box": [
+        31,
+        137,
+        415,
+        284
+      ],
+      "output_size": [
+        184,
+        72
+      ],
+      "display_px": [
+        92,
+        36
+      ],
+      "output_sha256": "e6d5ed3f3345103c00fbeda5bc291d47d7fb73990c28fe28741f8e76bf998ccc",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 16
+    },
+    {
+      "id": "ui.town-skin.blue",
+      "logical_id": "ui.town-skin.blue",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-skin/fittings.png",
+      "source_path": "assets/source/ui/town-skin/fittings.png",
+      "output": "assets/ui/processed/town-skin/blue.png",
+      "runtime_path": "assets/ui/processed/town-skin/blue.png",
+      "crop_box": [
+        439,
+        137,
+        819,
+        284
+      ],
+      "output_size": [
+        184,
+        72
+      ],
+      "display_px": [
+        92,
+        36
+      ],
+      "output_sha256": "2903c158a2fe1f6805f4ffed4e82cdb6f84ce2a330bca139d163291ec0e57589",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 16
+    },
+    {
+      "id": "ui.town-skin.gold",
+      "logical_id": "ui.town-skin.gold",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-skin/fittings.png",
+      "source_path": "assets/source/ui/town-skin/fittings.png",
+      "output": "assets/ui/processed/town-skin/gold.png",
+      "runtime_path": "assets/ui/processed/town-skin/gold.png",
+      "crop_box": [
+        842,
+        137,
+        1225,
+        284
+      ],
+      "output_size": [
+        184,
+        72
+      ],
+      "display_px": [
+        92,
+        36
+      ],
+      "output_sha256": "613a53bfa61057bcf8901d468a3a2724259f8a65d87b71fd26307375b78eced9",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 16
+    },
+    {
+      "id": "ui.town-skin.corner",
+      "logical_id": "ui.town-skin.corner",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-skin/fittings.png",
+      "source_path": "assets/source/ui/town-skin/fittings.png",
+      "output": "assets/ui/processed/town-skin/corner.png",
+      "runtime_path": "assets/ui/processed/town-skin/corner.png",
+      "crop_box": [
+        65,
+        466,
+        367,
+        773
+      ],
+      "output_size": [
+        48,
+        48
+      ],
+      "display_px": [
+        24,
+        24
+      ],
+      "output_sha256": "dac6a95b1a1b6a8b200292986dc922f6eaa5834e6097d7f5acf6a5f07ad7bc28",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 0
+    },
+    {
+      "id": "ui.town-skin.corner-tr",
+      "logical_id": "ui.town-skin.corner-tr",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-skin/fittings.png",
+      "source_path": "assets/source/ui/town-skin/fittings.png",
+      "output": "assets/ui/processed/town-skin/corner-tr.png",
+      "runtime_path": "assets/ui/processed/town-skin/corner-tr.png",
+      "crop_box": [
+        65,
+        466,
+        367,
+        773
+      ],
+      "output_size": [
+        48,
+        48
+      ],
+      "display_px": [
+        24,
+        24
+      ],
+      "output_sha256": "aad59a6e30cca820404fc4431605cf2a1a2cc1c8839d8154e5c3f76d72354190",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 0
+    },
+    {
+      "id": "ui.town-skin.corner-bl",
+      "logical_id": "ui.town-skin.corner-bl",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-skin/fittings.png",
+      "source_path": "assets/source/ui/town-skin/fittings.png",
+      "output": "assets/ui/processed/town-skin/corner-bl.png",
+      "runtime_path": "assets/ui/processed/town-skin/corner-bl.png",
+      "crop_box": [
+        65,
+        466,
+        367,
+        773
+      ],
+      "output_size": [
+        48,
+        48
+      ],
+      "display_px": [
+        24,
+        24
+      ],
+      "output_sha256": "8dcb208b87d2e4f733afee1969ddc1175977e9be6f4310af21fe608c962782b9",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 0
+    },
+    {
+      "id": "ui.town-skin.corner-br",
+      "logical_id": "ui.town-skin.corner-br",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-skin/fittings.png",
+      "source_path": "assets/source/ui/town-skin/fittings.png",
+      "output": "assets/ui/processed/town-skin/corner-br.png",
+      "runtime_path": "assets/ui/processed/town-skin/corner-br.png",
+      "crop_box": [
+        65,
+        466,
+        367,
+        773
+      ],
+      "output_size": [
+        48,
+        48
+      ],
+      "display_px": [
+        24,
+        24
+      ],
+      "output_sha256": "4e6d345d93bbf6d8ec5a72981b39e53ff8b87192a7b16abd28aa4e825ed6c078",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 0
+    },
+    {
+      "id": "ui.town-skin.rivet",
+      "logical_id": "ui.town-skin.rivet",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-skin/fittings.png",
+      "source_path": "assets/source/ui/town-skin/fittings.png",
+      "output": "assets/ui/processed/town-skin/rivet.png",
+      "runtime_path": "assets/ui/processed/town-skin/rivet.png",
+      "crop_box": [
+        549,
+        549,
+        703,
+        709
+      ],
+      "output_size": [
+        14,
+        14
+      ],
+      "display_px": [
+        7,
+        7
+      ],
+      "output_sha256": "2bb669f0970d76d0f230e3be60ff6e48395bc61746dc984837ae4df7617f9583",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 0
+    },
+    {
+      "id": "ui.town-skin.crest",
+      "logical_id": "ui.town-skin.crest",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-skin/fittings.png",
+      "source_path": "assets/source/ui/town-skin/fittings.png",
+      "output": "assets/ui/processed/town-skin/crest.png",
+      "runtime_path": "assets/ui/processed/town-skin/crest.png",
+      "crop_box": [
+        851,
+        479,
+        1201,
+        766
+      ],
+      "output_size": [
+        56,
+        46
+      ],
+      "display_px": [
+        28,
+        23
+      ],
+      "output_sha256": "c7adef8801615d4ffd956b18cd2c8d0be88ff6a253e13ff4df50caaed29de4bd",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 0
+    },
+    {
+      "id": "ui.town-skin.divider",
+      "logical_id": "ui.town-skin.divider",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-skin/fittings.png",
+      "source_path": "assets/source/ui/town-skin/fittings.png",
+      "output": "assets/ui/processed/town-skin/divider.png",
+      "runtime_path": "assets/ui/processed/town-skin/divider.png",
+      "crop_box": [
+        29,
+        992,
+        409,
+        1048
+      ],
+      "output_size": [
+        256,
+        38
+      ],
+      "display_px": [
+        128,
+        19
+      ],
+      "output_sha256": "fdf6d0e5ab0073288b2b7b0a50433e243de6159e9bac9b1645c4c3e164d7c038",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 0
+    },
+    {
+      "id": "ui.town-skin.red",
+      "logical_id": "ui.town-skin.red",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-skin/fittings.png",
+      "source_path": "assets/source/ui/town-skin/fittings.png",
+      "output": "assets/ui/processed/town-skin/red.png",
+      "runtime_path": "assets/ui/processed/town-skin/red.png",
+      "crop_box": [
+        436,
+        946,
+        819,
+        1094
+      ],
+      "output_size": [
+        184,
+        72
+      ],
+      "display_px": [
+        92,
+        36
+      ],
+      "output_sha256": "cf8a92d8e65219f12e8860a37be24a195842326e836866ec27f1beadc30ec66f",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 16
+    },
+    {
+      "id": "ui.town-skin.slot",
+      "logical_id": "ui.town-skin.slot",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/source/ui/town-skin/fittings.png",
+      "source_path": "assets/source/ui/town-skin/fittings.png",
+      "output": "assets/ui/processed/town-skin/slot.png",
+      "runtime_path": "assets/ui/processed/town-skin/slot.png",
+      "crop_box": [
+        876,
+        864,
+        1200,
+        1168
+      ],
+      "output_size": [
+        64,
+        60
+      ],
+      "display_px": [
+        32,
+        30
+      ],
+      "output_sha256": "08475b37ad03672510fb46c9a638bddac06e3246a1e46962a2813a4c8edd1d52",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 8
+    },
+    {
+      "id": "ui.loading.carpenter-still",
+      "logical_id": "ui.loading.carpenter-still",
+      "scenario": "ui",
+      "category": "screen",
+      "semantic": "loading-carpenter-still",
+      "source": "assets/ui/source/loading-carpenter-raw.png",
+      "source_path": "assets/ui/source/loading-carpenter-raw.png",
+      "output": "assets/ui/processed/loading-carpenter-still.png",
+      "runtime_path": "assets/ui/processed/loading-carpenter-still.png",
+      "output_size": [
+        1920,
+        1080
+      ],
+      "display_px": [
+        1920,
+        1080
+      ],
+      "source_sha256": "5d5bea98ca1e1025e77117762e27a595755616c94d08535d4faa46ef18900ee4",
+      "output_sha256": "be6fe966828f0331579f9e4182eb8a3309c0a7b6d9ae18879cd85acb6b165560",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "ui.loading.miner-still",
+      "logical_id": "ui.loading.miner-still",
+      "scenario": "ui",
+      "category": "screen",
+      "semantic": "loading-miner-still",
+      "source": "assets/ui/source/loading-miner-raw.png",
+      "source_path": "assets/ui/source/loading-miner-raw.png",
+      "output": "assets/ui/processed/loading-miner-still.png",
+      "runtime_path": "assets/ui/processed/loading-miner-still.png",
+      "output_size": [
+        1920,
+        1080
+      ],
+      "display_px": [
+        1920,
+        1080
+      ],
+      "source_sha256": "d552bc362f636514666254f75692d32fd1e90eb01f66686d1934737c7b470556",
+      "output_sha256": "979cfaa5c35bb8c9378d6055e466f4407bf609de19d451713779e1b534d1f7cd",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "ui.title.screen-bg",
+      "logical_id": "ui.title.screen-bg",
+      "scenario": "ui",
+      "category": "screen",
+      "semantic": "title-screen-bg",
+      "source": "assets/ui/source/title-screen-bg-raw.png",
+      "source_path": "assets/ui/source/title-screen-bg-raw.png",
+      "output": "assets/ui/processed/title-screen-bg.png",
+      "runtime_path": "assets/ui/processed/title-screen-bg.png",
+      "output_size": [
+        1920,
+        1080
+      ],
+      "display_px": [
+        1920,
+        1080
+      ],
+      "source_sha256": "9b14e1bab1d904b32abb38751f31b55fff429032f1b35df0624c37f94506918b",
+      "output_sha256": "e3848bf35d0d20b2b7bfbdd1c36d5bd86235bd932ecd7bf414a49011da93dd76",
+      "filter": "linear",
+      "mipmaps": false
+    },
+    {
+      "id": "ui.town-skin.guild-paper",
+      "logical_id": "ui.town-skin.guild-paper",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/ui/source/guild-skin/frames.png",
+      "source_path": "assets/ui/source/guild-skin/frames.png",
+      "output": "assets/ui/processed/guild-skin/guild-paper.png",
+      "runtime_path": "assets/ui/processed/guild-skin/guild-paper.png",
+      "crop_box": [
+        25,
+        52,
+        750,
+        508
+      ],
+      "output_size": [
+        480,
+        302
+      ],
+      "display_px": [
+        380,
+        360
+      ],
+      "source_sha256": "b4edd2b6d431a50273eb6795ec1a72a93b32c798838bb8736e60fb7fa5d971dd",
+      "output_sha256": "f0615f1c01e3ad3c37e7df665035db17aa3487573a80df87a2bc7c044ae2b0f1",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 52
+    },
+    {
+      "id": "ui.town-skin.guild-slate",
+      "logical_id": "ui.town-skin.guild-slate",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/ui/source/guild-skin/frames.png",
+      "source_path": "assets/ui/source/guild-skin/frames.png",
+      "output": "assets/ui/processed/guild-skin/guild-slate.png",
+      "runtime_path": "assets/ui/processed/guild-skin/guild-slate.png",
+      "crop_box": [
+        784,
+        52,
+        1510,
+        508
+      ],
+      "output_size": [
+        480,
+        302
+      ],
+      "display_px": [
+        380,
+        360
+      ],
+      "source_sha256": "b4edd2b6d431a50273eb6795ec1a72a93b32c798838bb8736e60fb7fa5d971dd",
+      "output_sha256": "fb6710cbeee18dfd81069d3b655616601339d24e0a3a04ffc21b34f19c236f80",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 52
+    },
+    {
+      "id": "ui.town-skin.guild-wood",
+      "logical_id": "ui.town-skin.guild-wood",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/ui/source/guild-skin/frames.png",
+      "source_path": "assets/ui/source/guild-skin/frames.png",
+      "output": "assets/ui/processed/guild-skin/guild-wood.png",
+      "runtime_path": "assets/ui/processed/guild-skin/guild-wood.png",
+      "crop_box": [
+        19,
+        579,
+        508,
+        766
+      ],
+      "output_size": [
+        200,
+        76
+      ],
+      "display_px": [
+        105,
+        38
+      ],
+      "source_sha256": "b4edd2b6d431a50273eb6795ec1a72a93b32c798838bb8736e60fb7fa5d971dd",
+      "output_sha256": "f68e329d878a951d092408a23b04dd5e56c3065f53f5e69434e2ea28663c577c",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 26
+    },
+    {
+      "id": "ui.town-skin.guild-teal",
+      "logical_id": "ui.town-skin.guild-teal",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/ui/source/guild-skin/frames.png",
+      "source_path": "assets/ui/source/guild-skin/frames.png",
+      "output": "assets/ui/processed/guild-skin/guild-teal.png",
+      "runtime_path": "assets/ui/processed/guild-skin/guild-teal.png",
+      "crop_box": [
+        522,
+        579,
+        1010,
+        766
+      ],
+      "output_size": [
+        200,
+        76
+      ],
+      "display_px": [
+        105,
+        38
+      ],
+      "source_sha256": "b4edd2b6d431a50273eb6795ec1a72a93b32c798838bb8736e60fb7fa5d971dd",
+      "output_sha256": "d399f807831965dcfe7a21bc3c8a116f776edba75befbb2e8258bf54e92b7c66",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 26
+    },
+    {
+      "id": "ui.town-skin.guild-gold",
+      "logical_id": "ui.town-skin.guild-gold",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/ui/source/guild-skin/frames.png",
+      "source_path": "assets/ui/source/guild-skin/frames.png",
+      "output": "assets/ui/processed/guild-skin/guild-gold.png",
+      "runtime_path": "assets/ui/processed/guild-skin/guild-gold.png",
+      "crop_box": [
+        1025,
+        579,
+        1516,
+        766
+      ],
+      "output_size": [
+        200,
+        76
+      ],
+      "display_px": [
+        105,
+        38
+      ],
+      "source_sha256": "b4edd2b6d431a50273eb6795ec1a72a93b32c798838bb8736e60fb7fa5d971dd",
+      "output_sha256": "4dc548692a44b9bb4b89d750223c0b58ff37894437fa2d2e795eab6d5bc11885",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 26
+    },
+    {
+      "id": "ui.town-skin.guild-red",
+      "logical_id": "ui.town-skin.guild-red",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/ui/source/guild-skin/frames.png",
+      "source_path": "assets/ui/source/guild-skin/frames.png",
+      "output": "assets/ui/processed/guild-skin/guild-red.png",
+      "runtime_path": "assets/ui/processed/guild-skin/guild-red.png",
+      "crop_box": [
+        19,
+        815,
+        510,
+        1003
+      ],
+      "output_size": [
+        200,
+        76
+      ],
+      "display_px": [
+        105,
+        38
+      ],
+      "source_sha256": "b4edd2b6d431a50273eb6795ec1a72a93b32c798838bb8736e60fb7fa5d971dd",
+      "output_sha256": "45883a599cf766f4347437071c3a4482d7b81390a024e2af63e0d76bcab6c8b3",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 26
+    },
+    {
+      "id": "ui.town-skin.guild-iron",
+      "logical_id": "ui.town-skin.guild-iron",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/ui/source/guild-skin/frames.png",
+      "source_path": "assets/ui/source/guild-skin/frames.png",
+      "output": "assets/ui/processed/guild-skin/guild-iron.png",
+      "runtime_path": "assets/ui/processed/guild-skin/guild-iron.png",
+      "crop_box": [
+        523,
+        815,
+        1010,
+        1003
+      ],
+      "output_size": [
+        200,
+        76
+      ],
+      "display_px": [
+        105,
+        38
+      ],
+      "source_sha256": "b4edd2b6d431a50273eb6795ec1a72a93b32c798838bb8736e60fb7fa5d971dd",
+      "output_sha256": "96f75a37fc50138305988a4599a6449ac72d0ca7d0282e9751cc1d434e9c38d1",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 26
+    },
+    {
+      "id": "ui.town-skin.guild-coffee",
+      "logical_id": "ui.town-skin.guild-coffee",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/ui/source/guild-skin/frames.png",
+      "source_path": "assets/ui/source/guild-skin/frames.png",
+      "output": "assets/ui/processed/guild-skin/guild-coffee.png",
+      "runtime_path": "assets/ui/processed/guild-skin/guild-coffee.png",
+      "crop_box": [
+        1025,
+        815,
+        1516,
+        1003
+      ],
+      "output_size": [
+        200,
+        76
+      ],
+      "display_px": [
+        105,
+        38
+      ],
+      "source_sha256": "b4edd2b6d431a50273eb6795ec1a72a93b32c798838bb8736e60fb7fa5d971dd",
+      "output_sha256": "06f9b96e688ff56039ed2292faa210873be42d40682ef20b7bc90627f792cd8e",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 26
+    },
+    {
+      "id": "ui.town-skin.guild-crest",
+      "logical_id": "ui.town-skin.guild-crest",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/ui/source/guild-skin/ornaments.png",
+      "source_path": "assets/ui/source/guild-skin/ornaments.png",
+      "output": "assets/ui/processed/guild-skin/guild-crest.png",
+      "runtime_path": "assets/ui/processed/guild-skin/guild-crest.png",
+      "crop_box": [
+        31,
+        33,
+        482,
+        491
+      ],
+      "output_size": [
+        63,
+        64
+      ],
+      "display_px": [
+        63,
+        64
+      ],
+      "source_sha256": "14489679c0fa766678d154e8014ff6818616fea09f5b9adf9cd74fd8e283d8c3",
+      "output_sha256": "db4ff9ef40ed75f16aa19157c0690e7ed0a5d31dca08227aa14801668e170e65",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 0
+    },
+    {
+      "id": "ui.town-skin.guild-knob",
+      "logical_id": "ui.town-skin.guild-knob",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/ui/source/guild-skin/ornaments.png",
+      "source_path": "assets/ui/source/guild-skin/ornaments.png",
+      "output": "assets/ui/processed/guild-skin/guild-knob.png",
+      "runtime_path": "assets/ui/processed/guild-skin/guild-knob.png",
+      "crop_box": [
+        580,
+        74,
+        951,
+        456
+      ],
+      "output_size": [
+        18,
+        18
+      ],
+      "display_px": [
+        18,
+        18
+      ],
+      "source_sha256": "14489679c0fa766678d154e8014ff6818616fea09f5b9adf9cd74fd8e283d8c3",
+      "output_sha256": "8f52180afeeacc05a1edeb97804431f66e503ea4d1005bfdc734f8dbde42b34a",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 0
+    },
+    {
+      "id": "ui.town-skin.guild-close",
+      "logical_id": "ui.town-skin.guild-close",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/ui/source/guild-skin/ornaments.png",
+      "source_path": "assets/ui/source/guild-skin/ornaments.png",
+      "output": "assets/ui/processed/guild-skin/guild-close.png",
+      "runtime_path": "assets/ui/processed/guild-skin/guild-close.png",
+      "crop_box": [
+        1088,
+        73,
+        1480,
+        459
+      ],
+      "output_size": [
+        30,
+        30
+      ],
+      "display_px": [
+        30,
+        30
+      ],
+      "source_sha256": "14489679c0fa766678d154e8014ff6818616fea09f5b9adf9cd74fd8e283d8c3",
+      "output_sha256": "77e75c4aa5a5d035ae89dc48ce408b4e6823f50d7906bebf72787173ed6cb3f1",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 0
+    },
+    {
+      "id": "ui.town-skin.guild-gear",
+      "logical_id": "ui.town-skin.guild-gear",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/ui/source/guild-skin/ornaments.png",
+      "source_path": "assets/ui/source/guild-skin/ornaments.png",
+      "output": "assets/ui/processed/guild-skin/guild-gear.png",
+      "runtime_path": "assets/ui/processed/guild-skin/guild-gear.png",
+      "crop_box": [
+        56,
+        559,
+        456,
+        962
+      ],
+      "output_size": [
+        32,
+        32
+      ],
+      "display_px": [
+        32,
+        32
+      ],
+      "source_sha256": "14489679c0fa766678d154e8014ff6818616fea09f5b9adf9cd74fd8e283d8c3",
+      "output_sha256": "4c1476de3801de22b4631acc5beb53dfe637be14242b4f6e82a13e735bf635a4",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 0
+    },
+    {
+      "id": "ui.town-skin.guild-divider",
+      "logical_id": "ui.town-skin.guild-divider",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/ui/source/guild-skin/ornaments.png",
+      "source_path": "assets/ui/source/guild-skin/ornaments.png",
+      "output": "assets/ui/processed/guild-skin/guild-divider.png",
+      "runtime_path": "assets/ui/processed/guild-skin/guild-divider.png",
+      "crop_box": [
+        520,
+        707,
+        1017,
+        813
+      ],
+      "output_size": [
+        120,
+        26
+      ],
+      "display_px": [
+        120,
+        26
+      ],
+      "source_sha256": "14489679c0fa766678d154e8014ff6818616fea09f5b9adf9cd74fd8e283d8c3",
+      "output_sha256": "e398aa001ce0d97e9eaa21888616ea18cb77d5119cf5ca943e9f305f4f44a677",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 0
+    },
+    {
+      "id": "ui.town-skin.guild-cart",
+      "logical_id": "ui.town-skin.guild-cart",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/ui/source/guild-skin/ornaments.png",
+      "source_path": "assets/ui/source/guild-skin/ornaments.png",
+      "output": "assets/ui/processed/guild-skin/guild-cart.png",
+      "runtime_path": "assets/ui/processed/guild-skin/guild-cart.png",
+      "crop_box": [
+        1083,
+        587,
+        1478,
+        930
+      ],
+      "output_size": [
+        40,
+        35
+      ],
+      "display_px": [
+        40,
+        35
+      ],
+      "source_sha256": "14489679c0fa766678d154e8014ff6818616fea09f5b9adf9cd74fd8e283d8c3",
+      "output_sha256": "8e843cfcba2fd76d1154264abf484c34b3c707822896f8c38a746bfd0ba24456",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "slice_px": 0
+    },
+    {
+      "id": "main.water.river-bank",
+      "logical_id": "main.water.river-bank",
+      "scenario": "main",
+      "category": "water",
+      "source": "assets/source/blender/river/river-bank.blend",
+      "output": "assets/processed/main/water/river-bank.png",
+      "output_size": [
+        768,
+        672
+      ],
+      "display_px": [
+        384,
+        336
+      ],
+      "frame_px": [
+        96,
+        96
+      ],
+      "frame_display_px": [
+        48,
+        48
+      ],
+      "pivot_px": [
+        48,
+        60
+      ],
+      "columns": 8,
+      "rows": 7,
+      "frames": {
+        "reeds": [
+          0,
+          16
+        ],
+        "grass": [
+          16,
+          16
+        ],
+        "lilies": [
+          32,
+          16
+        ],
+        "rocks": [
+          48,
+          3
+        ]
+      },
+      "output_sha256": "58193fb05e7374245cdcfd789eb04f986d1ed019e1e822b6e7d5878b30e41e97",
+      "mipmaps": true,
+      "filter": "linear_mipmap"
+    },
+    {
+      "id": "ui.title.gallery.town-01",
+      "logical_id": "ui.title.gallery.town-01",
+      "scenario": "ui",
+      "category": "screen",
+      "semantic": "title-gallery-town-01",
+      "source": "assets/ui/source/town-gallery/town-01.png",
+      "source_path": "assets/ui/source/town-gallery/town-01.png",
+      "output": "assets/ui/processed/town-gallery/town-01.png",
+      "runtime_path": "assets/ui/processed/town-gallery/town-01.png",
+      "output_size": [
+        1664,
+        936
+      ],
+      "display_px": [
+        1980,
+        1080
+      ],
+      "source_sha256": "71ee291fde8ea54475440c8dae5b076a759a507c1a65066336ef94f6f784a8ea",
+      "output_sha256": "b95ee23fbef780ff2ee4011cc4f001c3e27c568dc06ca915df0cf251a0d23870",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "ui.title.gallery.town-02",
+      "logical_id": "ui.title.gallery.town-02",
+      "scenario": "ui",
+      "category": "screen",
+      "semantic": "title-gallery-town-02",
+      "source": "assets/ui/source/town-gallery/town-02.png",
+      "source_path": "assets/ui/source/town-gallery/town-02.png",
+      "output": "assets/ui/processed/town-gallery/town-02.png",
+      "runtime_path": "assets/ui/processed/town-gallery/town-02.png",
+      "output_size": [
+        1664,
+        936
+      ],
+      "display_px": [
+        1980,
+        1080
+      ],
+      "source_sha256": "5c2227a39d5b24426e51ecd30a8a34a091c26ae0920e351666c46f0eb5d601cd",
+      "output_sha256": "c70edc874a726995f09c8758c475164c3d6a36d46fd21a3f94e2440d7e2a5f87",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "ui.title.gallery.town-03",
+      "logical_id": "ui.title.gallery.town-03",
+      "scenario": "ui",
+      "category": "screen",
+      "semantic": "title-gallery-town-03",
+      "source": "assets/ui/source/town-gallery/town-03.png",
+      "source_path": "assets/ui/source/town-gallery/town-03.png",
+      "output": "assets/ui/processed/town-gallery/town-03.png",
+      "runtime_path": "assets/ui/processed/town-gallery/town-03.png",
+      "output_size": [
+        1664,
+        936
+      ],
+      "display_px": [
+        1980,
+        1080
+      ],
+      "source_sha256": "5c9b2fab65b655e007b178902f66b7c771c18a0efd2a558d9be230ae659929ef",
+      "output_sha256": "266d89c30cf93135a63c4e91296bb659d3e32310dd9c8b5ad3fd1520ceb3eea5",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "ui.title.gallery.town-04",
+      "logical_id": "ui.title.gallery.town-04",
+      "scenario": "ui",
+      "category": "screen",
+      "semantic": "title-gallery-town-04",
+      "source": "assets/ui/source/town-gallery/town-04.png",
+      "source_path": "assets/ui/source/town-gallery/town-04.png",
+      "output": "assets/ui/processed/town-gallery/town-04.png",
+      "runtime_path": "assets/ui/processed/town-gallery/town-04.png",
+      "output_size": [
+        1664,
+        936
+      ],
+      "display_px": [
+        1980,
+        1080
+      ],
+      "source_sha256": "0405458e9ceee08691c9d63ae4fa2ea42297238f2cf5d47a36bd50d654aa3b72",
+      "output_sha256": "2970dafb97513e380bd65520696bb19563398150df6d8ae95c0c5efb4137f715",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "ui.title.gallery.town-05",
+      "logical_id": "ui.title.gallery.town-05",
+      "scenario": "ui",
+      "category": "screen",
+      "semantic": "title-gallery-town-05",
+      "source": "assets/ui/source/town-gallery/town-05.png",
+      "source_path": "assets/ui/source/town-gallery/town-05.png",
+      "output": "assets/ui/processed/town-gallery/town-05.png",
+      "runtime_path": "assets/ui/processed/town-gallery/town-05.png",
+      "output_size": [
+        1664,
+        936
+      ],
+      "display_px": [
+        1980,
+        1080
+      ],
+      "source_sha256": "caa38bf4a4ab243bd503c459c97225e67df376e0e358e416107a7f0ac4129df3",
+      "output_sha256": "bec3fbb6f3ea39bdcf3342a60ee9725b436485d822e97ed62061bd5949e3fc10",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "ui.title.gallery.town-06",
+      "logical_id": "ui.title.gallery.town-06",
+      "scenario": "ui",
+      "category": "screen",
+      "semantic": "title-gallery-town-06",
+      "source": "assets/ui/source/town-gallery/town-06.png",
+      "source_path": "assets/ui/source/town-gallery/town-06.png",
+      "output": "assets/ui/processed/town-gallery/town-06.png",
+      "runtime_path": "assets/ui/processed/town-gallery/town-06.png",
+      "output_size": [
+        1664,
+        936
+      ],
+      "display_px": [
+        1980,
+        1080
+      ],
+      "source_sha256": "88e909149a1a81ea591a2089d9f53a2aa5bc17a797f5c25ef705f48b319f2651",
+      "output_sha256": "1eb84c5998c9dd0162a564985c07f990be3a9b37d504d5d7032ae214001a69e5",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "ui.title.gallery.town-07",
+      "logical_id": "ui.title.gallery.town-07",
+      "scenario": "ui",
+      "category": "screen",
+      "semantic": "title-gallery-town-07",
+      "source": "assets/ui/source/town-gallery/town-07.png",
+      "source_path": "assets/ui/source/town-gallery/town-07.png",
+      "output": "assets/ui/processed/town-gallery/town-07.png",
+      "runtime_path": "assets/ui/processed/town-gallery/town-07.png",
+      "output_size": [
+        1664,
+        936
+      ],
+      "display_px": [
+        1980,
+        1080
+      ],
+      "source_sha256": "0bf4b97c544b97224cff02f1049797f23aa4877d7db1bddb60b36944dcc4070d",
+      "output_sha256": "da3bc3d5151bcbf93d4916e556d7cef5d1f9cf6e15c5ed3bd11205036ea762b8",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "ui.title.gallery.town-08",
+      "logical_id": "ui.title.gallery.town-08",
+      "scenario": "ui",
+      "category": "screen",
+      "semantic": "title-gallery-town-08",
+      "source": "assets/ui/source/town-gallery/town-08.png",
+      "source_path": "assets/ui/source/town-gallery/town-08.png",
+      "output": "assets/ui/processed/town-gallery/town-08.png",
+      "runtime_path": "assets/ui/processed/town-gallery/town-08.png",
+      "output_size": [
+        1664,
+        936
+      ],
+      "display_px": [
+        1980,
+        1080
+      ],
+      "source_sha256": "29d41c1bf07cc5e9cc68a79c1aac44e0ebcdac7a129bbfd92eacc486528ba3dc",
+      "output_sha256": "54bd2b4231a5899281bdb9d6905b756ea8a68dcac12f9cdf570b69683ed6c939",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "ui.title.gallery.town-09",
+      "logical_id": "ui.title.gallery.town-09",
+      "scenario": "ui",
+      "category": "screen",
+      "semantic": "title-gallery-town-09",
+      "source": "assets/ui/source/town-gallery/town-09.png",
+      "source_path": "assets/ui/source/town-gallery/town-09.png",
+      "output": "assets/ui/processed/town-gallery/town-09.png",
+      "runtime_path": "assets/ui/processed/town-gallery/town-09.png",
+      "output_size": [
+        1664,
+        936
+      ],
+      "display_px": [
+        1980,
+        1080
+      ],
+      "source_sha256": "a0b83d0ce345c0ff3265874656c264bb314cc2965eb5d6791c98240ddea3fee2",
+      "output_sha256": "79de5d1e7a89780885f31992d1026ac606c954d6f1fdab01ae70967a5e1c0e31",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "ui.title.gallery.town-10",
+      "logical_id": "ui.title.gallery.town-10",
+      "scenario": "ui",
+      "category": "screen",
+      "semantic": "title-gallery-town-10",
+      "source": "assets/ui/source/town-gallery/town-10.png",
+      "source_path": "assets/ui/source/town-gallery/town-10.png",
+      "output": "assets/ui/processed/town-gallery/town-10.png",
+      "runtime_path": "assets/ui/processed/town-gallery/town-10.png",
+      "output_size": [
+        1664,
+        936
+      ],
+      "display_px": [
+        1980,
+        1080
+      ],
+      "source_sha256": "1d47719c3b2a8267dc645667c38ca11576b65868cd65e8c19e1d4d637649f5ff",
+      "output_sha256": "94908ce2455769494d81a2a9ee9b03ea060f7a61a676c3e8f91f4c65d55de05c",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "ui.title.town-seal",
+      "logical_id": "ui.title.town-seal",
+      "scenario": "ui",
+      "category": "component",
+      "semantic": "title-town-seal",
+      "source": "assets/ui/source/town-seal.png",
+      "source_path": "assets/ui/source/town-seal.png",
+      "output": "assets/ui/processed/town-seal.png",
+      "runtime_path": "assets/ui/processed/town-seal.png",
+      "output_size": [
+        160,
+        160
+      ],
+      "display_px": [
+        136,
+        136
+      ],
+      "source_sha256": "dd7e39bd16da624b959128995bb9289cdd1cd6a6115f6e4619bc7bccf6acdd6e",
+      "output_sha256": "3f8e0acbe90dc7c43081c5e2bd67c94587ffdcbadb5d057a438087c56bdb3875",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "ui.build-tray.category.base.map",
+      "logical_id": "ui.build-tray.category.base.map",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/ui/processed/icon-cat-base.png",
+      "source_path": "assets/ui/processed/icon-cat-base.png",
+      "output": "assets/ui/processed/map-legend-hammer.png",
+      "runtime_path": "assets/ui/processed/map-legend-hammer.png",
+      "crop_box": [
+        0,
+        0,
+        48,
+        48
+      ],
+      "output_size": [
+        48,
+        48
+      ],
+      "display_px": [
+        44,
+        44
+      ],
+      "output_sha256": "3a53eb42d64884c594fb4b76c459788339ca66001bb345c4d93a7b428ff210bd",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "source_sha256": "0670e6dd8fb22b88c3042c14691cb9b14800e0cb006357210f3ac60d9eb17e4b"
+    },
+    {
+      "id": "ui.worker-portrait.0.map",
+      "logical_id": "ui.worker-portrait.0.map",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/processed/main/role/item-001.png",
+      "source_path": "assets/processed/main/role/item-001.png",
+      "output": "assets/ui/processed/map-legend-worker-00.png",
+      "runtime_path": "assets/ui/processed/map-legend-worker-00.png",
+      "crop_box": [
+        -5,
+        -8,
+        131,
+        128
+      ],
+      "output_size": [
+        68,
+        68
+      ],
+      "display_px": [
+        44,
+        44
+      ],
+      "output_sha256": "7783c8b225d139a4f160bddaf43bd94c674e365b06f9017ca0c255735051cecc",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "source_sha256": "aae4fa57e41db93bb3f1a3545dfb0228e34ebbfed8e10923db8cec6afaa18a23"
+    },
+    {
+      "id": "ui.worker-portrait.1.map",
+      "logical_id": "ui.worker-portrait.1.map",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/processed/main/role/item-002.png",
+      "source_path": "assets/processed/main/role/item-002.png",
+      "output": "assets/ui/processed/map-legend-worker-01.png",
+      "runtime_path": "assets/ui/processed/map-legend-worker-01.png",
+      "crop_box": [
+        0,
+        -8,
+        150,
+        142
+      ],
+      "output_size": [
+        75,
+        75
+      ],
+      "display_px": [
+        44,
+        44
+      ],
+      "output_sha256": "47a03dd6aaa2912e59649007471f793468aec297b4513c3487c51244215bd324",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "source_sha256": "d57175f3d9718457663c951497239ca32db179e5558d8bab63a5c62d6829f773"
+    },
+    {
+      "id": "waterworks.wheel-xp",
+      "logical_id": "waterworks.wheel-xp",
+      "scenario": "main",
+      "category": "water",
+      "source": "assets/source/forma/waterworks/model.py",
+      "source_path": "assets/source/forma/waterworks/model.py",
+      "renderer": "assets/source/forma/waterworks/render.py",
+      "output": "assets/processed/main/waterworks/wheel-xp.png",
+      "runtime_path": "assets/processed/main/waterworks/wheel-xp.png",
+      "output_size": [
+        1024,
+        1024
+      ],
+      "display_px": [
+        512,
+        512
+      ],
+      "frame_px": [
+        256,
+        256
+      ],
+      "frame_display_px": [
+        128,
+        128
+      ],
+      "pivot_px": [
+        128,
+        176
+      ],
+      "columns": 4,
+      "rows": 4,
+      "frame_count": 16,
+      "fps": 10,
+      "output_sha256": "0f69299ad0c34c23c2ab73675c4f151356ac7e0c1fa7410b477eb4f1a8307c73",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "waterworks.wheel-xm",
+      "logical_id": "waterworks.wheel-xm",
+      "scenario": "main",
+      "category": "water",
+      "source": "assets/source/forma/waterworks/model.py",
+      "source_path": "assets/source/forma/waterworks/model.py",
+      "renderer": "assets/source/forma/waterworks/render.py",
+      "output": "assets/processed/main/waterworks/wheel-xm.png",
+      "runtime_path": "assets/processed/main/waterworks/wheel-xm.png",
+      "output_size": [
+        1024,
+        1024
+      ],
+      "display_px": [
+        512,
+        512
+      ],
+      "frame_px": [
+        256,
+        256
+      ],
+      "frame_display_px": [
+        128,
+        128
+      ],
+      "pivot_px": [
+        128,
+        176
+      ],
+      "columns": 4,
+      "rows": 4,
+      "frame_count": 16,
+      "fps": 10,
+      "output_sha256": "94f6a0e4fcf1b3268e89132df55a6da089188992e69fddb51eddc946be388cbc",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "waterworks.wheel-yp",
+      "logical_id": "waterworks.wheel-yp",
+      "scenario": "main",
+      "category": "water",
+      "source": "assets/source/forma/waterworks/model.py",
+      "source_path": "assets/source/forma/waterworks/model.py",
+      "renderer": "assets/source/forma/waterworks/render.py",
+      "output": "assets/processed/main/waterworks/wheel-yp.png",
+      "runtime_path": "assets/processed/main/waterworks/wheel-yp.png",
+      "output_size": [
+        1024,
+        1024
+      ],
+      "display_px": [
+        512,
+        512
+      ],
+      "frame_px": [
+        256,
+        256
+      ],
+      "frame_display_px": [
+        128,
+        128
+      ],
+      "pivot_px": [
+        128,
+        176
+      ],
+      "columns": 4,
+      "rows": 4,
+      "frame_count": 16,
+      "fps": 10,
+      "output_sha256": "9546476b6dc00ab775bd8cd9e41010193795eef7e8b71485ce1281156cfaf3b2",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "waterworks.wheel-ym",
+      "logical_id": "waterworks.wheel-ym",
+      "scenario": "main",
+      "category": "water",
+      "source": "assets/source/forma/waterworks/model.py",
+      "source_path": "assets/source/forma/waterworks/model.py",
+      "renderer": "assets/source/forma/waterworks/render.py",
+      "output": "assets/processed/main/waterworks/wheel-ym.png",
+      "runtime_path": "assets/processed/main/waterworks/wheel-ym.png",
+      "output_size": [
+        1024,
+        1024
+      ],
+      "display_px": [
+        512,
+        512
+      ],
+      "frame_px": [
+        256,
+        256
+      ],
+      "frame_display_px": [
+        128,
+        128
+      ],
+      "pivot_px": [
+        128,
+        176
+      ],
+      "columns": 4,
+      "rows": 4,
+      "frame_count": 16,
+      "fps": 10,
+      "output_sha256": "45114ed833592ef89ac48f2d66eddb89b049a10847f410e73e933408dac94365",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "waterworks.wood-bridge-x",
+      "logical_id": "waterworks.wood-bridge-x",
+      "scenario": "main",
+      "category": "water",
+      "source": "assets/source/forma/waterworks/model.py",
+      "source_path": "assets/source/forma/waterworks/model.py",
+      "renderer": "assets/source/forma/waterworks/render.py",
+      "output": "assets/processed/main/waterworks/wood-bridge-x.png",
+      "runtime_path": "assets/processed/main/waterworks/wood-bridge-x.png",
+      "output_size": [
+        96,
+        128
+      ],
+      "display_px": [
+        48,
+        64
+      ],
+      "frame_px": [
+        96,
+        128
+      ],
+      "frame_display_px": [
+        48,
+        64
+      ],
+      "pivot_px": [
+        48,
+        64
+      ],
+      "columns": 1,
+      "rows": 1,
+      "frame_count": 1,
+      "output_sha256": "c8401cd316617fbd4cfa094470da5a85a01aafc85128dc1d12183dfa7ed99d0b",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "waterworks.wood-bridge-y",
+      "logical_id": "waterworks.wood-bridge-y",
+      "scenario": "main",
+      "category": "water",
+      "source": "assets/source/forma/waterworks/model.py",
+      "source_path": "assets/source/forma/waterworks/model.py",
+      "renderer": "assets/source/forma/waterworks/render.py",
+      "output": "assets/processed/main/waterworks/wood-bridge-y.png",
+      "runtime_path": "assets/processed/main/waterworks/wood-bridge-y.png",
+      "output_size": [
+        96,
+        128
+      ],
+      "display_px": [
+        48,
+        64
+      ],
+      "frame_px": [
+        96,
+        128
+      ],
+      "frame_display_px": [
+        48,
+        64
+      ],
+      "pivot_px": [
+        48,
+        64
+      ],
+      "columns": 1,
+      "rows": 1,
+      "frame_count": 1,
+      "output_sha256": "1241f024c9efcf24c3adc25f43c942b15dd82b8b1804dbacd6a17215b9077ab8",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "waterworks.wood-end-x",
+      "logical_id": "waterworks.wood-end-x",
+      "scenario": "main",
+      "category": "water",
+      "source": "assets/source/forma/waterworks/model.py",
+      "source_path": "assets/source/forma/waterworks/model.py",
+      "renderer": "assets/source/forma/waterworks/render.py",
+      "output": "assets/processed/main/waterworks/wood-end-x.png",
+      "runtime_path": "assets/processed/main/waterworks/wood-end-x.png",
+      "output_size": [
+        96,
+        128
+      ],
+      "display_px": [
+        48,
+        64
+      ],
+      "frame_px": [
+        96,
+        128
+      ],
+      "frame_display_px": [
+        48,
+        64
+      ],
+      "pivot_px": [
+        48,
+        64
+      ],
+      "columns": 1,
+      "rows": 1,
+      "frame_count": 1,
+      "output_sha256": "b8088d5dbd30ce88e47e83f693d56405d871e2144a781bed54bc53864502044e",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "waterworks.wood-end-y",
+      "logical_id": "waterworks.wood-end-y",
+      "scenario": "main",
+      "category": "water",
+      "source": "assets/source/forma/waterworks/model.py",
+      "source_path": "assets/source/forma/waterworks/model.py",
+      "renderer": "assets/source/forma/waterworks/render.py",
+      "output": "assets/processed/main/waterworks/wood-end-y.png",
+      "runtime_path": "assets/processed/main/waterworks/wood-end-y.png",
+      "output_size": [
+        96,
+        128
+      ],
+      "display_px": [
+        48,
+        64
+      ],
+      "frame_px": [
+        96,
+        128
+      ],
+      "frame_display_px": [
+        48,
+        64
+      ],
+      "pivot_px": [
+        48,
+        64
+      ],
+      "columns": 1,
+      "rows": 1,
+      "frame_count": 1,
+      "output_sha256": "c789e87f302fff480942594b215563eec9b0f83d4188825edee8f44991cab7d9",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "waterworks.stone-bridge-x",
+      "logical_id": "waterworks.stone-bridge-x",
+      "scenario": "main",
+      "category": "water",
+      "source": "assets/source/forma/waterworks/model.py",
+      "source_path": "assets/source/forma/waterworks/model.py",
+      "renderer": "assets/source/forma/waterworks/render.py",
+      "output": "assets/processed/main/waterworks/stone-bridge-x.png",
+      "runtime_path": "assets/processed/main/waterworks/stone-bridge-x.png",
+      "output_size": [
+        96,
+        128
+      ],
+      "display_px": [
+        48,
+        64
+      ],
+      "frame_px": [
+        96,
+        128
+      ],
+      "frame_display_px": [
+        48,
+        64
+      ],
+      "pivot_px": [
+        48,
+        64
+      ],
+      "columns": 1,
+      "rows": 1,
+      "frame_count": 1,
+      "output_sha256": "704f73118710735e4672ae0b45ebe20d257c323e0390e2b6b0cba4e878cd0815",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "waterworks.stone-bridge-y",
+      "logical_id": "waterworks.stone-bridge-y",
+      "scenario": "main",
+      "category": "water",
+      "source": "assets/source/forma/waterworks/model.py",
+      "source_path": "assets/source/forma/waterworks/model.py",
+      "renderer": "assets/source/forma/waterworks/render.py",
+      "output": "assets/processed/main/waterworks/stone-bridge-y.png",
+      "runtime_path": "assets/processed/main/waterworks/stone-bridge-y.png",
+      "output_size": [
+        96,
+        128
+      ],
+      "display_px": [
+        48,
+        64
+      ],
+      "frame_px": [
+        96,
+        128
+      ],
+      "frame_display_px": [
+        48,
+        64
+      ],
+      "pivot_px": [
+        48,
+        64
+      ],
+      "columns": 1,
+      "rows": 1,
+      "frame_count": 1,
+      "output_sha256": "db74f32bba3504124a650ef9df7e2b0e06225b381a90f2a06ac05a2145fc4e1b",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "waterworks.stone-end-x",
+      "logical_id": "waterworks.stone-end-x",
+      "scenario": "main",
+      "category": "water",
+      "source": "assets/source/forma/waterworks/model.py",
+      "source_path": "assets/source/forma/waterworks/model.py",
+      "renderer": "assets/source/forma/waterworks/render.py",
+      "output": "assets/processed/main/waterworks/stone-end-x.png",
+      "runtime_path": "assets/processed/main/waterworks/stone-end-x.png",
+      "output_size": [
+        96,
+        128
+      ],
+      "display_px": [
+        48,
+        64
+      ],
+      "frame_px": [
+        96,
+        128
+      ],
+      "frame_display_px": [
+        48,
+        64
+      ],
+      "pivot_px": [
+        48,
+        64
+      ],
+      "columns": 1,
+      "rows": 1,
+      "frame_count": 1,
+      "output_sha256": "1160ca9f7ced342c5a4ec942d0596e6bb0c6afecee9b52b2180a7b10512f65b1",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "waterworks.stone-end-y",
+      "logical_id": "waterworks.stone-end-y",
+      "scenario": "main",
+      "category": "water",
+      "source": "assets/source/forma/waterworks/model.py",
+      "source_path": "assets/source/forma/waterworks/model.py",
+      "renderer": "assets/source/forma/waterworks/render.py",
+      "output": "assets/processed/main/waterworks/stone-end-y.png",
+      "runtime_path": "assets/processed/main/waterworks/stone-end-y.png",
+      "output_size": [
+        96,
+        128
+      ],
+      "display_px": [
+        48,
+        64
+      ],
+      "frame_px": [
+        96,
+        128
+      ],
+      "frame_display_px": [
+        48,
+        64
+      ],
+      "pivot_px": [
+        48,
+        64
+      ],
+      "columns": 1,
+      "rows": 1,
+      "frame_count": 1,
+      "output_sha256": "5639fb1b488c5bc1cec8efa770f571505e1c37fca284e52ffc5918926c830847",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "ui.waterworks.wheel",
+      "logical_id": "ui.waterworks.wheel",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/processed/main/waterworks/wheel-xp.png",
+      "source_path": "assets/processed/main/waterworks/wheel-xp.png",
+      "output": "assets/ui/processed/waterworks/wheel.png",
+      "runtime_path": "assets/ui/processed/waterworks/wheel.png",
+      "crop_box": [
+        61,
+        52,
+        228,
+        225
+      ],
+      "output_size": [
+        100,
+        92
+      ],
+      "display_px": [
+        50,
+        46
+      ],
+      "output_sha256": "0a84aea495c4886e2ea7c146892f8a4a32adeead1506e9ab97748b5f2f48ab20",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "source_sha256": "0f69299ad0c34c23c2ab73675c4f151356ac7e0c1fa7410b477eb4f1a8307c73"
+    },
+    {
+      "id": "ui.waterworks.wood_bridge",
+      "logical_id": "ui.waterworks.wood_bridge",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/processed/main/waterworks/wood-bridge-x.png",
+      "source_path": "assets/processed/main/waterworks/wood-bridge-x.png",
+      "output": "assets/ui/processed/waterworks/wood-bridge.png",
+      "runtime_path": "assets/ui/processed/waterworks/wood-bridge.png",
+      "output_size": [
+        100,
+        92
+      ],
+      "display_px": [
+        50,
+        46
+      ],
+      "output_sha256": "8edaf65db5e82a50285ca206300b4541d12ca22000c0240ce8cc488e6cd4df41",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "source_sha256": "c8401cd316617fbd4cfa094470da5a85a01aafc85128dc1d12183dfa7ed99d0b",
+      "assembly_crop_box": [
+        7,
+        22,
+        185,
+        147
+      ],
+      "end_path": "assets/processed/main/waterworks/wood-end-x.png",
+      "end_sha256": "b8088d5dbd30ce88e47e83f693d56405d871e2144a781bed54bc53864502044e"
+    },
+    {
+      "id": "ui.waterworks.stone_bridge",
+      "logical_id": "ui.waterworks.stone_bridge",
+      "scenario": "ui",
+      "category": "component",
+      "source": "assets/processed/main/waterworks/stone-bridge-x.png",
+      "source_path": "assets/processed/main/waterworks/stone-bridge-x.png",
+      "output": "assets/ui/processed/waterworks/stone-bridge.png",
+      "runtime_path": "assets/ui/processed/waterworks/stone-bridge.png",
+      "output_size": [
+        100,
+        92
+      ],
+      "display_px": [
+        50,
+        46
+      ],
+      "output_sha256": "974ad959dd999c88d9b4b2992ab6d5bb4ffcc8e9cc7f577a8716505555defc05",
+      "filter": "linear_mipmap",
+      "mipmaps": true,
+      "source_sha256": "704f73118710735e4672ae0b45ebe20d257c323e0390e2b6b0cba4e878cd0815",
+      "assembly_crop_box": [
+        5,
+        22,
+        187,
+        150
+      ],
+      "end_path": "assets/processed/main/waterworks/stone-end-x.png",
+      "end_sha256": "1160ca9f7ced342c5a4ec942d0596e6bb0c6afecee9b52b2180a7b10512f65b1"
+    },
+    {
+      "id": "main.building.construction.item-001",
+      "logical_id": "main.building.construction.item-001",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/forma/construction/frames/item-001/00.png",
+      "source_path": "assets/source/forma/construction/frames/item-001/00.png",
+      "source_sequence": "assets/source/forma/construction/frames/item-001/%02d.png",
+      "output": "assets/processed/main/building/construction/item-001.png",
+      "runtime_path": "assets/processed/main/building/construction/item-001.png",
+      "output_size": [
+        1600,
+        1600
+      ],
+      "display_px": [
+        900,
+        900
+      ],
+      "frame_size": [
+        320,
+        320
+      ],
+      "frame_display_px": [
+        180,
+        180
+      ],
+      "frame_count": 25,
+      "columns": 5,
+      "rows": 5,
+      "finished_path": "assets/processed/main/building/item-001.png",
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "anchor_type": "ground_center",
+      "output_sha256": "6aa97e1acc434af04f5a09a0545031db0efb6a3d203542ee76de215ce1c1ec13",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "main.building.construction.item-001-r90",
+      "logical_id": "main.building.construction.item-001-r90",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/forma/construction/frames/item-001-r90/00.png",
+      "source_path": "assets/source/forma/construction/frames/item-001-r90/00.png",
+      "source_sequence": "assets/source/forma/construction/frames/item-001-r90/%02d.png",
+      "output": "assets/processed/main/building/construction/item-001-r90.png",
+      "runtime_path": "assets/processed/main/building/construction/item-001-r90.png",
+      "output_size": [
+        1600,
+        1600
+      ],
+      "display_px": [
+        900,
+        900
+      ],
+      "frame_size": [
+        320,
+        320
+      ],
+      "frame_display_px": [
+        180,
+        180
+      ],
+      "frame_count": 25,
+      "columns": 5,
+      "rows": 5,
+      "finished_path": "assets/processed/main/building/item-001-r90.png",
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "anchor_type": "ground_center",
+      "output_sha256": "fde7cf68d6b2a081d9eaa4533961b753fb9fdd6585e4d2792c52458461d2ac93",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "main.building.construction.item-001-r180",
+      "logical_id": "main.building.construction.item-001-r180",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/forma/construction/frames/item-001-r180/00.png",
+      "source_path": "assets/source/forma/construction/frames/item-001-r180/00.png",
+      "source_sequence": "assets/source/forma/construction/frames/item-001-r180/%02d.png",
+      "output": "assets/processed/main/building/construction/item-001-r180.png",
+      "runtime_path": "assets/processed/main/building/construction/item-001-r180.png",
+      "output_size": [
+        1600,
+        1600
+      ],
+      "display_px": [
+        900,
+        900
+      ],
+      "frame_size": [
+        320,
+        320
+      ],
+      "frame_display_px": [
+        180,
+        180
+      ],
+      "frame_count": 25,
+      "columns": 5,
+      "rows": 5,
+      "finished_path": "assets/processed/main/building/item-001-r180.png",
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "anchor_type": "ground_center",
+      "output_sha256": "02fe0dac679e1aaa15f73bd363a983e25644089f0ea6c2950b3f83a8dbc8c9cd",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "main.building.construction.item-001-r270",
+      "logical_id": "main.building.construction.item-001-r270",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/forma/construction/frames/item-001-r270/00.png",
+      "source_path": "assets/source/forma/construction/frames/item-001-r270/00.png",
+      "source_sequence": "assets/source/forma/construction/frames/item-001-r270/%02d.png",
+      "output": "assets/processed/main/building/construction/item-001-r270.png",
+      "runtime_path": "assets/processed/main/building/construction/item-001-r270.png",
+      "output_size": [
+        1600,
+        1600
+      ],
+      "display_px": [
+        900,
+        900
+      ],
+      "frame_size": [
+        320,
+        320
+      ],
+      "frame_display_px": [
+        180,
+        180
+      ],
+      "frame_count": 25,
+      "columns": 5,
+      "rows": 5,
+      "finished_path": "assets/processed/main/building/item-001-r270.png",
+      "anchor_recommendation": [
+        160,
+        202.16
+      ],
+      "anchor_type": "ground_center",
+      "output_sha256": "578511a9af3cdc1dbc833b0845e342cf40472e8121c85acb35ebed52d5c18970",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "main.building.construction.lumberjack",
+      "logical_id": "main.building.construction.lumberjack",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/forma/construction/frames/lumberjack/00.png",
+      "source_path": "assets/source/forma/construction/frames/lumberjack/00.png",
+      "source_sequence": "assets/source/forma/construction/frames/lumberjack/%02d.png",
+      "output": "assets/processed/main/building/construction/lumberjack.png",
+      "runtime_path": "assets/processed/main/building/construction/lumberjack.png",
+      "output_size": [
+        1600,
+        1360
+      ],
+      "display_px": [
+        840,
+        715
+      ],
+      "frame_size": [
+        320,
+        272
+      ],
+      "frame_display_px": [
+        168,
+        143
+      ],
+      "frame_count": 25,
+      "columns": 5,
+      "rows": 5,
+      "finished_path": "assets/processed/main/building/lumberjack.png",
+      "anchor_recommendation": [
+        160,
+        266
+      ],
+      "anchor_type": "visible_bottom",
+      "output_sha256": "5af862098c0d7a6481c3dafc7a1d7b553b481a15b26308b10635b78a402e5c78",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "main.building.construction.lumberjack-r90",
+      "logical_id": "main.building.construction.lumberjack-r90",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/forma/construction/frames/lumberjack-r90/00.png",
+      "source_path": "assets/source/forma/construction/frames/lumberjack-r90/00.png",
+      "source_sequence": "assets/source/forma/construction/frames/lumberjack-r90/%02d.png",
+      "output": "assets/processed/main/building/construction/lumberjack-r90.png",
+      "runtime_path": "assets/processed/main/building/construction/lumberjack-r90.png",
+      "output_size": [
+        1600,
+        1360
+      ],
+      "display_px": [
+        840,
+        715
+      ],
+      "frame_size": [
+        320,
+        272
+      ],
+      "frame_display_px": [
+        168,
+        143
+      ],
+      "frame_count": 25,
+      "columns": 5,
+      "rows": 5,
+      "finished_path": "assets/processed/main/building/lumberjack-r90.png",
+      "anchor_recommendation": [
+        160,
+        266
+      ],
+      "anchor_type": "visible_bottom",
+      "output_sha256": "889ddcb8d47f6da9ba5f7c0925a16678d9cd1e81ce56489ec030f184c77e2196",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "main.building.construction.lumberjack-r180",
+      "logical_id": "main.building.construction.lumberjack-r180",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/forma/construction/frames/lumberjack-r180/00.png",
+      "source_path": "assets/source/forma/construction/frames/lumberjack-r180/00.png",
+      "source_sequence": "assets/source/forma/construction/frames/lumberjack-r180/%02d.png",
+      "output": "assets/processed/main/building/construction/lumberjack-r180.png",
+      "runtime_path": "assets/processed/main/building/construction/lumberjack-r180.png",
+      "output_size": [
+        1600,
+        1360
+      ],
+      "display_px": [
+        840,
+        715
+      ],
+      "frame_size": [
+        320,
+        272
+      ],
+      "frame_display_px": [
+        168,
+        143
+      ],
+      "frame_count": 25,
+      "columns": 5,
+      "rows": 5,
+      "finished_path": "assets/processed/main/building/lumberjack-r180.png",
+      "anchor_recommendation": [
+        160,
+        266
+      ],
+      "anchor_type": "visible_bottom",
+      "output_sha256": "fe8c768215a0b07675a4e1db42377aa02eaae01ded79957cf3db546f60586a2f",
+      "filter": "linear_mipmap",
+      "mipmaps": true
+    },
+    {
+      "id": "main.building.construction.lumberjack-r270",
+      "logical_id": "main.building.construction.lumberjack-r270",
+      "scenario": "main",
+      "category": "building",
+      "source": "assets/source/forma/construction/frames/lumberjack-r270/00.png",
+      "source_path": "assets/source/forma/construction/frames/lumberjack-r270/00.png",
+      "source_sequence": "assets/source/forma/construction/frames/lumberjack-r270/%02d.png",
+      "output": "assets/processed/main/building/construction/lumberjack-r270.png",
+      "runtime_path": "assets/processed/main/building/construction/lumberjack-r270.png",
+      "output_size": [
+        1600,
+        1360
+      ],
+      "display_px": [
+        840,
+        715
+      ],
+      "frame_size": [
+        320,
+        272
+      ],
+      "frame_display_px": [
+        168,
+        143
+      ],
+      "frame_count": 25,
+      "columns": 5,
+      "rows": 5,
+      "finished_path": "assets/processed/main/building/lumberjack-r270.png",
+      "anchor_recommendation": [
+        160,
+        266
+      ],
+      "anchor_type": "visible_bottom",
+      "output_sha256": "f6e2e9f33b5f2e53aed5ad914cca9acf58262e389cf4b7d3cd477ba7c2344b68",
+      "filter": "linear_mipmap",
+      "mipmaps": true
     }
   ],
   "backgrounds": [

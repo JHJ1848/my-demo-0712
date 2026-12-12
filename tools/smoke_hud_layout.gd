@@ -14,10 +14,68 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	node_added.connect(preload("res://tools/smoke_game_save.gd").silence_fixture_music)
 	for viewport_size in [Vector2i(1980, 1080), Vector2i(1000, 720)]:
 		await _check_viewport(viewport_size)
+	await _check_live_resize()
 	print("smoke_hud_layout: %d failure(s)" % _failures)
 	quit(1 if _failures else 0)
+
+
+func _check_live_resize() -> void:
+	root.content_scale_size = Vector2i(1980, 1080)
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+	root.size = Vector2i(1280, 720)
+	var main := MainScene.instantiate()
+	main.save_path = "user://hud-live-resize.json"
+	root.add_child(main)
+	for frame in 12:
+		await process_frame
+	var hud := main.get_node("HUD")
+	var editor := hud.get_node("UiLayoutEditor")
+	var board := hud.get_node("TopResourceBoard") as Control
+	var map := hud.get("_minimap_surface") as Control
+	var tray := hud.get_node("BottomPanel") as Control
+	var drawer := hud.get_node("InspectionPanel") as InspectionPanel
+	for pixels in [Vector2i(1280, 720), Vector2i(1024, 768), Vector2i(1440, 900), Vector2i(1920, 1080),
+			Vector2i(2560, 1440), Vector2i(3440, 1440), Vector2i(1280, 720)]:
+		root.size = pixels
+		for frame in 4:
+			await process_frame
+		var canvas := root.get_visible_rect()
+		_expect(root.get_oversampling() >= 1.0, "small canvas retains native glyph sampling")
+		print("resize ", pixels, " canvas ", canvas.size, " board ", board.get_global_rect(), " map ", map.get_global_rect())
+		for panel in [board, map]:
+			_expect(absf(panel.get_global_rect().end.x - canvas.end.x + 24) < 1, "%s right dock at %s" % [panel.name, pixels])
+		_expect(not tray.get_global_rect().intersects(hud.get_node("HintPanel").get_global_rect()), "log clears tray at %s" % pixels)
+		_expect(absf(tray.get_global_rect().end.y - canvas.end.y + 24) < 1, "tray bottom dock at %s" % pixels)
+		_expect(not drawer.is_expanded() and drawer.get_global_rect().end.x <= 1, "drawer stays folded")
+		_check_messages(hud)
+		_check_music(hud, canvas)
+		_check_monitor(hud, canvas)
+	drawer.set_expanded(true, false)
+	editor.move_root_to("TopResourceBoard", Vector2(800, 80))
+	editor.move_root_to("BottomPanel", Vector2(140, 750))
+	var saved: Dictionary = editor.get_layout_snapshot().components
+	_expect(saved.TopResourceBoard.custom_transform and not saved.Minimap.custom_transform, "save distinguishes manual and docked roots")
+	root.size = Vector2i(3440, 1440)
+	await process_frame
+	_expect(board.global_position.is_equal_approx(Vector2(800, 80)) and tray.global_position.is_equal_approx(Vector2(140, 750)), "live F10 edits survive resize")
+	_expect(drawer.is_expanded() and drawer.get_global_rect().position.x > 0, "open drawer stays open")
+	editor.reset_to_defaults()
+	_expect(absf(board.get_global_rect().end.x - 2556) < 1, "reset uses new canvas")
+	# 旧版没有 custom_transform。模拟一份手调小地图的旧档，再回切并载入新版快照。
+	saved.Minimap.erase("custom_transform")
+	saved.Minimap.position = [600, 220]
+	editor.set("_saved_components", saved)
+	editor.call("_apply_saved_roots")
+	root.size = Vector2i(1280, 720)
+	await process_frame
+	_expect(map.global_position.is_equal_approx(Vector2(600, 220)), "legacy manual transform survives return")
+	_expect(board.global_position.is_equal_approx(Vector2(800, 80)), "saved manual transform survives return")
+	main.queue_free()
+	await process_frame
 
 
 func _check_viewport(viewport_size: Vector2i) -> void:
@@ -75,7 +133,7 @@ func _check_resources(hud: Node) -> void:
 	var panel := hud.get_node("TopResourceBoard") as Control
 	var grid := panel.get_node("Content/ResourceStrip") as GridContainer
 	var safe_rect := _safe_rect(panel, "resources")
-	_expect(panel.visible and grid.columns == 2 and grid.get_child_count() == 12, "resources use two columns and six rows")
+	_expect(panel.visible and grid.columns == 3 and grid.get_child_count() == 17, "resources use three columns and six rows")
 	_expect(_encloses(safe_rect, grid.get_global_rect()), "resource grid fits the parchment safe area")
 	for entry: Control in grid.get_children():
 		var icon := entry.get_node("IconBox") as Control
@@ -114,11 +172,14 @@ func _check_tray(hud: Node, viewport_rect: Rect2) -> void:
 	var item_bar := scroller.get_node("ItemBar") as HBoxContainer
 	var safe_rect := _safe_rect(tray, "build-tray")
 	_expect(tray.visible and _encloses(viewport_rect, tray.get_global_rect()), "construction tray fits the viewport")
+	# 适配 4 页签建造栏（基础/生产/存储/贸易），同步校验四个类别在纵轨内居中。
 	var base_rect := (rail.get_node("BuildTab_base") as Button).get_global_rect()
 	var production_rect := (rail.get_node("BuildTab_production") as Button).get_global_rect()
-	var tabs_rect := base_rect.merge(production_rect)
-	_expect(rail.get_child_count() == 2 and _encloses(safe_rect, rail.get_global_rect())
-		and absf(tabs_rect.get_center().y - rail.get_global_rect().get_center().y) <= 1.0, "the two foundation categories fit in the center of the tray rail")
+	var storage_rect := (rail.get_node("BuildTab_storage") as Button).get_global_rect()
+	var trade_rect := (rail.get_node("BuildTab_trade") as Button).get_global_rect()
+	var tabs_rect := base_rect.merge(production_rect).merge(storage_rect).merge(trade_rect)
+	_expect(rail.get_child_count() == 4 and _encloses(safe_rect, rail.get_global_rect())
+		and absf(tabs_rect.get_center().y - rail.get_global_rect().get_center().y) <= 1.0, "the four categories fit in the center of the tray rail")
 	for tab: Button in rail.get_children():
 		var icon := tab.get_node("Icon") as TextureRect
 		var label := tab.get_node("Label") as Label
@@ -148,6 +209,7 @@ func _check_construction_overlay(hud: Node) -> void:
 	var menu := hud.get_node("ShortcutMenuOverlay") as Control
 	var slots := hud.get_node("SaveSlotsPanel") as Window
 	var save_entry := menu.find_child("Slots", true, false) as Button
+	var close_menu := menu.find_child("Settings", true, false) as Button
 	var info := hud.get_node("ConstructionInfo") as Control
 	base_tab.pressed.emit()
 	var selected_index: int = main.get("_selected_index")
@@ -160,7 +222,7 @@ func _check_construction_overlay(hud: Node) -> void:
 	settings.pressed.emit()
 	main.call("_refresh_preview_construction_info")
 	_expect(menu.visible and not info.visible, "settings covers construction info even after a preview refresh")
-	settings.pressed.emit()
+	close_menu.pressed.emit()
 	_expect(not menu.visible and info.visible, "closing settings restores active construction info")
 
 	settings.pressed.emit()
@@ -168,7 +230,9 @@ func _check_construction_overlay(hud: Node) -> void:
 	main.call("_refresh_preview_construction_info")
 	_expect(slots.visible and not menu.visible and not info.visible, "construction info stays hidden when settings hands off to save slots")
 	slots.hide()
-	_expect(info.visible and main.get("_preview_enabled") and main.get("_selected_index") == selected_index, "closing save slots restores info and preserves the preview selection")
+	_expect(menu.visible and paused and not info.visible, "closing save slots returns to paused settings over construction info")
+	close_menu.pressed.emit()
+	_expect(not menu.visible and info.visible and main.get("_preview_enabled") and main.get("_selected_index") == selected_index, "closing settings after save slots restores info and preserves the preview selection")
 
 	slots.call("open")
 	main.call("_exit_build_mode")

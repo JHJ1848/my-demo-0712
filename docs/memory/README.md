@@ -1,10 +1,36 @@
-# Topic Memory Maintenance
+# 项目治理与代码规范
 
-The only global memory entry and topic index is [../MEMORY.md](../MEMORY.md). This
-directory contains scoped topic records only.
+## 功能与场景索引
 
-1. Before work, read `docs/MEMORY.md`, the assigned record, and the relevant plan.
-2. Record verified facts, accepted decisions, active risks, and reproducible evidence.
-3. Keep source structure in code and schedules in [development-plan.md](development-plan.md).
-4. Name the owning topic before a cross-topic change; do not duplicate another record's scope.
-5. Add a new record to `docs/MEMORY.md`; rules shared by multiple topics belong in `docs/rule/`.
+<!-- project-memory:features:start -->
+- [派单与交接](../rule/development-workflow.md) - 任务编排、异步并行、工作单模板、白名单、验收回执
+- [测试选择](../rule/skip-heavy-test-verification.md) - 定向烟测、重测范围、基线对照
+<!-- project-memory:features:end -->
+
+[项目规则](../../AGENTS.md) · [主记忆](../MEMORY.md)
+
+## 目录与职责
+
+| 位置 | 放什么 |
+| --- | --- |
+| `src/` | 入口与业务。主场景协调输入与生命周期，`world/` 管世界，`economy/` 管账本，`camera/` 管镜头，`ui/` 管展示与意图，`scenarios/` 隔离场景 |
+| `assets/` | [资源加工与清单](static-assets.md)。运行时用逻辑 ID，保留母版与授权 |
+| `tools/` | 工具、可复现测试和项目内置 [Godot MCP](godot-mcp.md) |
+| `artifacts/screenshots/`、`history/` | 可视验收与历史审计。临时日志与隔离工程留在工作区外或插件临时区 |
+
+新增顶层目录同步登记用途。引入构建或检查工具时提供根目录可执行的稳定命令，提交项目级格式化和检查配置。无统一构建入口时按[验证工具](validation-tools.md)选现有脚本。
+
+## 实施与评审
+
+- 先写成功条件，核对调用方、状态归属和已有实现。单一职责，复用已有接口。文件职责过多时按独立契约另单拆分，避免复制判断、无依据兜底、重复判空和无关格式化。
+- 类型与类用 `PascalCase`，函数与变量默认 `camelCase`，文档和资源用小写连字符。遵循语言规范及既有接口，默认空格缩进。关键函数用短注释说明不变量与顺序。
+- 场景、绑定、存档、输入、布局等关键逻辑删除前核实可恢复版本。无可靠版本不得删除。必要时短期注释保留旧逻辑，说明替代原因和恢复方式，验证并提交后再清理。
+- 行为改动配同名或同场景定向测试。数据独立、可重复，不依赖个人路径、凭据、外网及未声明环境。高频路径遵循[性能基线](perf-baseline.md)。
+- Git 格式为 `<type>[<module>]: <feature> - <change 1> / <change 2>`。类型用 feat、fix、chore 或 docs。PR 聚焦一项，提交前跑完整适用测试，列出问题、方案、关联 Issue、验证命令、配置迁移及可见变化截图。
+- 不提交密钥、账号、IDE 元数据、缓存、临时生成物及个人配置。示例脱敏，环境变量在项目 README 说明名称、用途、必填性及示例，真实值留在忽略文件中。
+
+## 记忆维护
+
+- `docs/MEMORY.md` 只放稳定事实和导航。专题记录主责、代码入口、当前契约与未决风险。计划放[开发里程碑](development-plan.md)，跨专题约束放 `docs/rule/`，接口和单次变更分别放 `docs/api/`、`docs/change/`。
+- 首选更新原文。一项事实只维护一处。主记忆注册专题，专题注册功能与适用规则，变更同步登记专题和全局。按插件要求确认正式归档，临时证据不自动归档。
+- 在对应 `project-memory` 标记内每行写一条相对链接，如 `- [派单与交接](../rule/development-workflow.md) - 白名单`。标签不嵌套方括号，描述只写检索词。站内锚点和外链放标记外。用 `memory-get` 复查关键词是否命中预期路径。

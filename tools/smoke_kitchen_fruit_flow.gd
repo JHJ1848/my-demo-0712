@@ -46,7 +46,7 @@ func _run() -> void:
 	if _expect(manager._worksites.has(kitchen_id) and manager._worksites.has(other_kitchen), "two completed kitchens register their worksites"):
 		var plaza: Vector2i = main._town_square_center_cell()
 		manager.set_dispatch_seed(48)
-		var start := Vector2i(9, 6)
+		var start := Vector2i(9, 7)
 		main._spawn_worker("smoke-cook-a", 0, plaza, "Cook A", start)
 		main._spawn_worker("smoke-cook-b", 1, plaza, "Cook B", start)
 		_check_delivery(main, manager, kitchen_id, other_kitchen)
@@ -109,7 +109,13 @@ func _check_delivery(main, manager, kitchen_id: int, other_kitchen: int) -> void
 		and _kitchen_crop(main, kitchen_id) == capacity and main._economy.get_snapshot() == before,
 		"unloading credits only local kitchen input and clears carried crop")
 	main._registry.remove(NEAR_TREE)
-	if not _expect(SaveFixture.step_until(main, func(): return not manager._kitchen_tasks.has(kitchen_id) and not manager._claimed_fruit_trees.has(NEAR_TREE) and _staffed(main, kitchen_id)), "unloading releases both claims and the cook resumes the worksite"):
+	main._economy.run_production_tick()
+	var waiting: Dictionary = main._economy.get_building_snapshot(kitchen_id)
+	_expect(not waiting.can_staff_production and waiting.output_inventory.get("food", 0) == 0
+		and _kitchen_crop(main, kitchen_id) == capacity, "fruit alone cannot start cooking or consume crops")
+	# 两座厨房从广场各领一批肉。等真实送达后才允许厨师上岗。
+	main._economy.refund({"meat": 2 * main._economy.INPUT_BUFFER_CYCLES * waiting.upkeep_per_second.meat})
+	if not _expect(SaveFixture.step_until(main, func(): return not manager._kitchen_tasks.has(kitchen_id) and not manager._claimed_fruit_trees.has(NEAR_TREE) and _staffed(main, kitchen_id)), "unloading releases both claims and a meat delivery allows staffing"):
 		return
 	var building: Dictionary = main._economy.get_building_snapshot(kitchen_id)
 	var crop_per_tick: int = building["upkeep_per_second"]["crop"]
@@ -118,8 +124,9 @@ func _check_delivery(main, manager, kitchen_id: int, other_kitchen: int) -> void
 		main._economy.run_production_tick()
 	_expect(main._economy.get_building_snapshot(kitchen_id).output_inventory.get("food", 0) == 2 * food_per_tick and main._economy.get_snapshot()["food"] == before["food"]
 		and _kitchen_crop(main, kitchen_id) == capacity - 2 * crop_per_tick
+		and main._economy.get_building_snapshot(kitchen_id).input_inventory.meat == building.input_inventory.meat - 2 * building.upkeep_per_second.meat
 		and main._economy.get_snapshot()["crop"] == before["crop"] and not manager._kitchen_tasks.has(kitchen_id),
-		"two production ticks consume local fruit at the configured recipe rate without another claim")
+		"two production ticks consume local fruit and meat at the configured recipe rate")
 
 
 func _check_cancellation(main, manager, kitchen_id: int) -> void:

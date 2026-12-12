@@ -42,6 +42,7 @@ func set_build_data(index: int, title: String, detail: String, footprint: String
 func _build_controls() -> void:
 	if _button:
 		return
+	add_theme_stylebox_override("panel", TownUiTheme.card_panel())
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 3)
 	add_child(content)
@@ -70,6 +71,9 @@ func _build_controls() -> void:
 	_button = Button.new()
 	_apply_text_outline(_button)
 	_button.flat = true
+	# 透明点击层只描边，不让系统按钮底色遮住卡片。
+	for state in ["hover", "pressed", "hover_pressed", "focus"]:
+		_button.add_theme_stylebox_override(state, TownUiTheme.focus_border())
 	_button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_button.pressed.connect(_on_pressed)
